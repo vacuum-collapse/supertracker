@@ -3,7 +3,8 @@
 //! into `/dev/shm` (or the macOS POSIX shm namespace) whatever way either process dies.
 //!
 //! * Linux: `memfd_create`, sealed against resizing so the plug-in process cannot shrink
-//!   the object under the host (which would turn host reads into SIGBUS).
+//!   the object under the host (which would turn host reads into SIGBUS). A region that
+//!   cannot be sealed is not created: `create` fails and the plug-in is reported as not hosted.
 //! * Elsewhere (macOS): `shm_open(O_CREAT|O_EXCL)` with a unique name, unlinked immediately.
 //!   On Linux this path is used when `STPC_SHM=posix` is set, which is how it is exercised
 //!   by the tests. macOS refuses a second `ftruncate` on a POSIX shm object, which gives the
@@ -111,10 +112,34 @@ fn create_memfd(len: usize) -> io::Result<OwnedFd> {
         if libc::ftruncate(raw, len as libc::off_t) != 0 {
             return Err(io::Error::last_os_error());
         }
-        // Best effort: the object can no longer be resized by either process.
-        libc::fcntl(raw, libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_SEAL);
     }
+    seal(&fd)?;
     Ok(fd)
+}
+
+/// The seals a region must carry: neither process can resize it, and the seals cannot change.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+const REQUIRED_SEALS: libc::c_int = libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_SEAL;
+
+/// Seals the object against resizing and confirms the seals are in place. The region is not
+/// handed out without them: a plug-in process that could shrink it would turn the host's next
+/// read into SIGBUS, which is the crash this transport exists to contain.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn seal(fd: &OwnedFd) -> io::Result<()> {
+    let refused = |what: &str, error: io::Error| io::Error::new(error.kind(), format!("plug-in hosting needs sealed shared memory, and {what}: {error}"));
+    // SAFETY: plain fcntl on a descriptor we own.
+    if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_ADD_SEALS, REQUIRED_SEALS) } != 0 {
+        return Err(refused("the region could not be sealed", io::Error::last_os_error()));
+    }
+    // SAFETY: as above.
+    let seals = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GET_SEALS) };
+    if seals < 0 {
+        return Err(refused("its seals could not be read", io::Error::last_os_error()));
+    }
+    if seals & REQUIRED_SEALS != REQUIRED_SEALS {
+        return Err(refused("the region is not sealed against resizing", io::Error::new(io::ErrorKind::PermissionDenied, format!("seals {seals:#x}"))));
+    }
+    Ok(())
 }
 
 /// POSIX shared memory with an immediately unlinked name. Runs on Linux only under
@@ -167,6 +192,26 @@ mod tests {
         // More than the object holds. (macOS rounds an object's size up to whole pages, 16 KiB
         // on Apple silicon, so one byte more than was asked for still fits there.)
         assert!(attach(fd.as_fd(), 8192 + (1 << 20)).is_err());
+    }
+
+    /// The Linux region is sealed against resizing, and a descriptor that cannot be sealed is
+    /// an error, not a region.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn a_region_is_sealed_or_it_is_not_created() {
+        let fd = create_memfd(8192).unwrap();
+        // SAFETY: plain fcntl/ftruncate on descriptors this test owns.
+        unsafe {
+            assert_eq!(libc::fcntl(fd.as_raw_fd(), libc::F_GET_SEALS) & REQUIRED_SEALS, REQUIRED_SEALS);
+            assert_ne!(libc::ftruncate(fd.as_raw_fd(), 4096), 0, "a sealed region cannot be shrunk");
+            // A memfd that does not allow sealing: what `create_memfd` would have handed out
+            // before, unsealed.
+            let raw = libc::memfd_create(c"stpc-unsealable".as_ptr(), libc::MFD_CLOEXEC);
+            assert!(raw >= 0);
+            let unsealable = OwnedFd::from_raw_fd(raw);
+            let error = seal(&unsealable).unwrap_err();
+            assert!(error.to_string().contains("sealed shared memory"), "{error}");
+        }
     }
 
     #[test]

@@ -1045,9 +1045,9 @@ impl Plan {
 
     /// Render owner: a parameter value from the control thread (a knob being turned), applied at
     /// the start of the current block and kept as the insert's base value.
-    pub fn live_parameter(&mut self, target: u32, address: u32, value: f32, now: u64) {
+    pub fn live_parameter(&mut self, target: u32, address: u64, value: f32, now: u64) {
         if let Some(insert) = self.inserts.iter_mut().find(|insert| insert.target == target) {
-            if let Some(entry) = insert.base.iter_mut().find(|(known, _)| *known == address as u64) {
+            if let Some(entry) = insert.base.iter_mut().find(|(known, _)| *known == address) {
                 entry.1 = value as f64;
             }
             self.events.schedule(now, target, address, value);
@@ -1090,7 +1090,7 @@ impl Plan {
     /// matches this plan).
     pub fn engine_event(&mut self, event: &STEvent, start: u64) {
         let time = start + event.frame_offset.max(0) as u64;
-        let mut schedule = |target: u32, param: u32, value: f64| {
+        let mut schedule = |target: u32, param: u64, value: f64| {
             if let Some(offset) = self.target_offsets.get(target as usize) {
                 self.events.schedule(time + offset, target, param, value as f32);
             }
@@ -1126,7 +1126,7 @@ impl Plan {
                 Some(DestinationTarget::Mix(strip)) if event.address == 1 => schedule(*strip, PARAM_PAN, event.value.clamp(-1.0, 1.0)),
                 Some(DestinationTarget::Route(target)) if event.address == 0 => schedule(*target, PARAM_GAIN, event.value.clamp(0.0, 2.0)),
                 // A negative value is the project's "back to the base value" (`BASE_VALUE`).
-                Some(DestinationTarget::Insert(target)) if event.address <= u32::MAX as u64 => schedule(*target, event.address as u32, if event.value < 0.0 { BASE_VALUE as f64 } else { event.value.min(1.0) }),
+                Some(DestinationTarget::Insert(target)) => schedule(*target, event.address, if event.value < 0.0 { BASE_VALUE as f64 } else { event.value.min(1.0) }),
                 _ => {}
             },
             _ => {}
@@ -1239,11 +1239,11 @@ impl Plan {
                         for segment in events.segments(slot.target, frames) {
                             match segment {
                                 Segment::Event(event) if event.value < 0.0 => {
-                                    if let Some((address, base)) = slot.base.iter().find(|(address, _)| *address == event.param as u64) {
+                                    if let Some((address, base)) = slot.base.iter().find(|(address, _)| *address == event.param) {
                                         processor.base_parameter_at(*address, *base, at);
                                     }
                                 }
-                                Segment::Event(event) => processor.parameter_at(event.param as u64, event.value as f64, at),
+                                Segment::Event(event) => processor.parameter_at(event.param, event.value as f64, at),
                                 Segment::Run(_, to) => at = to as u32,
                             }
                         }
@@ -1256,11 +1256,11 @@ impl Plan {
                     for segment in events.segments(slot.target, frames) {
                         match segment {
                             Segment::Event(event) if event.value < 0.0 => {
-                                if let Some((address, base)) = slot.base.iter().find(|(address, _)| *address == event.param as u64) {
+                                if let Some((address, base)) = slot.base.iter().find(|(address, _)| *address == event.param) {
                                     processor.base_parameter(*address, *base);
                                 }
                             }
-                            Segment::Event(event) => processor.parameter(event.param as u64, event.value as f64),
+                            Segment::Event(event) => processor.parameter(event.param, event.value as f64),
                             Segment::Run(from, to) if !skip => {
                                 processor.process(&mut work.left[from..to], &mut work.right[from..to], key.map(|(left, right)| (&left[from..to], &right[from..to])), &context);
                             }

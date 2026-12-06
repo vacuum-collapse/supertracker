@@ -228,6 +228,119 @@ fn binary_plist(pairs: &[(&str, &str)]) -> Vec<u8> {
     data
 }
 
+/// Property lists that lie about their own layout: each is answered with "no such key", at once,
+/// in a debug build too (where an overflowing addition would otherwise abort the application).
+#[test]
+fn malformed_binary_property_lists_are_refused_without_panic_or_long_loops() {
+    let good = binary_plist(&[("ContentDir", "Drive:Folder:")]);
+    assert_eq!(plist_string(&good, "ContentDir").as_deref(), Some("Drive:Folder:"));
+    let trailer = good.len() - 32;
+    let with = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut data = good.clone();
+        change(&mut data);
+        data
+    };
+    let set_word = |data: &mut Vec<u8>, at: usize, value: u64| data[at..at + 8].copy_from_slice(&value.to_be_bytes());
+    let fixtures: Vec<(&str, Vec<u8>)> = vec![
+        ("an offset table at the end of the address space", with(&|data| set_word(data, trailer + 24, u64::MAX))),
+        ("an offset table just past the file", with(&|data| set_word(data, trailer + 24, data.len() as u64))),
+        ("a top object index that overflows with the offset size", with(&|data| {
+            data[trailer + 6] = 8;
+            set_word(data, trailer + 8, 1_000_000);
+            set_word(data, trailer + 16, 999_999);
+            set_word(data, trailer + 24, u64::MAX - 8);
+        })),
+        ("a top object beyond the object count", with(&|data| set_word(data, trailer + 16, u64::MAX))),
+        ("eight-byte offsets pointing to the end of the address space", {
+            // One object whose eight-byte offset is 2^64 - 1.
+            let mut data = b"bplist00".to_vec();
+            let table = data.len();
+            data.extend(u64::MAX.to_be_bytes());
+            data.extend([0u8; 6]);
+            data.extend([8, 1]);
+            data.extend(1u64.to_be_bytes());
+            data.extend(0u64.to_be_bytes());
+            data.extend((table as u64).to_be_bytes());
+            data
+        }),
+        ("a dictionary that declares 2^64 - 1 pairs", {
+            let mut data = b"bplist00".to_vec();
+            let top = data.len();
+            data.extend([0xdf, 0x13]);
+            data.extend(u64::MAX.to_be_bytes());
+            let table = data.len();
+            data.push(top as u8);
+            data.extend([0u8; 6]);
+            data.extend([1, 1]);
+            data.extend(1u64.to_be_bytes());
+            data.extend(0u64.to_be_bytes());
+            data.extend((table as u64).to_be_bytes());
+            data
+        }),
+        ("a dictionary that declares a billion pairs in a small file", {
+            let mut data = b"bplist00".to_vec();
+            let top = data.len();
+            data.extend([0xdf, 0x12]);
+            data.extend(1_000_000_000u32.to_be_bytes());
+            data.extend([0u8; 64]);
+            let table = data.len();
+            data.push(top as u8);
+            data.extend([0u8; 6]);
+            data.extend([1, 1]);
+            data.extend(1u64.to_be_bytes());
+            data.extend(0u64.to_be_bytes());
+            data.extend((table as u64).to_be_bytes());
+            data
+        }),
+        ("a string whose length reaches past the file", with(&|data| {
+            // The key string object: marker 0x5f, an integer length of 2^64 - 1.
+            let at = data.iter().position(|byte| *byte == 0x5a).unwrap();
+            data.splice(at..at + 1, [0x5f, 0x13, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+            let table = (data.len() - 32 - 3) as u64;
+            let trailer = data.len() - 32;
+            data[trailer + 24..trailer + 32].copy_from_slice(&table.to_be_bytes());
+        })),
+        ("a length integer of an impossible width", with(&|data| {
+            let at = data.iter().position(|byte| *byte == 0x5a).unwrap();
+            data.splice(at..at + 1, [0x5f, 0x1f]);
+        })),
+        ("a UTF-16 string whose doubled length overflows", {
+            let mut data = b"bplist00".to_vec();
+            let top = data.len();
+            data.extend([0xd1, 1, 1]);
+            let text = data.len();
+            data.extend([0x6f, 0x13]);
+            data.extend((u64::MAX / 2 + 1).to_be_bytes());
+            let table = data.len();
+            data.extend([top as u8, text as u8]);
+            data.extend([0u8; 6]);
+            data.extend([1, 1]);
+            data.extend(2u64.to_be_bytes());
+            data.extend(0u64.to_be_bytes());
+            data.extend((table as u64).to_be_bytes());
+            data
+        }),
+        ("only a trailer", [b"bplist00".to_vec(), vec![0xff; 32]].concat()),
+        ("nothing after the magic", b"bplist00".to_vec()),
+    ];
+    let started = std::time::Instant::now();
+    for (what, data) in &fixtures {
+        assert_eq!(plist_string(data, "ContentDir"), None, "{what}");
+    }
+    // Every truncation and every single corrupted byte of a good file: an answer, never a panic.
+    for cut in 0..good.len() {
+        let _ = plist_string(&good[..cut], "ContentDir");
+    }
+    for at in 8..good.len() {
+        for value in [0x00, 0x5f, 0x6f, 0xdf, 0xff] {
+            let mut data = good.clone();
+            data[at] = value;
+            let _ = plist_string(&data, "ContentDir");
+        }
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "bounded: {:?}", started.elapsed());
+}
+
 #[test]
 fn product_registrations() {
     assert_eq!(posix_path("Sound Drive:Arturia:DX7 V:", "Macintosh HD").as_deref(), Some("/Volumes/Sound Drive/Arturia/DX7 V"));

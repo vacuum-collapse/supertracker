@@ -267,6 +267,23 @@ fn insert_parameters_follow_lanes_and_step_locks_and_return_to_their_base() {
     let (left, _) = render(&lock, FRAMES);
     assert_signal(&left, |i| reference[i] * if (ROW..2 * ROW).contains(&i) { 0.25 } else { 1.0 }, 1e-6, "plug-in step lock");
 
+    // A parameter address is 64 bits (Audio Unit addresses are): one above the 32-bit range, and
+    // the largest, reach the insert like any other, as a step lock and as a turned knob.
+    for address in [u32::MAX as u64 + 1, 0x1234_5678_9abc_def0, u64::MAX] {
+        let mut wide = project(1);
+        wide["audioPlugins"] = json!([effect("track:a", 0, "gain", &format!("test:gain:{address}"))]);
+        wide["patterns"][0]["steps"][0][1] = json!({ "fx1": { "type": "plugin", "instanceID": "gain", "address": address.to_string(), "value": 0.125 } });
+        let (left, _) = render(&wide, FRAMES);
+        assert_signal(&left, |i| reference[i] * if (ROW..2 * ROW).contains(&i) { 0.25 } else { 1.0 }, 1e-6, "step lock at a 64-bit address");
+        wide["patterns"][0]["steps"][0][1] = serde_json::Value::Null;
+        let engine = engine();
+        engine.publish(&parse(&wide)).unwrap();
+        assert!(engine.set_insert_parameter("gain", address, 0.25), "a knob at address {address}");
+        engine.play(&st_audio::PlayOptions { song: false, from_start: true, ..st_audio::PlayOptions::default() });
+        let (left, _) = engine.render_offline(FRAMES, 512);
+        assert_signal(&left, |i| reference[i] * 0.5, 1e-6, "knob at a 64-bit address");
+    }
+
     // An instrument's insert runs on every track that plays the instrument, and its lane reaches each.
     let mut chain = project(2);
     chain["audioPlugins"] = json!([effect("instrument:0", 0, "igain", "test:gain")]);
@@ -281,6 +298,27 @@ fn insert_parameters_follow_lanes_and_step_locks_and_return_to_their_base() {
     assert_signal(&render(&bypassed, FRAMES).0, |i| reference[i] * 0.5, 1e-6, "saved state");
     bypassed["audioPlugins"][0]["bypass"] = json!(true);
     assert_signal(&render(&bypassed, FRAMES).0, |i| reference[i], 0.0, "bypassed");
+}
+
+/// A knob turned and not saved does not survive reopening the song: an opened or replaced
+/// project brings its own values, also for an insert that keeps its id.
+#[test]
+fn reopening_a_song_forgets_a_knob_that_was_turned_and_not_saved() {
+    let (reference, _) = reference();
+    let mut song = project(1);
+    song["audioPlugins"] = json!([effect("track:a", 0, "gain", "test:gain")]);
+    let engine = engine();
+    engine.publish(&parse(&song)).unwrap();
+    assert!(engine.set_insert_parameter("gain", 0, 0.25));
+    // An edit of the same session keeps the knob where the user left it.
+    engine.publish(&parse(&song)).unwrap();
+    engine.play(&st_audio::PlayOptions { song: false, from_start: true, ..st_audio::PlayOptions::default() });
+    assert_signal(&engine.render_offline(FRAMES, 512).0, |i| reference[i] * 0.5, 1e-6, "the turned knob, within the session");
+    engine.stop();
+    // Reopening the file (without saving) does not.
+    engine.publish_with(&parse(&song), true).unwrap();
+    engine.play(&st_audio::PlayOptions { song: false, from_start: true, ..st_audio::PlayOptions::default() });
+    assert_signal(&engine.render_offline(FRAMES, 512).0, |i| reference[i], 1e-6, "the saved value after reopening");
 }
 
 #[test]

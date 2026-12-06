@@ -41,28 +41,63 @@
     if (cut) clearSelection();
   }
 
-  // A group member plays its own instrument: a step that played its source track's own
-  // instrument plays the destination member's instrument (a kick pasted onto the snare plays the snare).
-  const pastedStep = (cell, index, column) => {
-    const step = clone(cell), track = state.project.tracks[index];
-    if (step && track && window.STGroups.ofTrack(state.project, index)
-        && step.instrument !== undefined && step.instrument === state.clipboardInstruments?.[column]) step.instrument = track.instrument;
-    return step;
-  };
+  /* Copied steps written onto a track: one rule for every path that does it (keyboard, menu and system clipboard
+     paste here; the Polyend controller's RANGE_OP PASTE, polyend-pattern.js; a grid drag move or copy, grid-mouse.js).
+     Pure: project and prior are only read; returns { step, refused }.
+     - A group member plays its own instrument: a step that played its source track's own instrument
+       (sourceInstrument) plays the destination member's instrument (a kick pasted onto the snare plays the snare).
+     - merge(cell, prior) builds the written step from the copied one (default: the copied step replaces the prior).
+     - A plug-in lock reaches only the plug-ins of its own track (the engine's lock_destination, graph/spec.rs: the
+       track's instrument plug-in and inserts, and its instrument's chain). A lock of a plug-in that lives on another
+       track is not written: the slot keeps what the destination step had there (refused = true). A lock already on the
+       destination slot, and a lock of a plug-in no longer in the project (it keeps its identity), are written as is.
+     - A delay and a chord belong to a pitched note; empty note columns and an empty step go (tidyStep). */
+  const LOCK_OWNER_KINDS = ['instrument', 'effect'];
+  function lockReachable(p, index, instanceID) {
+    const plugins = (p.audioPlugins || []).filter(plugin => plugin.instanceID === instanceID);
+    if (!instanceID || !plugins.length) return true;
+    const track = p.tracks[index], owners = [`track:${track?.routingID}`, `instrument:${track?.instrument ?? 0}`];
+    return plugins.some(plugin => owners.includes(plugin.owner) && LOCK_OWNER_KINDS.includes(plugin.kind));
+  }
+  const sameLock = (a, b) => a?.type === 'plugin' && a.instanceID === b.instanceID && String(a.address) === String(b.address);
+  const pitched = step => Number.isFinite(step.note) && step.note >= 0;
+  function pasteStep(p, index, cell, { prior = null, sourceInstrument, merge } = {}) {
+    const track = p.tracks[index];
+    let step = cell ? clone(cell) : null, refused = false;
+    if (step && track && window.STGroups.ofTrack(p, index)
+        && step.instrument !== undefined && step.instrument === sourceInstrument) step.instrument = track.instrument;
+    if (merge) step = merge(step, prior);
+    for (const key of ['fx1', 'fx2']) {
+      const fx = step?.[key];
+      if (fx?.type !== 'plugin' || sameLock(prior?.[key], fx) || lockReachable(p, index, fx.instanceID)) continue;
+      refused = true;
+      if (prior?.[key]) step[key] = clone(prior[key]); else delete step[key];
+    }
+    if (step) {
+      if (!pitched(step)) { delete step.chord; delete step.delay; }
+      if (!(step.delay > 0)) delete step.delay;
+    }
+    return { step: app.tidyStep ? app.tidyStep(step) : step, refused };
+  }
+  const LOCK_NOT_PASTED = "A plug-in lock of another track's plug-in was not pasted: it only reaches its own track.";
 
   function pasteSelection() {
     if (!state.clipboard) return toast('Copy some steps first.');
-    mutate('paste steps', () => state.clipboard.forEach((track, t) => {
+    let refused = false;
+    const pasted = mutate('paste steps', () => state.clipboard.forEach((track, t) => {
       const index = state.track + t;
       if (index >= state.project.tracks.length) return;
       track.forEach((s, r) => {
-        const row = state.row + r;
+        const row = state.row + r, steps = pattern().steps[index];
         if (row >= pattern().length) return;
-        const step = app.tidyStep ? app.tidyStep(pastedStep(s, index, t)) : pastedStep(s, index, t);
-        app.growNoteColumns(state.project, index, step);
-        pattern().steps[index][row] = step;
+        const result = pasteStep(state.project, index, s, { prior: steps[row] ?? null, sourceInstrument: state.clipboardInstruments?.[t] });
+        refused ||= result.refused;
+        app.growNoteColumns(state.project, index, result.step);
+        steps[row] = result.step;
       });
     }));
+    if (refused) toast(LOCK_NOT_PASTED, 'error');
+    return pasted;
   }
 
   /* A selection clears whole steps (every note column and the FX). Without one, Delete clears what the cursor is on:
@@ -135,7 +170,7 @@
   }
 
   Object.assign(app, {
-    selectedBounds, cursorBounds, eachSelected, copySelection, pasteSelection, clearSelection, fillSelection,
+    selectedBounds, cursorBounds, eachSelected, copySelection, pasteStep, LOCK_NOT_PASTED, pasteSelection, clearSelection, fillSelection,
     clipboardEvent
   });
 })();

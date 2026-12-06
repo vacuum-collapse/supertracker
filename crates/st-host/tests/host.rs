@@ -269,9 +269,18 @@ fn an_attached_audio_engine_prepares_publications_and_can_refuse_them() {
     let file = fixture.file("Song.supertracker");
     let saved = fixture.host.request("project.save", json!({"path": file})).unwrap();
     assert_eq!(saved["project"]["audioPlugins"], json!([{"owner": "master", "instanceID": "p1", "format": "VST3", "state": "AAAA"}]));
-    // A plug-in whose state cannot be captured stops the save, and the file keeps its content.
-    *snapshots.lock().unwrap() = json!({"audioPlugins": [{"name": "Reverb", "stateError": "it does not answer"}]});
-    assert_eq!(fixture.host.request("project.save", json!({})), Err("Reverb: it does not answer".to_string()));
+    // A plug-in whose state cannot be captured does not stop the save: the song is written with
+    // the plug-in's last known state, and the plug-in is named in a warning.
+    *snapshots.lock().unwrap() = json!({"audioPlugins": [{"owner": "master", "instanceID": "p1", "format": "VST3", "name": "Reverb", "stateError": "it does not answer"}]});
+    let mut edited = fixture.services.session.project().unwrap().to_value();
+    edited["bpm"] = json!(97.0);
+    let saved = fixture.host.request("project.save", json!({"project": edited})).unwrap();
+    assert_eq!(saved["saved"], true);
+    assert_eq!(saved["pluginWarnings"], json!(["Reverb: its current state could not be read (it does not answer); its last known state was kept."]));
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(written["bpm"], 97.0);
+    assert_eq!(written["audioPlugins"][0]["state"], "AAAA");
+    assert!(written["audioPlugins"][0].get("stateError").is_none());
     *snapshots.lock().unwrap() = json!({"audioPlugins": []});
 
     // Replacing the session silences the engine first.
@@ -283,6 +292,34 @@ fn an_attached_audio_engine_prepares_publications_and_can_refuse_them() {
     // The handshake prepares the session's audio and reports a failure without withholding the session.
     let ready = fixture.host.request("ready", json!({})).unwrap();
     assert!(ready.get("audioError").is_none());
+}
+
+/// One plug-in that cannot give its state, or an engine that cannot give a snapshot at all, does
+/// not cost the recovery copy: the pattern edit made before is there after a restart.
+#[test]
+fn a_failing_plugin_capture_does_not_cost_the_recovery_copy() {
+    for snapshot in [json!({"audioPlugins": [{"owner": "master", "instanceID": "p1", "format": "VST3", "name": "Reverb", "stateError": "it does not answer"}]}), Value::Null] {
+        let failing = move |bridge: &mut st_host::BridgeBuilder| {
+            let snapshot = snapshot.clone();
+            bridge.commands().register("engine.snapshot", move |_: NoPayload| -> Result<Value> {
+                if snapshot.is_null() {
+                    st_host::fail!("The audio engine does not answer.");
+                }
+                Ok(snapshot.clone())
+            });
+        };
+        let fixture = Fixture::in_folder(TempDir::new("host-capture-fails"), failing.clone());
+        let mut song = project("Song");
+        song["audioPlugins"] = json!([{"owner": "master", "instanceID": "p1", "format": "VST3", "name": "Reverb", "state": "AAAA"}]);
+        fixture.host.request("engine.project", json!({"project": song.clone(), "replace": true})).unwrap();
+        song["patterns"][0]["steps"][0][0]["note"] = json!(72);
+        assert_eq!(fixture.host.request("project.autosave", json!({"project": song})).unwrap()["saved"], true);
+        let fixture = fixture.relaunch(failing);
+        let ready = fixture.host.request("ready", json!({})).unwrap();
+        assert_eq!(ready["project"]["patterns"][0]["steps"][0][0]["note"], 72, "{ready}");
+        assert_eq!(ready["project"]["audioPlugins"][0]["state"], "AAAA");
+        assert!(ready["project"]["audioPlugins"][0].get("stateError").is_none());
+    }
 }
 
 #[test]

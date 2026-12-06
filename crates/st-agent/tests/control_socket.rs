@@ -410,3 +410,55 @@ fn quitting_fences_requests_and_cancelling_does_not_revive_them() {
     assert_eq!(request(&mut stream, json!({"id": 4, "method": "undo"}))["result"]["method"], "undo", "new requests run again");
     server.stop();
 }
+
+/// The listener replaces a stale socket of this user and nothing else: a file, a folder or a
+/// link at the socket's path is left alone, when starting and when closing.
+#[test]
+fn the_listener_removes_only_its_own_socket() {
+    let folder = TempDir::new("socket-ownership");
+    let path = folder.socket();
+    let refused = |what: &str| match st_agent::transport::listen(&path) {
+        Err(ControlError::Transport(message)) => assert!(message.contains("not a control socket"), "{what}: {message}"),
+        Err(other) => panic!("{what}: {other:?}"),
+        Ok(_) => panic!("{what}: the listener started"),
+    };
+
+    // A regular file where the socket would be.
+    std::fs::write(&path, b"someone's notes").unwrap();
+    refused("a regular file");
+    assert_eq!(std::fs::read(&path).unwrap(), b"someone's notes");
+    std::fs::remove_file(&path).unwrap();
+
+    // A link to a file elsewhere: neither the link nor its target is touched.
+    let target = path.with_file_name("target.txt");
+    std::fs::write(&target, b"kept").unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    refused("a link");
+    assert!(std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read(&target).unwrap(), b"kept");
+    std::fs::remove_file(&path).unwrap();
+
+    // A folder.
+    std::fs::create_dir(&path).unwrap();
+    refused("a folder");
+    assert!(path.is_dir());
+    std::fs::remove_dir(&path).unwrap();
+
+    // A stale socket of this user (its listener is gone) is replaced.
+    drop(UnixListener::bind(&path).unwrap());
+    assert!(path.exists());
+    let listener = st_agent::transport::listen(&path).expect("a stale socket is replaced");
+    assert!(st_agent::transport::connect(&path).is_ok(), "the client accepts a server of the same user");
+    // A second application does not take a live socket away.
+    assert!(matches!(st_agent::transport::listen(&path), Err(ControlError::Transport(message)) if message.contains("already accepting")));
+
+    // Closing removes the listener's own socket file, and not what took its place.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, b"not the socket").unwrap();
+    listener.close();
+    assert_eq!(std::fs::read(&path).unwrap(), b"not the socket");
+    std::fs::remove_file(&path).unwrap();
+    let listener = st_agent::transport::listen(&path).unwrap();
+    listener.close();
+    assert!(!path.exists(), "its own socket is removed");
+}

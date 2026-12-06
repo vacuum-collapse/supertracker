@@ -226,3 +226,57 @@ fn an_input_is_metered_monitored_and_recorded_with_its_latency_left_out() {
     let _ = std::fs::remove_file(path);
     let _ = std::fs::remove_file(mono);
 }
+
+/// While Stop waits for the take's file (here: for the source's last block, which the test
+/// withholds), the take is not over: `is_recording` stays true, and a take that is started
+/// meanwhile waits and then gets its own tap, which the first Stop does not clear.
+#[test]
+fn a_take_started_while_the_previous_one_finishes_is_not_torn_down_by_its_stop() {
+    let engine = engine();
+    engine.publish(&parse(&project(2))).unwrap();
+    engine.play(&PlayOptions { song: false, from_start: true, ..PlayOptions::default() });
+    let first = file("finishing-first");
+    engine.live().record(&master(&first)).unwrap();
+    engine.render_offline(2_000, 512);
+    // Nobody renders: Stop is now waiting for the source.
+    let stopper = std::thread::spawn({
+        let engine = engine.clone();
+        move || engine.live().stop_record().expect("a take was running")
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while engine.status()["recordingStopping"] != true && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(engine.status()["recordingStopping"] == true);
+    assert!(engine.live().is_recording(), "a finishing take still counts as recording");
+    let second = file("finishing-second");
+    let starter = std::thread::spawn({
+        let (engine, second) = (engine.clone(), second.clone());
+        move || engine.live().record(&master(&second))
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!starter.is_finished(), "the next take waits for the previous one's file");
+    // The source renders again: the first take ends, then the second begins.
+    while !stopper.is_finished() || !starter.is_finished() {
+        engine.render_offline(64, 64);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let finished = stopper.join().unwrap();
+    assert!(finished.file.problem.is_none() && finished.file.frames >= 2_000, "{:?}", finished.file);
+    assert_eq!(starter.join().unwrap(), Ok(2));
+    engine.render_offline(3_000, 512);
+    let stopper = std::thread::spawn({
+        let engine = engine.clone();
+        move || engine.live().stop_record().expect("the second take runs")
+    });
+    while !stopper.is_finished() {
+        engine.render_offline(64, 64);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let take = stopper.join().unwrap();
+    assert!(take.file.problem.is_none() && take.file.frames >= 3_000, "the second take kept its tap: {:?}", take.file);
+    assert!(!engine.live().is_recording());
+    for path in [first, second] {
+        let _ = std::fs::remove_file(path);
+    }
+}

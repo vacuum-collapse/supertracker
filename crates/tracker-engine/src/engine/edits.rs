@@ -829,7 +829,10 @@ impl Control {
         if !self.owns(sh) {
             return false;
         }
-        if sh.commands.available() == 0 {
+        // A pedal coming up releases notes: like a note-off, it takes the reserved room.
+        let releases = status & 0xF0 == 0xB0 && matches!(data1, 64 | 66 | 67 | 69) && data2 < 64;
+        let needed = if releases { 0 } else { COMMAND_RESERVE };
+        if sh.commands.available() <= needed {
             sh.dropped_commands.fetch_add(1, Ordering::Relaxed);
             return false;
         }
@@ -913,13 +916,31 @@ impl Control {
         self.queue(sh, &Command::new(CMD_PANIC, 0, 0, 0, 0, 0.0));
     }
 
+    /// Whether the command queue has room for a continuous controller value. The last
+    /// [`COMMAND_RESERVE`] places are kept for what must not be lost: a flood of controller
+    /// messages between two blocks costs controller values, never a note-off, a pedal coming
+    /// up, Stop or Panic (a note-off that is dropped is a note that hangs).
+    fn room_for_a_controller(sh: &Shared) -> bool {
+        if sh.commands.available() <= COMMAND_RESERVE {
+            sh.dropped_commands.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
+        true
+    }
+
     /// Queues a live pitch bend of a track, in semitones (clamped to +-48).
     pub fn pitch_bend(&mut self, sh: &Shared, track: i32, semitones: f32) {
+        if !Self::room_for_a_controller(sh) {
+            return;
+        }
         self.queue(sh, &Command::new(CMD_PITCH_BEND, track, 0, 0, 0, clamp(finite(semitones, 0.0), -48.0, 48.0)));
     }
 
     /// Queues the live modulation wheel of a track (clamped to 0..1).
     pub fn mod_wheel(&mut self, sh: &Shared, track: i32, value: f32) {
+        if !Self::room_for_a_controller(sh) {
+            return;
+        }
         self.queue(sh, &Command::new(CMD_MOD_WHEEL, track, 0, 0, 0, clamp(finite(value, 0.0), 0.0, 1.0)));
     }
 

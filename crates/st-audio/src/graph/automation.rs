@@ -20,12 +20,12 @@
 //! counted; the next value of that lane corrects the target.
 
 /// Parameter numbers of fader targets.
-pub const PARAM_VOLUME: u32 = 0;
-pub const PARAM_PAN: u32 = 1;
+pub const PARAM_VOLUME: u64 = 0;
+pub const PARAM_PAN: u64 = 1;
 /// The Volume step effect's factor under a fader's volume (`ST_TARGET_VOLUME_TRIM`).
-pub const PARAM_VOLUME_TRIM: u32 = 2;
+pub const PARAM_VOLUME_TRIM: u64 = 2;
 /// Parameter number of a route's gain.
-pub const PARAM_GAIN: u32 = 0;
+pub const PARAM_GAIN: u64 = 0;
 /// The value of an insert parameter event that means "back to the base value": the value
 /// the insert's parameter has when nothing automates it. The project sends it where a
 /// parameter that a lane or a step lock drives somewhere has no lane of its own, so the
@@ -38,8 +38,9 @@ pub struct TimedEvent {
     /// Absolute frame on the graph clock at which the value applies.
     pub time: u64,
     pub target: u32,
-    /// Fader: [`PARAM_VOLUME`] or [`PARAM_PAN`]; route: [`PARAM_GAIN`]; insert: the parameter address.
-    pub param: u32,
+    /// Fader: [`PARAM_VOLUME`] or [`PARAM_PAN`]; route: [`PARAM_GAIN`]; insert: the parameter
+    /// address, whole (Audio Unit addresses are 64 bits).
+    pub param: u64,
     pub value: f32,
     order: u32,
 }
@@ -119,7 +120,7 @@ impl EventQueue {
 
     /// Adds a value for `target`, due at `time`. Call after `begin_block`, in the order the
     /// engine reported the events.
-    pub fn schedule(&mut self, time: u64, target: u32, param: u32, value: f32) {
+    pub fn schedule(&mut self, time: u64, target: u32, param: u64, value: f32) {
         if target as usize >= self.heads.len() || !value.is_finite() {
             return;
         }

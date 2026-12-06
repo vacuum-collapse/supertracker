@@ -33,6 +33,7 @@
 
 use st_samples::wav::{WavEncoding, WavSpec, WavWriter};
 use std::cell::UnsafeCell;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -138,6 +139,8 @@ struct Shared {
     dropped: AtomicU64,
     /// Peak of the captured audio since the last reading (`f32` bits), per channel.
     peaks: [AtomicU64; 2],
+    /// The writer ended the take by itself (the disk failed, or the file is full).
+    ended_early: AtomicBool,
 }
 
 /// The audio thread's end of a recording. Cheap to clone; every clone feeds the same take, so
@@ -248,7 +251,7 @@ pub struct Recording {
     skipped: u64,
     started: Instant,
     stop_writer: Arc<AtomicBool>,
-    writer: Option<std::thread::JoinHandle<Result<u64, String>>>,
+    writer: Option<std::thread::JoinHandle<(u64, Option<String>)>>,
 }
 
 impl Recording {
@@ -256,12 +259,19 @@ impl Recording {
     /// both captured channels) and starts the writer thread. The take begins with the first
     /// block the returned [`Tap`] is given; its first `skip_frames` frames are left out.
     pub fn start(path: &Path, sample_rate: u32, channels: u16, skip_frames: u64) -> Result<(Recording, Tap), String> {
+        Self::start_limited(path, sample_rate, channels, skip_frames, u64::MAX)
+    }
+
+    /// [`Recording::start`] for a take of at most `max_frames` frames (and never more than the
+    /// file format holds): the take ends by itself there, with everything before it in the file.
+    pub(crate) fn start_limited(path: &Path, sample_rate: u32, channels: u16, skip_frames: u64, max_frames: u64) -> Result<(Recording, Tap), String> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| format!("The recording folder could not be created: {error}"))?;
         }
         let channels = channels.clamp(1, 2);
         let spec = WavSpec { sample_rate, channels, encoding: WavEncoding::Pcm24, dither: Default::default() };
-        let mut file = WavWriter::create_new(path, spec, &[]).map_err(|error| error.to_string())?;
+        let file = WavWriter::create_new(path, spec, &[]).map_err(|error| error.to_string())?;
+        let max_frames = max_frames.min(file.max_frames());
         let shared = Arc::new(Shared {
             ring: AudioRing::new(sample_rate as usize * 4),
             state: AtomicU8::new(ARMED),
@@ -274,40 +284,20 @@ impl Recording {
             captured: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             peaks: [AtomicU64::new(0), AtomicU64::new(0)],
+            ended_early: AtomicBool::new(false),
         });
         let stop_writer = Arc::new(AtomicBool::new(false));
-        let (source, stop) = (shared.clone(), stop_writer.clone());
+        let (source, stop, take_path) = (shared.clone(), stop_writer.clone(), path.to_path_buf());
         let writer = std::thread::Builder::new()
             .name("audio-recording".to_string())
-            .spawn(move || -> Result<u64, String> {
-                let (mut left, mut right) = (vec![0.0f32; 8192], vec![0.0f32; 8192]);
-                let mut mono = vec![0.0f32; 8192];
-                loop {
-                    // Read the flag first: what is in the ring after it was set is all there is.
-                    let last = stop.load(Ordering::Acquire);
-                    loop {
-                        let count = source.ring.pop(&mut left, &mut right);
-                        if count == 0 {
-                            break;
-                        }
-                        let written = if channels == 1 {
-                            for index in 0..count {
-                                mono[index] = (left[index] + right[index]) * 0.5;
-                            }
-                            file.write_planar(&[&mono[..count]])
-                        } else {
-                            file.write_planar(&[&left[..count], &right[..count]])
-                        };
-                        written.map_err(|error| error.to_string())?;
-                    }
-                    if last {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(5));
+            .spawn(move || {
+                let (frames, ended) = write_take(file, &source, &stop, max_frames, |out: std::io::BufWriter<std::fs::File>| out.into_inner().map(drop).map_err(|error| error.error().to_string()));
+                // After a failure the header may not have been completed (the writer's buffer
+                // could not be flushed): declare what is on disk, to the last whole frame.
+                match ended.is_some().then(|| st_samples::wav::repair_sizes(&take_path)) {
+                    Some(Ok(on_disk)) => (on_disk, ended),
+                    _ => (frames, ended),
                 }
-                let (out, frames) = file.finalize().map_err(|error| error.to_string())?;
-                out.into_inner().map_err(|error| format!("The recording could not be finished: {}", error.error()))?;
-                Ok(frames)
             })
             .map_err(|error| format!("The recording thread could not start: {error}"))?;
         let recording = Recording { shared: shared.clone(), path: path.to_path_buf(), sample_rate, channels, skipped: skip_frames, started: Instant::now(), stop_writer, writer: Some(writer) };
@@ -325,6 +315,12 @@ impl Recording {
     /// Seconds captured so far.
     pub fn duration(&self) -> f64 {
         self.shared.captured.load(Ordering::Relaxed) as f64 / self.sample_rate as f64
+    }
+
+    /// The take ended by itself: the disk failed or the file is full. What was written until
+    /// then is kept; [`Recording::finish`] says why.
+    pub fn ended_early(&self) -> bool {
+        self.shared.ended_early.load(Ordering::Acquire)
     }
 
     /// Time since the take was started.
@@ -359,10 +355,10 @@ impl Recording {
         }
         self.stop_writer.store(true, Ordering::Release);
         let written = match self.writer.take().map(|writer| writer.join()) {
-            Some(Ok(Ok(frames))) => frames,
-            Some(Ok(Err(error))) => {
-                problem = Some(error);
-                0
+            Some(Ok((frames, ended))) => {
+                // What the writer says about the file comes first: it is why the take is short.
+                problem = ended.or(problem);
+                frames
             }
             _ => {
                 problem = Some("The recording thread ended unexpectedly.".to_string());
@@ -392,6 +388,64 @@ impl Recording {
             dropped,
             problem,
         }
+    }
+}
+
+/// The writer thread: drains the ring into `file` until `stop` is set, then completes the file.
+/// Returns the frames the completed file holds and why the take ended early, if it did.
+///
+/// Whatever goes wrong, the file is completed to the last whole block that was written: a
+/// failing disk, or a take that reaches the largest size the format holds, costs what came
+/// after, not what was already recorded. The take is then ended on the source's side too.
+fn write_take<W: Write + Seek>(mut file: WavWriter<W>, source: &Shared, stop: &AtomicBool, max_frames: u64, close: impl FnOnce(W) -> Result<(), String>) -> (u64, Option<String>) {
+    let channels = file.spec().channels;
+    let (mut left, mut right) = (vec![0.0f32; 8192], vec![0.0f32; 8192]);
+    let mut mono = vec![0.0f32; 8192];
+    let mut ended: Option<String> = None;
+    'take: loop {
+        // Read the flag first: what is in the ring after it was set is all there is.
+        let last = stop.load(Ordering::Acquire);
+        loop {
+            let count = source.ring.pop(&mut left, &mut right);
+            if count == 0 {
+                break;
+            }
+            let room = max_frames.saturating_sub(file.frames());
+            let fits = (count as u64).min(room) as usize;
+            let written = if fits == 0 {
+                Ok(())
+            } else if channels == 1 {
+                for index in 0..fits {
+                    mono[index] = (left[index] + right[index]) * 0.5;
+                }
+                file.write_planar(&[&mono[..fits]])
+            } else {
+                file.write_planar(&[&left[..fits], &right[..fits]])
+            };
+            if let Err(error) = written {
+                ended = Some(format!("The recording stopped: {error}"));
+                break 'take;
+            }
+            if fits < count {
+                ended = Some("The recording reached the largest size its file can have and was stopped there.".to_string());
+                break 'take;
+            }
+        }
+        if last {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if ended.is_some() {
+        // The source stops at its next block, as after Stop.
+        source.ended_early.store(true, Ordering::Release);
+        let _ = source.state.compare_exchange(RECORDING, STOPPING, Ordering::AcqRel, Ordering::Acquire);
+    }
+    let frames = file.frames();
+    match file.finalize().map_err(|error| error.to_string()).and_then(|(out, frames)| close(out).map(|()| frames)) {
+        Ok(frames) => (frames, ended),
+        // The header may still say less than the file holds; the earlier reason is the cause.
+        Err(error) => (frames, ended.or(Some(format!("The recording could not be finished: {error}")))),
     }
 }
 
@@ -444,6 +498,120 @@ mod tests {
         tap.capture_at(2_000, Some((2_064, 48_000)), &silence, &silence);
         let finished = recording.finish(Duration::from_millis(1));
         assert_eq!((finished.song_start_frame, finished.playback), (None, Some((64, 48_000))));
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// A sink that takes `room` bytes of audio and then fails like a full disk; the header (the
+    /// first bytes) can still be rewritten.
+    struct FullDisk {
+        bytes: std::io::Cursor<Vec<u8>>,
+        room: usize,
+    }
+
+    impl Write for FullDisk {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            let at = self.bytes.position() as usize;
+            if at + data.len() > self.room && at >= 44 {
+                return Err(std::io::Error::other("No space left on device"));
+            }
+            self.bytes.write(data)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Seek for FullDisk {
+        fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+            self.bytes.seek(to)
+        }
+    }
+
+    fn shared_with(frames: usize) -> Shared {
+        let shared = Shared {
+            ring: AudioRing::new(frames + 1),
+            state: AtomicU8::new(RECORDING),
+            skip: AtomicU64::new(0),
+            start_frame: AtomicI64::new(0),
+            end_frame: AtomicI64::new(i64::MIN),
+            start_song_frame: AtomicI64::new(i64::MIN),
+            play_frame: AtomicI64::new(i64::MIN),
+            play_song_frame: AtomicI64::new(i64::MIN),
+            captured: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            peaks: [AtomicU64::new(0), AtomicU64::new(0)],
+            ended_early: AtomicBool::new(false),
+        };
+        let ramp: Vec<f32> = (0..frames).map(|frame| frame as f32 / frames as f32).collect();
+        assert_eq!(shared.ring.push(&ramp, &ramp), frames);
+        shared
+    }
+
+    #[test]
+    fn a_failing_disk_costs_what_came_after_not_the_take() {
+        // 20 000 frames arrive in blocks of 8192; the disk takes the first block and fails in the second.
+        let shared = shared_with(20_000);
+        let spec = WavSpec { sample_rate: 48_000, channels: 2, encoding: WavEncoding::Pcm24, dither: Default::default() };
+        let sink = FullDisk { bytes: std::io::Cursor::new(Vec::new()), room: 44 + 8192 * 6 + 100 };
+        let file = WavWriter::new(sink, spec, &[]).unwrap();
+        let kept = std::sync::Mutex::new(Vec::new());
+        let stop = AtomicBool::new(false);
+        let (frames, problem) = write_take(file, &shared, &stop, u64::MAX, |out| {
+            *kept.lock().unwrap() = out.bytes.into_inner();
+            Ok(())
+        });
+        assert_eq!(frames, 8192, "the block that was written is in the file");
+        assert!(problem.as_deref().is_some_and(|problem| problem.contains("No space left")), "{problem:?}");
+        // The header declares those frames, not zero.
+        let bytes = kept.into_inner().unwrap();
+        let declared = u32::from_le_bytes(bytes[40..44].try_into().unwrap());
+        assert_eq!(declared as usize, 8192 * 6);
+        // The take ended on the source's side too, and says so while it still "records".
+        assert!(shared.ended_early.load(Ordering::Acquire));
+        assert_eq!(shared.state.load(Ordering::Acquire), STOPPING);
+    }
+
+    #[test]
+    fn a_take_stops_cleanly_at_the_largest_size_its_file_can_have() {
+        let path = std::env::temp_dir().join(format!("st-audio-take-limit-{}.wav", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let (recording, tap) = Recording::start_limited(&path, 48_000, 2, 0, 1_000).unwrap();
+        let block: Vec<f32> = (0..256).map(|frame| frame as f32 / 512.0).collect();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut time = 0;
+        while !recording.ended_early() && Instant::now() < deadline {
+            tap.capture(time, &block, &block);
+            time += 256;
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(recording.ended_early(), "the writer ends the take at the limit");
+        // The source acknowledges at its next block, as after Stop.
+        tap.capture(time, &block, &block);
+        assert!(tap.is_finished());
+        let finished = recording.finish(Duration::from_millis(100));
+        assert_eq!(finished.frames, 1_000);
+        assert!(finished.problem.as_deref().is_some_and(|problem| problem.contains("largest size")), "{:?}", finished.problem);
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()), 1_000 * 6, "the header declares exactly the frames written");
+        assert_eq!(bytes.len(), 44 + 1_000 * 6);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn an_interrupted_file_is_declared_to_its_last_whole_frame() {
+        let path = std::env::temp_dir().join(format!("st-audio-take-repair-{}.wav", std::process::id()));
+        let spec = WavSpec { sample_rate: 48_000, channels: 2, encoding: WavEncoding::Pcm24, dither: Default::default() };
+        let mut file = WavWriter::create(&path, spec, &[]).unwrap();
+        file.write_planar(&[&[0.25f32; 100][..], &[0.25f32; 100][..]]).unwrap();
+        // Never finalized, and the last frame is cut short: as after a crash or a full disk.
+        drop(file);
+        let whole = std::fs::read(&path).unwrap();
+        assert_eq!(u32::from_le_bytes(whole[40..44].try_into().unwrap()), 0, "an unfinished file declares no audio");
+        std::fs::write(&path, &whole[..whole.len() - 2]).unwrap();
+        assert_eq!(st_samples::wav::repair_sizes(&path).unwrap(), 99);
+        let repaired = std::fs::read(&path).unwrap();
+        assert_eq!(u32::from_le_bytes(repaired[40..44].try_into().unwrap()), 99 * 6);
+        assert_eq!(u32::from_le_bytes(repaired[4..8].try_into().unwrap()) as usize, repaired.len() - 8);
         let _ = std::fs::remove_file(path);
     }
 

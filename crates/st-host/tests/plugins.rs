@@ -259,12 +259,67 @@ fn a_plug_in_the_catalogue_has_not_listed_is_named_by_its_own_instance() {
     let mut project = project();
     fixture.publish(&project);
     assert!(fixture.request("plugins.scan", json!({ "wait": true }))["plugins"].as_array().unwrap().iter().all(|plugin| plugin["format"] == "Builtin"), "the catalogue lists no plug-in");
-    let loaded = fixture.request("plugin.load", with(json!({ "owner": "track:a", "kind": "effect", "slot": 0 }), fixture.clap(CLAP_GAIN)));
+    // The plug-in arrives in a folder the catalogue searches, after its last scan.
+    let late = artifacts().install(&fixture.folder.path().join("nothing here"));
+    let loaded = fixture.request("plugin.load", json!({ "owner": "track:a", "kind": "effect", "slot": 0, "component": format!("clap:{CLAP_GAIN}"), "bundlePath": late.clap }));
     assert_eq!((loaded["name"].clone(), loaded["manufacturer"].clone(), loaded["component"].clone()), (json!("ST Test Gain"), json!("SuperTracker Tests"), json!(format!("clap:{CLAP_GAIN}"))));
     assert_eq!(loaded["hostStatus"]["available"], true);
     // The engine's project has the name too: it is what the interface stores and what a loss is reported with.
     fixture.adopt(&mut project);
     assert_eq!((project["audioPlugins"][0]["name"].clone(), project["audioPlugins"][0]["manufacturer"].clone()), (json!("ST Test Gain"), json!("SuperTracker Tests")));
+    assert_eq!(fixture.insert("track:a")["available"], true);
+    fixture.services.services.shutdown();
+}
+
+/// A project is data from elsewhere: the plug-in file it names is loaded only when this
+/// computer's catalogue knows the file or the file is in one of its plug-in folders. Otherwise
+/// the plug-in with that id is looked up in the catalogue, and when there is none the instance
+/// is reported missing and keeps its state.
+#[test]
+fn a_project_does_not_choose_the_plug_in_file_that_is_loaded() {
+    let fixture = start_scanning(TempDir::new("plugins-foreign-path"), false);
+    assert!(fixture.request("plugins.scan", json!({ "wait": true }))["plugins"].as_array().unwrap().iter().all(|plugin| plugin["format"] == "Builtin"), "the catalogue lists no plug-in");
+    // The same plug-in file, outside every searched folder: it exists and would load.
+    let outside = fixture.installed.clap.clone();
+    let descriptor = |path: &std::path::Path| json!({ "instanceID": "fx", "owner": "track:a", "kind": "effect", "slot": 0, "component": format!("clap:{CLAP_GAIN}"), "format": "CLAP", "bundlePath": path, "name": "ST Test Gain", "state": "AAAA" });
+    let mut project = project();
+    project["audioPlugins"] = json!([descriptor(&outside)]);
+    fixture.publish(&project);
+    let insert = fixture.insert("track:a");
+    assert_eq!(insert["available"], false, "{insert}");
+    assert!(insert["reason"].as_str().unwrap().contains("outside your plug-in folders"), "{insert}");
+    // The instance keeps what the project has for it: a later save loses nothing.
+    let kept = fixture.request("engine.snapshot", json!({}));
+    assert_eq!((kept["audioPlugins"][0]["state"].clone(), PathBuf::from(kept["audioPlugins"][0]["bundlePath"].as_str().unwrap())), (json!("AAAA"), outside.clone()));
+    // A path that climbs out of a searched folder, or links out of it, is no better.
+    let searched = fixture.folder.path().join("nothing here");
+    let climbing = searched.join("..").join("plugins").join(outside.file_name().unwrap());
+    assert!(climbing.exists());
+    project["audioPlugins"] = json!([descriptor(&climbing)]);
+    fixture.publish(&project);
+    assert_eq!(fixture.insert("track:a")["available"], false);
+    #[cfg(unix)]
+    {
+        let link = searched.join("Linked.clap");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        project["audioPlugins"] = json!([descriptor(&link)]);
+        fixture.publish(&project);
+        assert_eq!(fixture.insert("track:a")["available"], false, "a link out of the folder is not followed");
+    }
+    fixture.services.services.shutdown();
+
+    // With the plug-in installed where the catalogue finds it, a project that names another
+    // file gets the catalogued one.
+    let fixture = start("plugins-foreign-path-installed");
+    fixture.request("plugins.scan", json!({ "wait": true }));
+    let elsewhere = fixture.folder.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    // A file that exists and is no plug-in: had it been used, nothing would have loaded.
+    let copy = elsewhere.join("Copy.clap");
+    std::fs::write(&copy, b"not a plug-in").unwrap();
+    let mut project = self::project();
+    project["audioPlugins"] = json!([{ "instanceID": "fx", "owner": "track:a", "kind": "effect", "slot": 0, "component": format!("clap:{CLAP_GAIN}"), "format": "CLAP", "bundlePath": copy, "name": "ST Test Gain" }]);
+    fixture.publish(&project);
     assert_eq!(fixture.insert("track:a")["available"], true);
     fixture.services.services.shutdown();
 }

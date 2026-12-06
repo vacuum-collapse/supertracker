@@ -34,6 +34,8 @@
     try {
       const data = await request('ready');
       state.hostCommands = new Set(data.commands);
+      // The host's version (Help > User Guide opens that release's guide; the Polyend Config page shows it).
+      state.version = typeof data?.version === 'string' ? data.version : null;
       if (data?.project) state.project = normalize(data.project);
       app.startupPending = false;
       readPerformance(state.project);

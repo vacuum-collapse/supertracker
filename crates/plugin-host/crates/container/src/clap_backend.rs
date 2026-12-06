@@ -80,6 +80,7 @@ impl ClapBackend {
         if let Some(library) = self.libraries.borrow().get(path) {
             return Ok(library.factory);
         }
+        start_log_thread();
         // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. (By reading.)
         let binary = if path.is_dir() {
             let stem = path.file_stem().ok_or_else(|| PluginError::failed("bad CLAP bundle path"))?;
@@ -256,9 +257,84 @@ static HOST_GUI: clap_host_gui = clap_host_gui {
     closed: Some(host_gui_closed),
 };
 
+/// Log lines a plug-in wrote from its processing call, waiting for the log thread: a fixed set
+/// of preallocated slots, so the audio thread neither writes to stderr (which can block) nor
+/// allocates. A plug-in that logs faster than the thread drains loses lines, counted.
+struct DeferredLog {
+    slots: [LogSlot; 32],
+    dropped: std::sync::atomic::AtomicU32,
+}
+
+struct LogSlot {
+    /// 0 free, 1 being written, 2 ready, 3 being read.
+    state: std::sync::atomic::AtomicU8,
+    len: std::sync::atomic::AtomicUsize,
+    bytes: std::cell::UnsafeCell<[u8; 240]>,
+}
+
+// SAFETY: a slot's bytes are touched only by the thread that moved its state to 1 (writing) or
+// 3 (reading) with a compare-exchange, so never by two threads at once.
+unsafe impl Sync for LogSlot {}
+
+static DEFERRED_LOG: DeferredLog = DeferredLog {
+    slots: [const { LogSlot { state: std::sync::atomic::AtomicU8::new(0), len: std::sync::atomic::AtomicUsize::new(0), bytes: std::cell::UnsafeCell::new([0; 240]) } }; 32],
+    dropped: std::sync::atomic::AtomicU32::new(0),
+};
+
+impl DeferredLog {
+    /// Audio thread: keeps (the start of) a line, or counts it as dropped. No lock, no allocation.
+    fn push(&self, line: &[u8]) {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
+        for slot in &self.slots {
+            if slot.state.compare_exchange(0, 1, AcqRel, Acquire).is_ok() {
+                let len = line.len().min(240);
+                // SAFETY: this thread owns the slot while its state is 1.
+                unsafe { (&mut *slot.bytes.get())[..len].copy_from_slice(&line[..len]) };
+                slot.len.store(len, Relaxed);
+                slot.state.store(2, Release);
+                return;
+            }
+        }
+        self.dropped.fetch_add(1, Relaxed);
+    }
+
+    /// Any other thread: hands every waiting line to `write`, then the number of dropped lines.
+    fn drain(&self, mut write: impl FnMut(&str)) {
+        use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
+        for slot in &self.slots {
+            if slot.state.compare_exchange(2, 3, AcqRel, Acquire).is_ok() {
+                // SAFETY: this thread owns the slot while its state is 3.
+                let bytes = unsafe { &(&*slot.bytes.get())[..slot.len.load(Relaxed).min(240)] };
+                write(&String::from_utf8_lossy(bytes));
+                slot.state.store(0, Release);
+            }
+        }
+        let dropped = self.dropped.swap(0, Relaxed);
+        if dropped > 0 {
+            write(&format!("({dropped} more lines logged while processing were dropped)"));
+        }
+    }
+}
+
+/// Starts the thread that prints deferred log lines (once per container process).
+fn start_log_thread() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let _ = std::thread::Builder::new().name("clap-log".to_string()).spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            DEFERRED_LOG.drain(|line| eprintln!("[clap plug-in] {line}"));
+        });
+    });
+}
+
 unsafe extern "C" fn host_log(_host: *const clap_host, severity: clap_log_severity, message: *const c_char) {
     if severity >= CLAP_LOG_WARNING && !message.is_null() {
-        eprintln!("[clap plug-in] {}", CStr::from_ptr(message).to_string_lossy());
+        if ON_AUDIO_THREAD.with(|flag| flag.get()) {
+            // From the processing call: no write to stderr and no allocation here.
+            DEFERRED_LOG.push(CStr::from_ptr(message).to_bytes());
+        } else {
+            eprintln!("[clap plug-in] {}", CStr::from_ptr(message).to_string_lossy());
+        }
     }
 }
 static HOST_LOG: clap_host_log = clap_host_log { log: Some(host_log) };
@@ -1280,5 +1356,39 @@ impl Drop for ClapProcessor {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod deferred_log_tests {
+    use super::*;
+
+    /// A plug-in that logs from its processing call: the line waits in a preallocated slot (no
+    /// stderr, no allocation on that thread) and is printed by another thread; lines beyond the
+    /// slots are counted, not queued without bound.
+    #[test]
+    fn lines_logged_while_processing_wait_for_another_thread() {
+        let log = DeferredLog {
+            slots: [const { LogSlot { state: std::sync::atomic::AtomicU8::new(0), len: std::sync::atomic::AtomicUsize::new(0), bytes: std::cell::UnsafeCell::new([0; 240]) } }; 32],
+            dropped: std::sync::atomic::AtomicU32::new(0),
+        };
+        let drained = |log: &DeferredLog| {
+            let mut lines = Vec::new();
+            log.drain(|line| lines.push(line.to_string()));
+            lines
+        };
+        log.push(b"first");
+        log.push(&[b'x'; 1000]);
+        assert_eq!(drained(&log), ["first".to_string(), "x".repeat(240)]);
+        assert!(drained(&log).is_empty());
+        for index in 0..40 {
+            log.push(format!("line {index}").as_bytes());
+        }
+        let lines = drained(&log);
+        assert_eq!(lines.len(), 33);
+        assert_eq!((lines[0].as_str(), lines[31].as_str(), lines[32].as_str()), ("line 0", "line 31", "(8 more lines logged while processing were dropped)"));
+        // The slots are free again.
+        log.push(b"after");
+        assert_eq!(drained(&log), ["after"]);
     }
 }

@@ -17,7 +17,7 @@
 //! [`Session::save_as`] do.
 
 use crate::error::{Error, Result};
-use crate::files::{self, read_project, write_atomic, write_project, PROJECT_EXTENSION};
+use crate::files::{self, encode_stored, read_project, read_project_revision, write_atomic, write_project, PROJECT_EXTENSION};
 use crate::media::{hash_file, sha256_hex, DEFAULT_HASH_LIMIT};
 use crate::model::Project;
 use crate::validate::validate;
@@ -233,12 +233,19 @@ impl Session {
     /// Opens a project file as the session's document: clean, attached to `file`.
     /// On failure the session is unchanged.
     pub fn open(&mut self, file: &Path) -> Result<&Project> {
-        let project = read_project(file)?;
-        self.file_sha256 = hash_file(file, DEFAULT_HASH_LIMIT, None).ok();
+        let (project, digest) = read_project_revision(file)?;
+        Ok(self.adopt_opened(file, project, digest))
+    }
+
+    /// Makes a project that was already read from `file` the session's document: clean, attached
+    /// to `file`. `project` and `file_sha256` come from one [`read_project_revision`], so the
+    /// session holds exactly the revision its caller also gave to others (the audio engine).
+    pub fn adopt_opened(&mut self, file: &Path, project: Project, file_sha256: String) -> &Project {
+        self.file_sha256 = Some(file_sha256);
         self.path = Some(file.to_path_buf());
         self.suggested_file = None;
         self.dirty = false;
-        Ok(self.project.insert(project))
+        self.project.insert(project)
     }
 
     /// Saves to the session's file. Fails for an untitled session (use [`Session::save_as`]).
@@ -286,8 +293,9 @@ impl Session {
     pub fn autosave(&mut self) -> Result<()> {
         let Some(project) = &self.project else { return Ok(()) };
         validate(project)?;
-        let mut text = project.to_json_pretty();
-        text.push('\n');
+        // The same text and the same size limit as Save: a copy that could not be read back is
+        // not written, and the previous copy and its record stay.
+        let text = encode_stored(project)?;
         let recovery_sha256 = sha256_hex(text.as_bytes());
         let attachment = self.path.clone().zip(self.file_sha256.clone());
         let mut record = json!({ "recoverySHA256": recovery_sha256, "dirty": self.dirty });
@@ -317,14 +325,14 @@ impl Session {
         if !recovery.exists() {
             return Ok(None);
         }
-        let project = read_project(&recovery)?;
+        let (project, read_hash) = read_project_revision(&recovery)?;
         self.path = None;
         self.file_sha256 = None;
         self.suggested_file = None;
         self.last_recovery = None;
         self.dirty = true;
         let record: Option<Value> = fs::read(self.recovery_record_file()).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        let recovery_hash = fs::read(&recovery).ok().map(|bytes| sha256_hex(&bytes));
+        let recovery_hash = Some(read_hash);
         if let (Some(record), Some(recovery_hash)) = (record, recovery_hash) {
             let text = |key: &str| record.get(key).and_then(Value::as_str);
             let current = text("recoverySHA256") == Some(recovery_hash.as_str());

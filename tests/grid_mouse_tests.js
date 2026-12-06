@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const web = require('./helpers/web');
-const source = web.source('grid-mouse.js');
+const source = web.source('grid-mouse.js'), clipboardSource = web.source('app-clipboard.js');
 const copy = value => JSON.parse(JSON.stringify(value));
 function harness({ tracks = [{instrument: 0}, {instrument: 1}], groups } = {}) {
   const listeners = new Map(), timers = [], cells = new Map(), toasts = [], history = [];
@@ -21,8 +21,11 @@ function harness({ tracks = [{instrument: 0}, {instrument: 1}], groups } = {}) {
   for (let t = 0; t < tracks.length; t++) for (let r = 0; r < 8; r++) cell(t, r);
   const app = { state, pattern: () => pattern, selectedBounds() { const s = state.selection; return s ? {t0: Math.min(s.track,state.track),t1: Math.max(s.track,state.track),r0: Math.min(s.row,state.row),r1: Math.max(s.row,state.row)} : null; }, refresh() { refreshes++; }, mutate(label, fn) { if (refuse) return false; const before = copy(pattern.steps); try { fn(); } catch (error) { pattern.steps.splice(0, Infinity, ...before); throw error; } history.push(before); return true; }, toast: message => toasts.push(message) };
   const document = { addEventListener: add, getElementById: () => ({focus(){}}), elementFromPoint: () => hit, querySelectorAll(selector) { const at = selector.match(/data-cell="(.*?)"/)?.[1], sound = selector.match(/data-sound-id="(.*?)"/)?.[1]; return [...cells.values()].filter(c => (!selector.includes('td.grid-drop') || c.classes.has('grid-drop')) && (!at || c.dataset.cell === at) && (!sound || c.dataset.soundId === sound)); }, querySelector(selector) { return this.querySelectorAll(selector)[0]; } };
-  const window = { ST: app, STGroups: require('../ui/track-groups.js'), STUtil: { clone: copy }, addEventListener: add, removeEventListener: remove };
-  web.runText('grid-mouse.js', source, {window, document, setTimeout: fn => timers.push(fn)});
+  // The drop writes steps with the app's paste rule (app-clipboard.js pasteStep), loaded from the real module.
+  const window = { ST: app, STApp: { clone: copy, state, growNoteColumns() {} }, STGroups: require('../ui/track-groups.js'), STUtil: { clone: copy }, addEventListener: add, removeEventListener: remove };
+  const context = vm.createContext({window, document, setTimeout: fn => timers.push(fn)});
+  web.runText('app-clipboard.js', clipboardSource, context);
+  web.runText('grid-mouse.js', source, context);
   function fire(type, t = 0, r = 0, extra = {}) { hit = extra.target || cell(t, r, extra.sound); const event = {button:0,target:hit,clientX:0,clientY:0, preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.stopped=true;},...extra}; for (const fn of [...listeners.get(type)||[]]) fn(event); return event; }
   // Press, drag and release in one gesture, then run the deferred drop.
   function drag(from, to, extra = {}) { fire('pointerdown', from[0], from[1], {...extra, sound: from[2]}); fire('pointermove', to[0], to[1], {...extra, sound: to[2]}); fire('pointerup', to[0], to[1], {...extra, sound: to[2]}); while (timers.length) timers.shift()(); }
@@ -70,5 +73,19 @@ test('steps dragged onto a group member play that member\'s instrument; other in
   assert.deepEqual(copy(h.pattern.steps[1][0]), {note: 36, instrument: 1, velocity: 90});
   assert.deepEqual(copy(h.pattern.steps[1][1]), {note: 40, instrument: 5});
   assert.equal(h.pattern.steps[0][0], null);
+});
+test('a step dragged onto another track leaves its plug-in lock behind; the destination slot keeps what it had', () => {
+  const h = harness({ tracks: [{instrument: 0, routingID: 'a'}, {instrument: 1, routingID: 'b'}] });
+  h.state.project.audioPlugins = [{owner: 'track:a', kind: 'instrument', slot: 0, instanceID: 'syn-a'}, {owner: 'track:b', kind: 'instrument', slot: 0, instanceID: 'syn-b'}];
+  const lock = {type: 'plugin', instanceID: 'syn-a', address: '7', name: 'Cutoff', value: .4};
+  h.pattern.steps[0][0] = {note: 60, instrument: 0, fx1: lock, fx2: {type: 'pan', value: .5}};
+  h.pattern.steps[1][2] = {note: -3, fx1: {type: 'reverse', value: 1}};
+  h.drag([0, 0], [1, 2]);
+  assert.deepEqual(copy(h.pattern.steps[1][2]), {note: 60, instrument: 0, fx1: {type: 'reverse', value: 1}, fx2: {type: 'pan', value: .5}});
+  assert.equal(h.toasts.at(-1), h.window.STApp.LOCK_NOT_PASTED);
+  // Moved along its own track, the lock stays.
+  h.pattern.steps[0][4] = {note: 60, instrument: 0, fx1: lock};
+  h.state.selection = null; h.state.track = 0; h.state.row = 4; h.drag([0, 4], [0, 6]);
+  assert.deepEqual(copy(h.pattern.steps[0][6]), {note: 60, instrument: 0, fx1: lock});
 });
 console.log(`Grid mouse: ${count} regression groups passed.`);

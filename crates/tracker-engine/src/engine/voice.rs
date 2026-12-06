@@ -13,7 +13,7 @@ use super::project::{sample_ptr, Sample};
 use super::state::*;
 use super::tables::TrackState;
 use super::util::{clamp, cmax, cmin, finite, lowest_bit, midi_frequency, random_bipolar, PI};
-use std::sync::atomic::{fence, Ordering};
+use std::sync::atomic::Ordering;
 
 /// `note_on`'s arguments.
 #[derive(Clone, Copy)]
@@ -1461,26 +1461,9 @@ impl<'a> Rt<'a> {
         o
     }
 
-    /// Seqlock writer: the sequence is odd while the snapshot is being replaced.
     fn write_voice_snapshot(&mut self, count: usize) {
-        let sh = self.sh;
-        let seq = sh.voice_seq.load(Ordering::Relaxed);
-        sh.voice_seq.store(seq.wrapping_add(1), Ordering::Relaxed);
-        fence(Ordering::Release);
         let count = cmin(count, ST_VOICE_POSITION_CAPACITY);
-        // SAFETY: the render thread is the only writer of the snapshot. Readers copy it without
-        // forming references and discard the copy unless `voice_seq` was even and unchanged
-        // around it (seqlock), so a concurrent read is never used.
-        unsafe {
-            std::ptr::copy_nonoverlapping(
-                self.e.voice_stage.as_ptr(),
-                sh.voice_snapshot.get() as *mut STVoicePosition,
-                count,
-            );
-        }
-        sh.voice_snapshot_count.store(count as i32, Ordering::Relaxed);
-        sh.voice_serial.fetch_add(1, Ordering::Relaxed);
-        sh.voice_seq.store(seq.wrapping_add(2), Ordering::Release);
+        self.sh.publish_voice_positions(&self.e.voice_stage[..count]);
     }
 
     /// One stereo sample of one voice. Returns silence for external voices (which

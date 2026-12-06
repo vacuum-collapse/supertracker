@@ -15,10 +15,19 @@ feature is twice: does the interface do it, and does the new host carry it.
 
 [TESTING.md](TESTING.md) has the commands.
 
+## Platform status
+
+| | Automated tests in CI | The app, launched by hand | Real audio and MIDI | Third-party plug-ins |
+|---|---|---|---|---|
+| **macOS app** (Apple Silicon) | Built in CI; the tests run on a Mac by hand, not in CI | Used daily, built from this repository | An audio interface's output and line inputs; external MIDI synths and MIDI clock | VST3 and Audio Unit plug-ins in daily use; CLAP plug-ins little used |
+| **Linux app** (x86-64) | Every push, pull request and tag: both Rust workspaces, the interface tests and the browser test, on silent devices ([TESTING.md](TESTING.md#in-ci)) | Not tested thoroughly yet; the window smoke test opens the window under a virtual display, by hand | Not tested | Not tested; only the CLAP and VST3 test plug-ins |
+
+Intel Macs and Windows are not in the table: Intel Macs are untested, Windows is not supported.
+
 ## Used on real hardware (macOS)
 
 Since the first Rust host was published, we have used the application daily on an Apple Silicon
-Mac. That is use, not a test plan: it covers our setup and the features it needs.
+Mac. That is use, not a test plan: it covers the hardware and plug-ins we use and the features we need.
 
 - **macOS at run time**: the window and menus, Core Audio, CoreMIDI, plug-in editor windows.
 - **A real audio interface**: output and line inputs (hardware synths on track inputs,
@@ -36,8 +45,8 @@ Mac. That is use, not a test plan: it covers our setup and the features it needs
   been tried. Third-party CLAP plug-ins have had little use. The tables below say "no real device" where a feature
   was verified by automated tests only; some of those have since been used on the setup above without a
   written check.
-- **The Linux application.** Linux is where the automated tests run, on silent test devices. The Linux build
-  compiles, but the application itself has not been tested thoroughly there yet.
+- **The Linux application.** Linux is where the automated tests run, in CI on every push to `main` and every pull request, on silent test devices.
+  The Linux build compiles, but the application itself has not been tested thoroughly there yet.
 - **A complete pass by a person at the keyboard** through every feature.
 
 ## What the host does not do yet
@@ -48,6 +57,26 @@ Every command the interface sends is implemented ([HOST.md](HOST.md) has the tab
 |---|---|
 | Control changes to CLAP plug-ins that accept only CLAP note events | Dropped: CLAP has no event for them. Pressure and pitch bend arrive as note expressions. |
 | Windows | Not supported: the plug-in host talks to its container process over Unix sockets. There is no window and no control socket. |
+
+## Known gaps
+
+Found by a code review of 0.2.1 and left as they are in 0.2.2, because the fix changes the timing or the ownership
+of the real-time plug-in path and we want it measured before it ships:
+
+- **No callback-wide wait budget for plug-ins.** Each plug-in insert of a chain gets at least 0.5 ms to answer,
+  also when the audio callback's own deadline has passed. Several plug-ins that are slow in the same block can
+  therefore overrun a small buffer (64 frames) on their waits alone. One absolute deadline per callback is the
+  fix; it also means a plug-in that is a little late is bypassed for the block more often.
+- **The dry signal of a latent effect is not delayed while a control operation holds the plug-in.** While a
+  plug-in's state is read or loaded, its block passes the input through undelayed; an effect that reports
+  latency is then early against parallel tracks for that block. The delayed dry signal is used when a plug-in
+  is late or lost.
+- **One processing caller per plug-in instance, and one producer and one consumer per audio ring, are rules of
+  the code, not of its types.** The application keeps them (one render thread); the types do not yet make
+  breaking them a compile error.
+- **Two publications of a project at the same moment** are not put in one order across the audio engine and
+  the document. Open reads its file once and gives the same revision to both; publications sent by the
+  interface are sent one after the other.
 
 ## Added after the first Rust host
 
@@ -67,7 +96,7 @@ second column describes those automated checks, not later use on a Mac.
 | Screenshots of the window for AI clients (`screenshot` tool, `--ctl app.screenshot`) | Linux: the real window under a virtual display. macOS: type-checked only. `--serve` has no window and says so. |
 | Export dither (TPDF by default for 16- and 24-bit, or none), chosen in the export dialog | `st-samples` tests; interface tests of the dialog. |
 | Shortcut labels as Ctrl / Alt / Shift away from a Mac | Checked in Chromium on Linux. |
-| Polyend Tracker (original) as a controller: Pattern and Song screens on the device, host-described screens for instruments, mixer, plug-ins, the sample browser, files and settings; firmware update over USB. One checkbox in Settings; the port is found by its USB id | `st-polyend` tests against an in-memory device, bridge tests, interface tests of every page, the firmware in an emulator against the real host code; used on a real Tracker by the author. |
+| Polyend Tracker (original) as a controller: Pattern and Song screens on the device, host-described screens for instruments, mixer, plug-ins, the sample browser, files and settings; firmware update over USB. One checkbox in Settings; the port is found by its USB id | `st-polyend` tests against an in-memory device, bridge tests, interface tests of every page, the firmware in an emulator against the real host code; used on a real Tracker by us. |
 | Optional support for custom hardware synth editors: a base patch kept apart from automation (`plugin.captureBasePatch`, any VST3 that implements the interface) and the hardware editor project template (`--install-hardware-template`, never installed or made the default by itself) | `st-project` and container tests; the example editors in `Examples/hardware-editors` are used on real synths by us. The examples are not built or tested by this repository's scripts. |
 | Note column delay (strum), free-running LFOs, a looped-grain granular mode, the Volume step effect as a factor under the fader, reverb types and ping-pong delay for the send effects | Engine and project tests (offline renders). |
 | Six basic insert effects: Basic EQ, Basic Compressor, Basic Limiter, Basic Delay, Basic Reverb, Basic Drive | Engine tests that measure each against its textbook behaviour (EQ response, compressor curve and time constants, limiter ceiling, echo times, reverb decay time, aliasing of the drive) at several sample rates, and an insert test of their saved state and latency. Nobody has listened to them. |

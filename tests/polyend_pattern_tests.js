@@ -1172,6 +1172,40 @@ test('macros: FX_TYPE_SET / SET_FX_VALUE / FX_VALUE_DELTA on a selection; paste 
   mirrors(h, dev);
 });
 
+test('paste: the Mac keyboard and the device paste the same clipboard to the same steps (own track, another plug-in\'s track, a group member)', async () => {
+  const { h, dev, id } = await macroRig(), R = h.E.RangeOp;
+  const lock = { type: 'plugin', instanceID: 'nks-1', address: '11', name: 'Reso', value: .4 };
+  const copied = [[{ note: 60, instrument: 1, velocity: 100, gate: 0, fx1: lock, fx2: { type: 'pan', value: .25 } }, null, { note: 64, instrument: 7, velocity: 90, gate: 0 }]];
+  // Paste the clipboard copied from track 1 at (track, 8) over `prior` on both paths; each path's result, as written.
+  async function both(track, prior) {
+    const results = {};
+    for (const path of ['keyboard', 'device']) {
+      h.ST.mutate('prior', q => { const pat = q.patterns.find(item => item.id === id); for (let r = 8; r < 11; r++) pat.steps[track][r] = r === 8 && prior ? structuredClone(prior) : null; });
+      h.emit('status', {}); await h.settle();
+      h.state.clipboard = structuredClone(copied); h.state.clipboardInstruments = [1];
+      dev.toasts.length = 0;
+      if (path === 'keyboard') { h.state.track = track; h.state.row = 8; h.state.selection = null; h.ST.pasteSelection(); h.emit('status', {}); await h.settle(); }
+      else await dev.send('RANGE_OP', { patternId: id, op: R.PASTE, track0: track, row0: 8, track1: track, row1: 8, columns: 0, arg1: 0, arg2: 0, gesture: 0 });
+      results[path] = plain([8, 9, 10].map(r => h.step(track, r) ?? null));
+    }
+    assert.deepEqual(results.keyboard, results.device, `track ${track}: both paths write the same steps`);
+    mirrors(h, dev, `paste onto track ${track}`);
+    return results.keyboard;
+  }
+  // (a) Its own track: the lock is pasted as copied.
+  const own = await both(1, null);
+  assert.deepEqual(own[0], plain(copied[0][0])); assert.equal(own[1], null); assert.deepEqual(own[2], plain(copied[0][2]));
+  // (b) Another track with another plug-in (Pigments): the Analog Lab lock is not pasted; the slot keeps what it had.
+  const other = await both(2, { note: -3, fx1: { type: 'reverse', value: 1 } });
+  assert.deepEqual(other[0], { note: 60, instrument: 1, velocity: 100, gate: 0, fx1: { type: 'reverse', value: 1 }, fx2: { type: 'pan', value: .25 } });
+  assert.equal((await both(2, null))[0].fx1, undefined, 'the keyboard path no longer carries a lock of another track\'s plug-in');
+  // (c) Tracks 1 and 2 as members of one group: the source track's instrument becomes the member's (2); another stays (7).
+  h.ST.mutate('group', q => { q.groups = [{ id: 'g', name: 'Synths', busID: 'gb' }]; q.tracks[1].groupID = 'g'; q.tracks[2].groupID = 'g'; });
+  assert.ok(h.win.STGroups.ofTrack(h.state.project, 2), 'track 2 is a group member');
+  const member = await both(2, null);
+  assert.equal(member[0].instrument, 2); assert.equal(member[0].fx1, undefined); assert.equal(member[2].instrument, 7);
+});
+
 test('macros: a stepped parameter snaps to its steps (and the jog moves at least one step)', async () => {
   const { h, dev, id, cursor, typeOf } = await macroRig({ scripts: ['fine-control.js'], pigSteps: 4 }), B = h.B, R = h.E.RangeOp;
   await cursor(2);

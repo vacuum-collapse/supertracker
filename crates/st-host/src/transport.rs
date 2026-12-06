@@ -35,6 +35,18 @@ pub struct Outbox {
 struct State {
     queue: VecDeque<Outgoing>,
     closed: bool,
+    /// Bytes of JSON waiting in `queue`.
+    queued_bytes: usize,
+    /// The most bytes that may wait (`None`: no limit). See [`Outbox::bounded`].
+    limit: Option<usize>,
+    /// The limit was passed: the consumer does not read, and the outbox closed itself.
+    overflowed: bool,
+}
+
+impl State {
+    fn new(limit: Option<usize>) -> State {
+        State { queue: VecDeque::new(), closed: false, queued_bytes: 0, limit, overflowed: false }
+    }
 }
 
 /// What [`Outbox::wait`] returned.
@@ -50,14 +62,27 @@ pub enum Next {
 impl Outbox {
     /// An outbox whose consumer blocks in [`Outbox::wait`] (the WebSocket's writer thread).
     pub fn new() -> Arc<Self> {
-        Arc::new(Outbox { state: Mutex::new(State { queue: VecDeque::new(), closed: false }), arrived: Condvar::new(), wake: None })
+        Arc::new(Outbox { state: Mutex::new(State::new(None)), arrived: Condvar::new(), wake: None })
+    }
+
+    /// As [`Outbox::new`], for a consumer that may stop reading (a browser tab over a socket):
+    /// at most `limit` bytes wait. A message that would pass the limit closes the outbox and
+    /// drops what waits, so a client that does not read costs its own connection and never the
+    /// host's memory. [`Outbox::overflowed`] then says why it closed.
+    pub fn bounded(limit: usize) -> Arc<Self> {
+        Arc::new(Outbox { state: Mutex::new(State::new(Some(limit))), arrived: Condvar::new(), wake: None })
+    }
+
+    /// Whether the outbox closed itself because its consumer fell too far behind.
+    pub fn overflowed(&self) -> bool {
+        self.lock().overflowed
     }
 
     /// An outbox that calls `wake` whenever it goes from empty to non-empty, for a consumer that runs
     /// in an event loop and takes messages with [`Outbox::drain`].
     pub fn with_wake(wake: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Outbox {
-            state: Mutex::new(State { queue: VecDeque::new(), closed: false }),
+            state: Mutex::new(State::new(None)),
             arrived: Condvar::new(),
             wake: Some(Box::new(wake)),
         })
@@ -77,16 +102,32 @@ impl Outbox {
                 return;
             }
             was_empty = state.queue.is_empty();
+            let mut replaced_bytes = None;
             let replaced = message.latest_only.is_some()
                 && state.queue.iter_mut().any(|queued| {
                     let same = queued.latest_only == message.latest_only;
                     if same {
+                        replaced_bytes = Some(queued.json.len());
                         queued.json.clone_from(&message.json);
                     }
                     same
                 });
+            if let Some(before) = replaced_bytes {
+                state.queued_bytes = state.queued_bytes + message.json.len() - before;
+            }
             if !replaced {
+                state.queued_bytes += message.json.len();
                 state.queue.push_back(message);
+            }
+            if state.limit.is_some_and(|limit| state.queued_bytes > limit) {
+                // The consumer does not keep up: its connection ends here.
+                state.queue.clear();
+                state.queued_bytes = 0;
+                state.closed = true;
+                state.overflowed = true;
+                drop(state);
+                self.arrived.notify_all();
+                return;
             }
         }
         self.arrived.notify_one();
@@ -99,7 +140,9 @@ impl Outbox {
 
     /// Takes everything queued, oldest first.
     pub fn drain(&self) -> Vec<String> {
-        self.lock().queue.drain(..).map(|message| message.json).collect()
+        let mut state = self.lock();
+        state.queued_bytes = 0;
+        state.queue.drain(..).map(|message| message.json).collect()
     }
 
     /// Takes the oldest message, waiting up to `timeout` for one.
@@ -108,6 +151,7 @@ impl Outbox {
         let mut state = self.lock();
         loop {
             if let Some(message) = state.queue.pop_front() {
+                state.queued_bytes -= message.json.len();
                 return Next::Message(message.json);
             }
             if state.closed {
@@ -155,6 +199,33 @@ mod tests {
 
     fn latest(name: &str, json: &str) -> Outgoing {
         Outgoing { json: json.to_string(), latest_only: Some(name.to_string()) }
+    }
+
+    #[test]
+    fn a_consumer_that_stops_reading_costs_its_connection_not_the_hosts_memory() {
+        let outbox = Outbox::bounded(100);
+        outbox.push(plain(&"a".repeat(60)));
+        // A snapshot that replaces its predecessor does not add up.
+        for _ in 0..50 {
+            outbox.push(latest("status", &"s".repeat(30)));
+        }
+        assert_eq!((outbox.len(), outbox.overflowed()), (2, false));
+        // Read, and there is room again.
+        assert_eq!(outbox.wait(Duration::ZERO), Next::Message("a".repeat(60)));
+        outbox.push(plain(&"b".repeat(60)));
+        assert!(!outbox.overflowed());
+        // Not read: the next reply passes the limit. The outbox closes and holds nothing.
+        outbox.push(plain(&"c".repeat(60)));
+        assert!(outbox.overflowed() && outbox.is_empty());
+        assert_eq!(outbox.wait(Duration::ZERO), Next::Closed);
+        outbox.push(plain("late"));
+        assert!(outbox.is_empty());
+        // The window's outbox has no limit.
+        let unlimited = Outbox::new();
+        for _ in 0..1000 {
+            unlimited.push(plain(&"x".repeat(1000)));
+        }
+        assert_eq!((unlimited.len(), unlimited.overflowed()), (1000, false));
     }
 
     #[test]

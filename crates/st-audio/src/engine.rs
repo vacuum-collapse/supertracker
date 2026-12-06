@@ -286,6 +286,12 @@ impl AudioEngine {
             state.core.compiler.invalidate_insert(key);
         }
         state.core.recompile |= !remade.is_empty();
+        if force_plugin_state {
+            // An opened or replaced project brings its own values: a knob turned and not saved
+            // in the project before it does not carry over to an insert that kept its id.
+            state.core.compiler.clear_live_values();
+            state.core.recompile = true;
+        }
         let previous = std::mem::replace(&mut state.lines, lines);
         let report = match Self::publish_locked(&mut state, project) {
             Ok(report) => report,
@@ -628,7 +634,7 @@ impl AudioEngine {
         let mut state = self.lock();
         let core = &mut state.core;
         match core.compiler.set_live_value(key, address, normalized.clamp(0.0, 1.0)) {
-            Some(target) if address <= u32::MAX as u64 => core.shared.send(Message { serial: core.compiler.serial(), target, address: address as u32, value: normalized as f32 }),
+            Some(target) => core.shared.send(Message { serial: core.compiler.serial(), target, address, value: normalized as f32 }),
             _ => false,
         }
     }

@@ -71,6 +71,11 @@ pub struct PluginOptions {
     pub offline: bool,
     /// The shortest wait a real-time block gets, however little of its render call is left.
     pub min_deadline: Duration,
+    /// A plug-in file a project names is loaded only if the catalogue trusts it
+    /// ([`Catalog::trusts`]); without a catalogue, none is. The application sets this: the
+    /// projects it opens come from anywhere. Off (the default, for embedding and tests), a
+    /// manager without a catalogue loads the paths it is given.
+    pub catalogued_paths_only: bool,
 }
 
 impl Default for PluginOptions {
@@ -80,6 +85,7 @@ impl Default for PluginOptions {
             recovery_path: None,
             offline: false,
             min_deadline: Duration::from_micros(500),
+            catalogued_paths_only: false,
         }
     }
 }
@@ -532,8 +538,12 @@ impl Hosted {
     /// Reads the state from the plug-in: base64 of the container's state bytes. A plug-in that
     /// has not changed gives the identical text again.
     pub fn capture_state(&self) -> Result<String, String> {
+        self.read_state().map_err(|error| self.explain(error))
+    }
+
+    fn read_state(&self) -> Result<String, ClientError> {
         self.settle();
-        let bytes = self.instance.state().map_err(|error| self.explain(error))?;
+        let bytes = self.instance.state()?;
         let mut control = self.control();
         let text = match &control.captured {
             Some((known, text)) if *known == bytes => text.clone(),
@@ -545,12 +555,17 @@ impl Hosted {
     }
 
     /// The state for the project file: read now, or the last one known while the instance is
-    /// lost (its descriptor then keeps exactly what it had).
+    /// lost (its descriptor then keeps exactly what it had). A plug-in that has no state to
+    /// give (no state extension) is not a failure: its descriptor also keeps what it had.
     pub fn snapshot_state(&self) -> Result<Option<String>, String> {
         if self.lost().is_some() {
             return Ok(self.control().known_state.clone());
         }
-        self.capture_state().map(Some)
+        match self.read_state() {
+            Ok(state) => Ok(Some(state)),
+            Err(ClientError::Unsupported) => Ok(self.control().known_state.clone()),
+            Err(error) => Err(self.explain(error)),
+        }
     }
 
     /// The state last loaded or read, without asking the plug-in.
@@ -944,19 +959,39 @@ impl PluginManager {
             name: insert.name.clone(),
             manufacturer: descriptor.and_then(|descriptor| descriptor.manufacturer.clone()).unwrap_or_default(),
         };
-        if identity.format != "au" && (identity.path.is_empty() || !std::path::Path::new(&identity.path).exists()) {
-            // The descriptor names no file, or one that moved: ask the catalogue.
-            match self.catalog().and_then(|catalog| catalog.find(&identity.format, &identity.id)) {
-                Some(found) => {
-                    identity.path = found.path;
-                    if identity.name.is_empty() {
-                        identity.name = found.name;
+        if identity.format != "au" {
+            let catalog = self.catalog();
+            let stored = std::path::Path::new(&identity.path);
+            // A stored path counts only if this computer's catalogue vouches for it: the
+            // project is data from elsewhere and does not choose which code is loaded.
+            let usable = !identity.path.is_empty()
+                && stored.exists()
+                && match &catalog {
+                    Some(catalog) => catalog.trusts(&identity.format, stored),
+                    None => !self.options.catalogued_paths_only,
+                };
+            if !usable {
+                // The descriptor names no file, one that moved, or one outside the plug-in
+                // folders: ask the catalogue for the plug-in with this id.
+                let refused = !identity.path.is_empty() && stored.exists();
+                match catalog.and_then(|catalog| catalog.find(&identity.format, &identity.id)) {
+                    Some(found) => {
+                        identity.path = found.path;
+                        if identity.name.is_empty() {
+                            identity.name = found.name;
+                        }
+                        if identity.manufacturer.is_empty() {
+                            identity.manufacturer = found.vendor;
+                        }
                     }
-                    if identity.manufacturer.is_empty() {
-                        identity.manufacturer = found.vendor;
+                    None if refused => {
+                        return Err(format!(
+                            "{name} was not loaded: the project names a plug-in file outside your plug-in folders ({}). Add its folder in Settings and scan to use it. Its settings are kept in the project.",
+                            identity.path
+                        ))
                     }
+                    None => return Err(format!("{name} is not installed on this computer. Its settings are kept in the project.")),
                 }
-                None => return Err(format!("{name} is not installed on this computer. Its settings are kept in the project.")),
             }
         }
         Ok(identity)

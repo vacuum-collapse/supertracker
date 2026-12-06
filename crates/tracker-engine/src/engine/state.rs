@@ -20,6 +20,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicPtr, AtomicU32, 
 pub const MAX_VOICES: usize = 256;
 pub const MAX_EVENTS: usize = 65536;
 pub const MAX_COMMANDS: usize = 2048;
+/// Places of the command queue that continuous controllers leave free (see
+/// `Control::room_for_a_controller`): one release per voice fits.
+pub const COMMAND_RESERVE: u32 = MAX_VOICES as u32;
 pub const MAX_SCHEDULED: usize = 8192;
 pub const VOICE_GROUPS: usize = MAX_VOICES / 64;
 pub const SCHEDULED_GROUPS: usize = MAX_SCHEDULED / 64;
@@ -467,11 +470,13 @@ pub struct Shared {
     pub(crate) dropped_commands: AtomicU64,
     pub(crate) dropped_events: AtomicU64,
     /// Voice playhead snapshot (`voice_positions`): seqlock, odd while the render
-    /// thread writes.
+    /// thread writes. The snapshot is `ST_VOICE_POSITION_WORDS` atomic words per voice, so a
+    /// read that overlaps a write is an ordinary atomic load; the sequence only says whether
+    /// the words read belong to one snapshot.
     pub(crate) voice_watch: AtomicI32,
     pub(crate) voice_seq: AtomicU64,
     pub(crate) voice_snapshot_count: AtomicI32,
-    pub(crate) voice_snapshot: UnsafeCell<[STVoicePosition; ST_VOICE_POSITION_CAPACITY]>,
+    pub(crate) voice_snapshot: Box<[AtomicU64]>,
     pub(crate) voice_serial: AtomicU64,
     /// Play/Stop/count-in are applied by the render thread, so the published status lags a
     /// queued transport command until the next render (or forever while no render runs). Each
@@ -523,7 +528,7 @@ impl Shared {
             voice_watch: AtomicI32::new(-2),
             voice_seq: AtomicU64::new(0),
             voice_snapshot_count: AtomicI32::new(0),
-            voice_snapshot: UnsafeCell::new([STVoicePosition::default(); ST_VOICE_POSITION_CAPACITY]),
+            voice_snapshot: (0..ST_VOICE_POSITION_CAPACITY * ST_VOICE_POSITION_WORDS).map(|_| AtomicU64::new(0)).collect(),
             voice_serial: AtomicU64::new(0),
             transport_requested: AtomicU32::new(0),
             status_transport_applied: AtomicU32::new(0),
@@ -609,6 +614,23 @@ impl Shared {
         }
     }
 
+    /// Seqlock writer of the playhead snapshot: the sequence is odd while the snapshot is being
+    /// replaced. Render thread only (one writer); no allocation, no lock.
+    pub(crate) fn publish_voice_positions(&self, stage: &[STVoicePosition]) {
+        let seq = self.voice_seq.load(Ordering::Relaxed);
+        self.voice_seq.store(seq.wrapping_add(1), Ordering::Relaxed);
+        std::sync::atomic::fence(Ordering::Release);
+        let count = stage.len().min(ST_VOICE_POSITION_CAPACITY);
+        for (position, words) in stage[..count].iter().zip(self.voice_snapshot.chunks_exact(ST_VOICE_POSITION_WORDS)) {
+            for (to, from) in words.iter().zip(position.to_words()) {
+                to.store(from, Ordering::Relaxed);
+            }
+        }
+        self.voice_snapshot_count.store(count as i32, Ordering::Relaxed);
+        self.voice_serial.fetch_add(1, Ordering::Relaxed);
+        self.voice_seq.store(seq.wrapping_add(2), Ordering::Release);
+    }
+
     /// Copy the latest playhead snapshot into `out` (up to its
     /// length). Returns the voice count and the snapshot serial, or `None` when no stable
     /// snapshot could be read. Any thread; never blocks the renderer.
@@ -620,12 +642,14 @@ impl Shared {
             }
             let published = self.voice_snapshot_count.load(Ordering::Relaxed).clamp(0, ST_VOICE_POSITION_CAPACITY as i32);
             let count = out.len().min(published as usize);
-            // SAFETY: seqlock read. The copy goes straight into the caller's storage without
-            // forming a reference to the snapshot, which the render thread may be rewriting; a
-            // copy that raced with a write is rejected below because `voice_seq` changed (or was
-            // odd).
-            unsafe {
-                std::ptr::copy_nonoverlapping(self.voice_snapshot.get() as *const STVoicePosition, out.as_mut_ptr(), count);
+            // Seqlock read of atomic words: a copy that overlapped a write is rejected below
+            // because `voice_seq` changed (or was odd).
+            for (slot, words) in out[..count].iter_mut().zip(self.voice_snapshot.chunks_exact(ST_VOICE_POSITION_WORDS)) {
+                let mut plain = [0u64; ST_VOICE_POSITION_WORDS];
+                for (to, from) in plain.iter_mut().zip(words) {
+                    *to = from.load(Ordering::Relaxed);
+                }
+                *slot = STVoicePosition::from_words(&plain);
             }
             let serial = self.voice_serial.load(Ordering::Relaxed);
             std::sync::atomic::fence(Ordering::Acquire);
@@ -906,4 +930,81 @@ pub(crate) struct EngineCore {
     /// Render-thread state. Access rule: dereferenced only through the engine's one
     /// `RenderHalf`, borrowed exclusively.
     pub(crate) render: UnsafeCell<Render>,
+}
+
+#[cfg(test)]
+mod voice_snapshot_tests {
+    use super::*;
+
+    fn voice(seed: i32) -> STVoicePosition {
+        let x = seed as f64;
+        let mut o = STVoicePosition {
+            instrument: seed,
+            track: seed + 1,
+            note: seed + 2,
+            mode: seed + 3,
+            direction: -seed,
+            flags: seed + 5,
+            grain_count: seed + 6,
+            reserved: seed + 7,
+            position: x + 0.25,
+            window_start: -x,
+            window_end: x * 3.0,
+            sample_frames: x + 8.0,
+            level: seed as f32 + 0.5,
+            ..STVoicePosition::default()
+        };
+        for k in 0..ST_GRANULAR_MAX_GRAINS {
+            o.grain_levels[k] = (seed + k as i32) as f32 * 0.5;
+            o.grain_positions[k] = x * 2.0 + k as f64;
+        }
+        o
+    }
+
+    #[test]
+    fn a_voice_position_survives_the_word_form() {
+        for seed in [0, 1, -7, 12345, i32::MAX - 20] {
+            let before = voice(seed);
+            assert_eq!(STVoicePosition::from_words(&before.to_words()), before);
+        }
+    }
+
+    /// A reader polling while the renderer publishes gets whole snapshots only: every voice of
+    /// one snapshot was written by the same publication. Run under the thread sanitizer or Miri
+    /// this also shows there is no plain read racing a plain write.
+    #[test]
+    fn a_reader_sees_whole_snapshots_while_the_renderer_publishes() {
+        let shared = std::sync::Arc::new(Shared::new());
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let writer = {
+            let (shared, done) = (shared.clone(), done.clone());
+            std::thread::spawn(move || {
+                let mut stage = [STVoicePosition::default(); ST_VOICE_POSITION_CAPACITY];
+                for round in 0..20_000i32 {
+                    let count = 1 + (round as usize % ST_VOICE_POSITION_CAPACITY);
+                    for (k, slot) in stage[..count].iter_mut().enumerate() {
+                        *slot = voice(round * 100 + k as i32);
+                    }
+                    shared.publish_voice_positions(&stage[..count]);
+                }
+                done.store(true, Ordering::Release);
+            })
+        };
+        let mut out = [STVoicePosition::default(); ST_VOICE_POSITION_CAPACITY];
+        let mut read = 0;
+        while !done.load(Ordering::Acquire) {
+            let Some((count, serial)) = shared.voice_positions(&mut out) else { continue };
+            if serial == 0 {
+                continue;
+            }
+            let round = (serial - 1) as i32;
+            assert_eq!(count, 1 + (round as usize % ST_VOICE_POSITION_CAPACITY));
+            for (k, got) in out[..count].iter().enumerate() {
+                assert_eq!(*got, voice(round * 100 + k as i32), "snapshot {serial}, voice {k}");
+            }
+            read += 1;
+        }
+        writer.join().unwrap();
+        assert!(read > 0);
+    }
 }

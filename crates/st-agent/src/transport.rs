@@ -98,7 +98,20 @@ mod platform {
     struct UnixControlListener {
         listener: UnixListener,
         path: PathBuf,
+        /// The socket file this listener bound (device, inode): the only file `close` removes.
+        bound: Option<(u64, u64)>,
         closed: AtomicBool,
+    }
+
+    /// The socket file at `path` when it is a socket owned by this user: (device, inode).
+    /// Anything else there (a regular file, a folder, a link, another user's socket) is not
+    /// ours to connect to as a server or to remove.
+    fn own_socket(path: &Path) -> Option<(u64, u64)> {
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+        // SAFETY: `getuid` has no preconditions.
+        let me = unsafe { libc::getuid() };
+        (metadata.file_type().is_socket() && metadata.uid() == me).then(|| (metadata.dev(), metadata.ino()))
     }
 
     impl Listener for UnixControlListener {
@@ -131,7 +144,8 @@ mod platform {
         }
 
         fn close(&self) {
-            if !self.closed.swap(true, Ordering::SeqCst) {
+            // Only the socket this listener made: the path may hold something else by now.
+            if !self.closed.swap(true, Ordering::SeqCst) && self.bound.is_some() && own_socket(&self.path) == self.bound {
                 let _ = std::fs::remove_file(&self.path);
             }
         }
@@ -188,6 +202,13 @@ mod platform {
                 .map_err(|error| ControlError::Transport(format!("Could not create the folder of the control socket ({}): {error}.", folder.display())))?;
         }
         if std::fs::symlink_metadata(path).is_ok() {
+            // Only a socket of this user is ever replaced: whatever else is at the path stays.
+            if own_socket(path).is_none() {
+                return Err(ControlError::Transport(format!(
+                    "AI control was not started: {} exists and is not a control socket of this user. It was left as it is; remove it, or set SUPERTRACKER_CONTROL_SOCKET to another path.",
+                    path.display()
+                )));
+            }
             // A live socket belongs to another running application; a stale one is replaced.
             if UnixStream::connect(path).is_ok() {
                 return Err(ControlError::Transport("Another SuperTracker window is already accepting AI control.".into()));
@@ -217,16 +238,22 @@ mod platform {
             // SAFETY: `listen` on the socket this function just bound.
             .and_then(|()| if unsafe { libc::listen(listener.as_raw_fd(), 8) } == 0 { Ok(()) } else { Err(io::Error::last_os_error().to_string()) })
             .and_then(|()| listener.set_nonblocking(true).map_err(|error| error.to_string()));
+        let bound = own_socket(path);
         if let Err(error) = secured {
-            let _ = std::fs::remove_file(path);
+            if bound.is_some() {
+                let _ = std::fs::remove_file(path);
+            }
             return Err(ControlError::Transport(format!("Could not secure the control socket: {error}.")));
         }
-        Ok(Arc::new(UnixControlListener { listener, path: path.to_path_buf(), closed: AtomicBool::new(false) }))
+        Ok(Arc::new(UnixControlListener { listener, path: path.to_path_buf(), bound, closed: AtomicBool::new(false) }))
     }
 
     pub fn connect(path: &Path) -> Result<Arc<dyn Channel>, ControlError> {
         address(path)?;
         match UnixStream::connect(path) {
+            // The application checks who connects; the client checks who answers. A server
+            // run by another user at this path is not the user's SuperTracker.
+            Ok(stream) if !peer_is_this_user(&stream) => Err(ControlError::Transport(format!("The control socket at {} is served by another user. Nothing was sent to it.", path.display()))),
             Ok(stream) => Ok(Arc::new(UnixChannel(stream))),
             Err(error) => Err(ControlError::NotRunning(format!("{error} at {}", path.display()))),
         }

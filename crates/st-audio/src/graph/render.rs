@@ -42,7 +42,7 @@ pub struct Message {
     /// starts from the value).
     pub serial: u64,
     pub target: u32,
-    pub address: u32,
+    pub address: u64,
     pub value: f32,
 }
 

@@ -443,6 +443,75 @@ pub struct STVoicePosition {
     pub grain_positions: [f64; ST_GRANULAR_MAX_GRAINS],
 }
 
+/// 64-bit words one `STVoicePosition` takes in the shared playhead snapshot.
+pub const ST_VOICE_POSITION_WORDS: usize = 8 + (1 + ST_GRANULAR_MAX_GRAINS).div_ceil(2) + ST_GRANULAR_MAX_GRAINS;
+
+impl STVoicePosition {
+    /// The position as plain words. The shared snapshot holds atomics, so the render thread and
+    /// a reader never touch the same memory through plain reads and writes.
+    pub fn to_words(&self) -> [u64; ST_VOICE_POSITION_WORDS] {
+        let pair = |low: u32, high: u32| low as u64 | (high as u64) << 32;
+        let mut words = [0u64; ST_VOICE_POSITION_WORDS];
+        words[0] = pair(self.instrument as u32, self.track as u32);
+        words[1] = pair(self.note as u32, self.mode as u32);
+        words[2] = pair(self.direction as u32, self.flags as u32);
+        words[3] = pair(self.grain_count as u32, self.reserved as u32);
+        words[4] = self.position.to_bits();
+        words[5] = self.window_start.to_bits();
+        words[6] = self.window_end.to_bits();
+        words[7] = self.sample_frames.to_bits();
+        let mut singles = [0u32; 2 * (1 + ST_GRANULAR_MAX_GRAINS).div_ceil(2)];
+        singles[0] = self.level.to_bits();
+        for (slot, level) in singles[1..].iter_mut().zip(self.grain_levels) {
+            *slot = level.to_bits();
+        }
+        let mut at = 8;
+        for two in singles.chunks_exact(2) {
+            words[at] = pair(two[0], two[1]);
+            at += 1;
+        }
+        for position in self.grain_positions {
+            words[at] = position.to_bits();
+            at += 1;
+        }
+        words
+    }
+
+    pub fn from_words(words: &[u64; ST_VOICE_POSITION_WORDS]) -> Self {
+        let low = |word: u64| word as u32;
+        let high = |word: u64| (word >> 32) as u32;
+        let mut singles = [0u32; 2 * (1 + ST_GRANULAR_MAX_GRAINS).div_ceil(2)];
+        let single_words = singles.len() / 2;
+        for (k, two) in singles.chunks_exact_mut(2).enumerate() {
+            two[0] = low(words[8 + k]);
+            two[1] = high(words[8 + k]);
+        }
+        let mut o = STVoicePosition {
+            instrument: low(words[0]) as i32,
+            track: high(words[0]) as i32,
+            note: low(words[1]) as i32,
+            mode: high(words[1]) as i32,
+            direction: low(words[2]) as i32,
+            flags: high(words[2]) as i32,
+            grain_count: low(words[3]) as i32,
+            reserved: high(words[3]) as i32,
+            position: f64::from_bits(words[4]),
+            window_start: f64::from_bits(words[5]),
+            window_end: f64::from_bits(words[6]),
+            sample_frames: f64::from_bits(words[7]),
+            level: f32::from_bits(singles[0]),
+            ..STVoicePosition::default()
+        };
+        for (level, bits) in o.grain_levels.iter_mut().zip(&singles[1..]) {
+            *level = f32::from_bits(*bits);
+        }
+        for (position, word) in o.grain_positions.iter_mut().zip(&words[8 + single_words..]) {
+            *position = f64::from_bits(*word);
+        }
+        o
+    }
+}
+
 impl STStatus {
     /// Whether the transport plays as far as the control side is concerned: a Play, Stop or
     /// count-in that the render half has not applied yet (`transport_pending`) already counts,

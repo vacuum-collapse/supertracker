@@ -434,6 +434,7 @@ pub mod testing {
     ///
     /// * `test:latency:<frames>`: a pure delay that reports its length as latency;
     /// * `test:gain`: multiplies by twice parameter 0 (default 0.5: unity);
+    /// * `test:gain:<address>`: the same, with its parameter at that address (any `u64`);
     /// * `test:key`: multiplies by the sidechain's absolute left sample (silence without one).
     pub struct TestFactory;
 
@@ -442,15 +443,18 @@ pub mod testing {
             let parts: Vec<&str> = insert.component.split(':').collect();
             match parts.as_slice() {
                 ["test", "latency", frames] => Ok(Box::new(LatencyInsert { line: crate::graph::pdc::DelayLine::new(frames.parse().map_err(|_| "bad latency")?), bypass: false })),
-                ["test", "gain"] => Ok(Box::new(GainInsert { gain: 1.0, bypass: false })),
+                ["test", "gain"] => Ok(Box::new(GainInsert { gain: 1.0, bypass: false, address: 0 })),
+                ["test", "gain", address] => Ok(Box::new(GainInsert { gain: 1.0, bypass: false, address: address.parse().map_err(|_| "bad address")? })),
                 ["test", "key"] => Ok(Box::new(KeyInsert)),
                 _ => BuiltinFactory.create(insert, sample_rate),
             }
         }
 
         fn base_parameters(&self, insert: &InsertSpec) -> Result<Vec<(u64, f64)>, String> {
+            let base = insert.state.as_deref().and_then(|state| state.parse().ok()).unwrap_or(0.5);
             match insert.component.as_str() {
-                "test:gain" => Ok(vec![(0, insert.state.as_deref().and_then(|state| state.parse().ok()).unwrap_or(0.5))]),
+                "test:gain" => Ok(vec![(0, base)]),
+                component if component.starts_with("test:gain:") => Ok(vec![(component["test:gain:".len()..].parse().map_err(|_| "bad address")?, base)]),
                 component if component.starts_with("test:") => Ok(Vec::new()),
                 _ => BuiltinFactory.base_parameters(insert),
             }
@@ -489,6 +493,7 @@ pub mod testing {
     pub struct GainInsert {
         gain: f32,
         bypass: bool,
+        address: u64,
     }
 
     impl InsertProcessor for GainInsert {
@@ -499,7 +504,7 @@ pub mod testing {
             }
         }
         fn parameter(&mut self, address: u64, normalized: f64) {
-            if address == 0 {
+            if address == self.address {
                 self.gain = (normalized * 2.0) as f32;
             }
         }

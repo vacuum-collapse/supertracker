@@ -66,6 +66,9 @@ pub struct FileBehaviour {
     pub new_firmware: Option<DeviceInfo>,
     /// The device comes back after the update.
     pub comes_back: bool,
+    /// It stays away after `flashing_time` until [`FakeDevice::release_return`] is called: a
+    /// test can look at the host while the device is away without racing a timer.
+    pub manual_return: bool,
 }
 
 impl Default for FileBehaviour {
@@ -86,6 +89,7 @@ impl Default for FileBehaviour {
             flashing_time: Duration::from_millis(50),
             new_firmware: None,
             comes_back: true,
+            manual_return: false,
         }
     }
 }
@@ -103,6 +107,8 @@ struct Incoming {
 
 #[derive(Default)]
 struct FileState {
+    /// [`FakeDevice::release_return`] was called.
+    return_released: bool,
     behaviour: FileBehaviour,
     incoming: Option<Incoming>,
     /// `(offset, length)` of every `FILE_DATA`, in order.
@@ -211,6 +217,12 @@ impl FakeDevice {
     /// Changes how it handles file transfers.
     pub fn change_file_behaviour(&self, change: impl FnOnce(&mut FileBehaviour)) {
         change(&mut lock(&self.state.0).file.behaviour);
+    }
+
+    /// With [`FileBehaviour::manual_return`]: lets the device come back from its update.
+    pub fn release_return(&self) {
+        lock(&self.state.0).file.return_released = true;
+        self.state.1.notify_all();
     }
 
     /// With [`FileBehaviour::manual_acks`]: acknowledges the next `count` chunks written.
@@ -403,6 +415,13 @@ impl FakeDevice {
         std::thread::sleep(behaviour.bye_to_unplug);
         self.unplug();
         std::thread::sleep(behaviour.flashing_time);
+        if behaviour.manual_return {
+            let mut state = lock(&self.state.0);
+            while !state.file.return_released {
+                state = self.state.1.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+            state.file.return_released = false;
+        }
         self.set_hello_ack(behaviour.new_firmware.or(before));
         if behaviour.comes_back {
             self.plug();

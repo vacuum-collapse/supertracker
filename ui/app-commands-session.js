@@ -8,8 +8,11 @@
     browseNKS, CONTROL_COMMANDS, clickControl, defineCommand, defineCommands, definePrefixCommand
   } = app;
 
-  const USER_GUIDE = 'https://github.com/vacuum-collapse/supertracker/blob/main/docs/USER_GUIDE.md';
-  const ISSUES = 'https://github.com/vacuum-collapse/supertracker/issues';
+  // The guide of the installed release (its tag, v<x.y.z>); an unknown or unreleased version (0.3.0-dev,
+  // "browser preview") gets the guide on main.
+  const REPO = 'https://github.com/vacuum-collapse/supertracker';
+  const userGuideURL = version => `${REPO}/blob/${/^\d+\.\d+\.\d+$/.test(String(version ?? '')) ? 'v' + version : 'main'}/docs/USER_GUIDE.md`;
+  const ISSUES = `${REPO}/issues`;
 
   definePrefixCommand('view:', command => setView(command.slice(5)));
 
@@ -28,7 +31,7 @@
     startSynth: () => projectAction('synth'),
     openRecent: () => window.STWelcome?.showRecent?.() ?? false,
     // The web pages open in the default browser (app.external takes web links only).
-    userGuide: () => app.request('app.external', { url: USER_GUIDE }).catch(error => app.toast(error.message, 'error')),
+    userGuide: () => app.request('app.external', { url: userGuideURL(state.version) }).catch(error => app.toast(error.message, 'error')),
     reportProblem: () => app.request('app.external', { url: ISSUES }).catch(error => app.toast(error.message, 'error')),
     renameProject,
     importMIDI: () => midiFileAction(true),
@@ -41,4 +44,6 @@
     browseNKS: command => browseNKS(command === 'browseNKS' ? 'instrument' : 'effect'),
     browseNKSEffects: command => browseNKS(command === 'browseNKS' ? 'instrument' : 'effect')
   });
+
+  Object.assign(app, { userGuideURL });
 })();

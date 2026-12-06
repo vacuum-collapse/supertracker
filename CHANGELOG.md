@@ -1,5 +1,51 @@
 # Release notes
 
+## 0.2.2 — December 2026
+
+Fixes from an independent code review of 0.2.1. The project format is unchanged.
+
+### Fixed
+
+- **A plug-in that cannot give its state no longer stops Save.** The song is saved, the plug-in keeps the state
+  it had at the last save, and the message names it. The recovery copy is written too, so a crash after that
+  loses nothing of the patterns. A plug-in that has no state to give is not reported at all.
+- **Save can no longer write a project that Open refuses.** Open has a 100 MB limit; Save and the recovery copy
+  now check the same limit on what they are about to write, and leave the previous file in place when it would
+  be passed.
+- **Opening a project does not load a plug-in from wherever the project says.** A plug-in file named by a
+  project is used only when it is in your plug-in list or inside one of your plug-in folders (the standard
+  ones and the ones added in Settings). Otherwise the installed plug-in with the same id is used; when there
+  is none, the insert is shown as missing and keeps its settings. Projects whose plug-ins are in the standard
+  folders open as before.
+- **Recording**: starting a take right after stopping one no longer loses the new take's audio, and a take that
+  was just stopped cannot be cleaned up before it is in the project. A take whose disk fills up, or that
+  reaches the largest size a WAV file can have (a little over four hours at 48 kHz stereo), keeps everything
+  recorded until then; it used to end as a file that declared no audio.
+- **Reopening a song without saving** forgets a built-in effect's knob that was turned and not saved; it used
+  to keep the turned value.
+- **Pasting or dragging steps to another track** no longer carries a plug-in parameter lock of the track it
+  came from (it did nothing there and replaced the destination's effect). The keyboard, the mouse and the
+  Polyend Tracker now paste the same way; the Tracker also pastes locks of a track's insert effects.
+- **Automation of Audio Unit parameters with large addresses** reaches the plug-in (addresses above 32 bits
+  were dropped), as step locks, lanes and turned knobs.
+- A flood of controller messages can no longer cost a note-off (a hanging note).
+- **Help → User Guide** opens the guide of the installed version, not the newest one.
+- A damaged or cut-off Polyend Tracker firmware file is refused before anything is sent to the device: every
+  record and checksum of the image is checked.
+- The sampler's playhead display no longer reads memory the audio thread is writing.
+- AI control never removes a file that is not its own socket, and the command-line client checks that the
+  application at the socket runs as the same user.
+- A malformed product registration file can no longer stop the library scan or the application.
+- On Linux, plug-in hosting refuses to start when its shared memory cannot be sealed against resizing.
+
+### For builders
+
+- The automated tests run in CI on Linux for every push to `main`, every pull request and every tag, and a release is
+  only published when they pass.
+- Release builds use the lock files (`--locked`); `LICENSE` and `NOTICE.md` are inside the macOS application
+  too. `scripts/test.sh` no longer reports success when a script of the interface does not parse, and keeps
+  the log of every failing interface test.
+
 ## 0.2.1 — December 2026
 
 Fixes from the first test of the published release, and a first minute that makes a sound. The project format

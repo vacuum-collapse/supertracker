@@ -1213,6 +1213,8 @@ pub fn install(commands: &mut Commands, audio: &Arc<Audio>, settings: &Arc<Setti
     plugin_options.supervisor.container_path = container.clone();
     plugin_options.supervisor.policy = grouping_policy(&saved.grouping);
     plugin_options.recovery_path = Some(support.join("plugin-recovery.json"));
+    // Projects come from anywhere: a plug-in file is loaded only when the catalogue knows it.
+    plugin_options.catalogued_paths_only = true;
     let manager = PluginManager::new(plugin_options).map_err(Error::new)?;
     let mut folders = options.folders.clone();
     folders.extend(saved.folders.iter().cloned());

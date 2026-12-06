@@ -964,21 +964,12 @@
       steps.forEach((source, offset) => {
         const r = at.row + offset;
         if (r >= pat.length) return;
-        let cell = source ? clone(source) : null;
-        // A group member plays its own instrument (as the app's paste does).
-        if (cell && window.STGroups?.ofTrack(p, t) && cell.instrument !== undefined && cell.instrument === state.clipboardInstruments?.[column]) cell.instrument = p.tracks[t].instrument;
         const prior = pat.steps[t]?.[r] ?? null;
-        const next = whole ? cell : putElements(prior ? clone(prior) : null, columns, takeElements(cell, columns));
-        // A lock of a plug-in that lives on another track is not pasted (the slot keeps what it had).
-        for (const key of ['fx1', 'fx2']) {
-          const fx = next?.[key];
-          if (fx?.type !== 'plugin' || sameLock(prior?.[key], fx) || ownsLock(p, t, fx.instanceID)) continue;
-          if (!p.audioPlugins?.some(item => item.instanceID === fx.instanceID)) continue; // a lock of a removed plug-in: as before
-          refusedLock = true;
-          if (prior?.[key]) next[key] = clone(prior[key]); else delete next[key];
-        }
-        const tidied = next ? tidy(settleNote(next)) : null;
-        if (stepsKey(tidied) !== stepsKey(prior)) plan.push({ t, r, step: tidied });
+        // The app's paste rule (app-clipboard.js pasteStep): group members' instruments, locks of other tracks' plug-ins.
+        const { step, refused } = A().pasteStep(p, t, source, { prior, sourceInstrument: state.clipboardInstruments?.[column],
+          merge: whole ? null : (cell, before) => putElements(before ? clone(before) : null, columns, takeElements(cell, columns)) });
+        refusedLock ||= refused;
+        if (stepsKey(step) !== stepsKey(prior)) plan.push({ t, r, step });
       });
     });
     if (refusedLock) toast(OTHER_TRACK, 'error');

@@ -466,6 +466,41 @@ fn the_sustain_pedal_and_the_notes_reach_a_plug_in_instrument_in_the_order_they_
 /// A plug-in that does not take a block (here: as if a control operation held it) costs that
 /// block's audio. What was played and set in the block reaches it with the next one, at its
 /// first frame and in order.
+/// A flood of controller messages between two blocks (more than the engine's queue holds) costs
+/// controller values and never the release of a held key: the queue keeps room for note-offs,
+/// and an insert that had to drop events of a block starts the next one with note silence.
+#[test]
+fn a_flood_of_controller_messages_does_not_leave_a_note_hanging() {
+    let fixture = Fixture::new("overflow");
+    for format in ["clap", "vst3"] {
+        let (engine, manager) = fixture.engine();
+        let mut project = project(2);
+        project["instruments"].as_array_mut().unwrap().push(json!({ "id": 1, "type": "plugin", "name": "Sine", "volume": 1, "pan": 0 }));
+        project["tracks"][0]["instrument"] = json!(1);
+        project["patterns"][0]["steps"][0] = json!(vec![Value::Null; 16]);
+        project["patterns"][0]["steps"][1] = json!(vec![Value::Null; 16]);
+        project["audioPlugins"] = json!([if format == "clap" { fixture.clap("track:a", "instrument", 0, "synth", CLAP_SINE) } else { fixture.vst3("track:a", "instrument", 0, "synth", VST3_SINE) }]);
+        engine.publish(&parse(&project)).unwrap();
+        let hosted = manager.hosted("synth").expect("the instrument has an instance");
+        let (note_state, key_down, silent) = if format == "clap" { (clap_sine::NOTE_STATE, clap_sine::KEY_DOWN, clap_sine::SILENT) } else { (vst3_sine::NOTE_STATE, vst3_sine::KEY_DOWN, vst3_sine::SILENT) };
+        engine.render_offline(512, 512);
+        engine.note_on(0, 1, 60, 100);
+        engine.render_offline(512, 512);
+        assert_eq!(value_of(&hosted, note_state), key_down, "{format}");
+        // A flood of controller messages fills the block's list; the release comes after it.
+        let mut accepted = 0;
+        for index in 0..4_000u32 {
+            accepted += engine.expression(0, [0xB0, 1, (index % 128) as u8]) as usize;
+        }
+        engine.note_off(0, 60);
+        engine.render_offline(512, 512);
+        engine.render_offline(1_024, 512);
+        let (later, _) = engine.render_offline(512, 512);
+        assert_eq!((peak(&later), value_of(&hosted, note_state)), (0.0, silent), "{format}: the note ended ({accepted} controller messages were accepted)");
+        assert!(engine.status()["droppedCommands"].as_u64().is_none_or(|dropped| dropped > 0), "{format}: the flood did pass the queue");
+    }
+}
+
 #[test]
 fn a_block_a_plug_in_misses_costs_its_audio_and_none_of_its_events() {
     let fixture = Fixture::new("missed");

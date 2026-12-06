@@ -19,9 +19,10 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 TARGET="${CARGO_TARGET_DIR:-$PWD/target}"
-# The host, then the plug-in container (its own workspace), into one target folder.
-cargo build ${FLAG[@]+"${FLAG[@]}"} -p st-app
-CARGO_TARGET_DIR="$TARGET" cargo build ${FLAG[@]+"${FLAG[@]}"} --manifest-path crates/plugin-host/Cargo.toml -p stpc-container
+# The host, then the plug-in container (its own workspace), into one target folder. --locked: the
+# build uses exactly the versions in the two Cargo.lock files (it fails instead of updating them).
+cargo build --locked ${FLAG[@]+"${FLAG[@]}"} -p st-app
+CARGO_TARGET_DIR="$TARGET" cargo build --locked ${FLAG[@]+"${FLAG[@]}"} --manifest-path crates/plugin-host/Cargo.toml -p stpc-container
 OUT="$TARGET/$CONFIGURATION"
 if [[ "$(uname)" == Darwin ]]; then
   APP="$PWD/build/SuperTracker.app"
@@ -37,12 +38,14 @@ if [[ "$(uname)" == Darwin ]]; then
   cp packaging/macos/PluginHost-Info.plist "$HELPER/Contents/Info.plist"
   cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
   rsync -a --delete ui/ "$APP/Contents/Resources/ui/"
+  # The licence and the third-party notices travel with the application.
+  cp LICENSE NOTICE.md "$APP/Contents/Resources/"
   codesign --force --deep --sign - "$APP"
   echo "Built $APP"
 else
   DIR="$PWD/build/supertracker"
   mkdir -p "$DIR"
-  cp "$OUT/supertracker" "$OUT/supertracker-plugin-container" "$DIR/"
+  cp "$OUT/supertracker" "$OUT/supertracker-plugin-container" LICENSE NOTICE.md "$DIR/"
   rm -rf "$DIR/ui" && cp -R ui "$DIR/ui"
   echo "Built $DIR"
 fi

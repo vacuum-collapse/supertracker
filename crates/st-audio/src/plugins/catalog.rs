@@ -6,7 +6,7 @@
 //! [`Catalog::plugins`] answers from the cache (it starts nothing); [`Catalog::scan`] walks
 //! the folders, scans what is new or changed and reports progress.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -120,6 +120,27 @@ impl Catalog {
     /// The installed plug-in with this format and id.
     pub fn find(&self, format: &str, id: &str) -> Option<PluginDescription> {
         self.plugins().into_iter().find(|plugin| plugin.format == format && plugin.id.eq_ignore_ascii_case(id))
+    }
+
+    /// Whether a plug-in file named by a project may be loaded: it is a catalogued plug-in of
+    /// this format, or it lies inside one of the folders this catalogue searches or a standard
+    /// plug-in folder of the format. A project file is data from elsewhere; a path that only
+    /// the project vouches for is never loaded as code.
+    pub fn trusts(&self, format: &str, path: &Path) -> bool {
+        if !path.is_absolute() {
+            return false;
+        }
+        let real = std::fs::canonicalize(path).ok();
+        let same = |listed: &str| Path::new(listed) == path || real.as_deref().is_some_and(|real| std::fs::canonicalize(listed).is_ok_and(|listed| listed == real));
+        if self.plugins().iter().any(|plugin| plugin.format == format && same(&plugin.path)) {
+            return true;
+        }
+        // Inside a folder: by the real location, so a link out of a folder is not followed
+        // and `..` does not climb out of it.
+        let Some(real) = real else { return false };
+        let mut folders = self.scanner().search_paths(format);
+        folders.extend(stpc_client::standard_search_paths(format));
+        folders.iter().filter_map(|folder| std::fs::canonicalize(folder).ok()).any(|folder| real != folder && real.starts_with(&folder))
     }
 
     /// Files that are not listed: failed ones and the blocklist.

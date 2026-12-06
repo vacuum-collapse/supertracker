@@ -606,6 +606,11 @@
       }
       controls(session);
     }
+    // The take ended by itself (the disk failed, or its file is full): say so once, while it "runs".
+    if (payload.recordingEnded === true && session.recording && !session.endedEarlyShown) {
+      session.endedEarlyShown = true;
+      status(session, 'The recording stopped by itself: the disk failed or the file is full. Press Stop to keep what was recorded.', true);
+    } else if (!session.recording) session.endedEarlyShown = false;
     session.meterState ||= {};
     for (const key of ['peakL', 'peakR', 'inputPeakLeft', 'inputPeakRight',
         'recordingDuration']) if (payload[key] !== undefined) session.meterState[key] = payload[key];

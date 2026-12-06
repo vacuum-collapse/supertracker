@@ -144,6 +144,21 @@ test('steps pasted from the system clipboard need typed values, and step values 
   assert.equal(/<img/.test(html), false); assert.match(html, /&lt;img/);
 });
 
+test('Help > User Guide opens the guide of the installed release; an unknown or unreleased version opens main', async () => {
+  const h = await makeHarness(), url = h.window.STApp.userGuideURL, base = 'https://github.com/vacuum-collapse/supertracker/blob/';
+  assert.equal(url('0.2.1'), base + 'v0.2.1/docs/USER_GUIDE.md');
+  assert.equal(url('10.0.12'), base + 'v10.0.12/docs/USER_GUIDE.md');
+  for (const version of [undefined, null, '', 'browser preview', '0.3.0-dev', '0.3.0-rc.1', 'v0.2.1', '0.2', '0.2.1 ', 2]) {
+    assert.equal(url(version), base + 'main/docs/USER_GUIDE.md', `version ${JSON.stringify(version)}`);
+  }
+  // The command uses the version the host's ready reply gave (this host gave none).
+  const opened = async () => { h.calls.length = 0; h.ST.perform('userGuide'); await Promise.resolve(); return h.calls.filter(call => call.command === 'app.external').map(call => call.payload.url); };
+  assert.equal(h.state.version, null);
+  assert.deepEqual(await opened(), [base + 'main/docs/USER_GUIDE.md']);
+  h.state.version = '0.2.1';
+  assert.deepEqual(await opened(), [base + 'v0.2.1/docs/USER_GUIDE.md']);
+});
+
 (async () => {
   for (const { name, run } of tests) { await run(); console.log('PASS ' + name); }
 })().catch(error => { console.error(error); process.exit(1); });

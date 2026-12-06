@@ -33,6 +33,8 @@ Build and test as the [README](README.md#build) describes:
 ./scripts/test.sh           # Rust tests, interface tests, browser test
 ```
 
+The browser test needs Playwright once: `npm install --no-save playwright@1.65.1 && npx playwright install chromium`.
+
 [docs/TESTING.md](docs/TESTING.md) explains the test suites, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 how the parts fit together, and [docs/HOST.md](docs/HOST.md) lists every host command.
 

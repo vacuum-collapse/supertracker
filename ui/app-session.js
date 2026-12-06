@@ -196,10 +196,10 @@
       cleanRecordings();
       window.STWelcome?.rememberProject?.(result?.path);
       const savedMessage = 'Project saved' + (result?.path ? ' · ' + result.path.split('/').pop() : '');
-      toast(result?.recoveryWarning
-          ? savedMessage + '. Recovery copy could not be updated: ' + result.recoveryWarning
-          : savedMessage,
-          result?.recoveryWarning ? 'error' : undefined);
+      // The song is saved either way; a plug-in that could not give its state kept its last one.
+      const pluginWarnings = Array.isArray(result?.pluginWarnings) ? result.pluginWarnings : [];
+      const warnings = pluginWarnings.concat(result?.recoveryWarning ? ['Recovery copy could not be updated: ' + result.recoveryWarning] : []);
+      toast(warnings.length ? savedMessage + '. ' + warnings.join(' ') : savedMessage, warnings.length ? 'error' : undefined);
       return true;
     } catch (error) {
       toast(error.message, 'error');

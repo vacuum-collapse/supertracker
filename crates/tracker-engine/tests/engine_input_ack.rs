@@ -452,14 +452,24 @@ fn strict_tokens_argument_bounds_and_reserved_ack_capacity_with_command_failure_
     assert!(!edge(&mut e, 1));
     assert!(e.status().dropped_events == 0);
     let mut full = Engine::new();
+    // (Releases fill the queue to the last place; controller values leave room for them.)
     for _ in 0..2047 {
-        full.pitch_bend(0, 0.0);
+        full.note_off(0, 60);
     }
     assert!(!edge(&mut full, 1));
     render(&mut full, 1);
     assert!(edge(&mut full, 1));
     render(&mut full, 1);
     assert!(ack(&mut full).request_id == 1);
+    // A flood of controller values stops short of the queue's end: a release still fits.
+    let mut flooded = Engine::new();
+    for _ in 0..5000 {
+        flooded.pitch_bend(0, 0.0);
+    }
+    let dropped = flooded.status().dropped_commands;
+    assert!(dropped > 0, "the flood passed the queue");
+    flooded.note_off(0, 60);
+    assert!(flooded.status().dropped_commands == dropped, "the note-off was queued");
     zero_render_allocations();
 }
 

@@ -47,13 +47,6 @@
           ...(gesture.copy ? ['grid-drop-copy'] : [])));
   }
 
-  // A step that played its source track's own instrument plays the destination member's.
-  function moved(step, from, to) {
-    const project = S().state.project, copy = window.STUtil.clone(step), source = project.tracks[from], target = project.tracks[to];
-    if (copy && source && target && from !== to && window.STGroups.ofTrack(project, to) && copy.instrument === source.instrument) copy.instrument = target.instrument ?? 0;
-    return copy;
-  }
-
   function limits() {
     const app = S(), pat = app.pattern();
     return { tracks: app.state.project.tracks.length, rows: pat.length };
@@ -128,13 +121,18 @@
   function apply(done, copy) {
     const { bounds: b, dt, dr } = done, app = S();
     if (!current(done)) return;
+    // The steps land as pasted ones do (app-clipboard.js pasteStep): a group member's instrument, other tracks' locks.
+    let refused = false;
     const applied = app.mutate(copy ? 'copy steps' : 'move steps', () => {
-      const steps = app.pattern().steps, block = [];
-      for (let t = b.t0; t <= b.t1; t++) block.push(steps[t].slice(b.r0, b.r1 + 1).map(step => step ? moved(step, t, t + dt) : null));
+      const project = app.state.project, steps = app.pattern().steps, block = [];
+      for (let t = b.t0; t <= b.t1; t++) block.push({ instrument: project.tracks[t]?.instrument, cells: steps[t].slice(b.r0, b.r1 + 1) });
       if (!copy) for (let t = b.t0; t <= b.t1; t++) for (let r = b.r0; r <= b.r1; r++) steps[t][r] = null;
-      block.forEach((column, i) => column.forEach((step, j) => {
-        window.STApp?.growNoteColumns(app.state.project, b.t0 + dt + i, step);
-        steps[b.t0 + dt + i][b.r0 + dr + j] = step;
+      block.forEach(({ instrument, cells }, i) => cells.forEach((cell, j) => {
+        const t = b.t0 + dt + i, r = b.r0 + dr + j;
+        const result = window.STApp.pasteStep(project, t, cell, { prior: steps[t][r] ?? null, sourceInstrument: instrument });
+        refused ||= result.refused;
+        window.STApp.growNoteColumns(project, t, result.step);
+        steps[t][r] = result.step;
       }));
     });
     if (!applied) return;
@@ -145,6 +143,7 @@
     state.instrument = state.project.tracks[state.track]?.instrument || 0;
     app.refresh();
     app.toast(`${copy ? 'Copied' : 'Moved'} ${b.r1 - b.r0 + 1} steps × ${b.t1 - b.t0 + 1} tracks`);
+    if (refused) app.toast(window.STApp.LOCK_NOT_PASTED, 'error');
   }
 
   document.addEventListener('pointerdown', start, true);

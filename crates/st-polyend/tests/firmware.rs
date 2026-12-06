@@ -82,22 +82,30 @@ fn wait_for(what: &str, timeout: Duration, mut condition: impl FnMut() -> bool) 
     }
 }
 
-/// An Intel HEX looking file of about `size` bytes (exactly `size` when it is at least 12).
+/// A valid Intel HEX file of exactly `size` bytes (at least 26): records with right checksums,
+/// the end record, then line ends up to the size.
 fn hex_file(size: usize) -> Vec<u8> {
     let end = b":00000001FF\n";
+    assert!(size >= 14 + end.len(), "room for one data record and the end record");
+    let record = |line: u32, bytes: usize| {
+        let mut record = vec![bytes as u8, (line * 16 >> 8) as u8, (line * 16) as u8, 0];
+        record.extend((0..bytes).map(|index| (line as usize * 7 + index) as u8));
+        let sum = record.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte));
+        record.push(sum.wrapping_neg());
+        format!(":{}\n", record.iter().map(|byte| format!("{byte:02X}")).collect::<String>())
+    };
     let mut data = Vec::with_capacity(size);
     let mut line = 0u32;
     while data.len() + 44 + end.len() <= size {
-        data.extend_from_slice(format!(":10{:04X}00{:032X}{:02X}\n", (line * 16) & 0xFFFF, line as u128 * 0x0101_0101, line % 251).as_bytes());
+        data.extend_from_slice(record(line, 16).as_bytes());
         line += 1;
     }
-    while data.len() + end.len() < size {
-        data.push(if data.is_empty() { b':' } else { b'0' });
-    }
-    if data.is_empty() {
-        return end.to_vec();
+    if line == 0 {
+        data.extend_from_slice(record(0, 1).as_bytes());
     }
     data.extend_from_slice(end);
+    // White space after the end record brings the file to the size asked for.
+    data.resize(size, b'\n');
     data
 }
 
@@ -173,20 +181,75 @@ fn store_sends_the_file_in_acknowledged_chunks_and_reports_done() {
     assert!(rig.device.receive_errors().is_empty());
 }
 
+/// An image is checked record by record before it is offered to the device: a cut-off file, an
+/// edited byte or text that only starts and ends like Intel HEX is not sent.
+#[test]
+fn a_damaged_image_is_refused_before_anything_is_sent() {
+    use st_polyend::firmware::check_hex;
+    let good = hex_file(2000);
+    assert_eq!(check_hex(&good), Ok(()));
+    // Windows line ends and lower-case digits are still Intel HEX.
+    let crlf: Vec<u8> = String::from_utf8(good.clone()).unwrap().replace('\n', "\r\n").to_lowercase().into_bytes();
+    assert_eq!(check_hex(&crlf), Ok(()));
+    let text = String::from_utf8(good.clone()).unwrap();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+    let rebuilt = |change: &dyn Fn(&mut Vec<String>)| {
+        let mut lines: Vec<String> = lines.iter().map(|line| line.to_string()).collect();
+        change(&mut lines);
+        lines.join("\n").into_bytes()
+    };
+    let cases: Vec<(&str, Vec<u8>, &str)> = vec![
+        ("one data digit changed", rebuilt(&|lines| {
+            let other = if &lines[3][9..10] == "0" { "1" } else { "0" };
+            lines[3].replace_range(9..10, other)
+        }), "line 4 has a wrong checksum"),
+        ("a record cut short", rebuilt(&|lines| lines[5].truncate(20)), "line 6"),
+        ("a record with an odd number of digits", rebuilt(&|lines| lines[2].push('0')), "line 3 is not a whole record"),
+        ("a line that is not a record", rebuilt(&|lines| lines.insert(1, "hello".to_string())), "line 2 does not start with ':'"),
+        ("a letter that is no hex digit", rebuilt(&|lines| lines[1].replace_range(9..10, "G")), "line 2 has a character that is not a hex digit"),
+        ("data after the end record", rebuilt(&|lines| {
+            let data = lines[0].clone();
+            lines.push(data);
+            lines.push(":00000001FF".to_string());
+        }), "follows the end-of-file record"),
+        ("an unknown record type", rebuilt(&|lines| lines[1] = ":00000009F7".to_string()), "unknown record type 09"),
+        ("only the end record", b":00000001FF\n".to_vec(), "holds no data"),
+        ("what the old check accepted: a colon, anything, the end record", b":this is not firmware\n:00000001FF\n".to_vec(), "line 1"),
+    ];
+    let rig = rig(|_| {});
+    for (what, data, problem) in cases {
+        let found = check_hex(&data).unwrap_err();
+        assert!(found.contains(problem), "{what}: {found}");
+        let path = rig.file("PolyendTracker_STC_0.1.1.ptf", &data);
+        let refused = rig.service.firmware_update(&path, FirmwareAction::Flash).unwrap_err().0;
+        assert!(refused.contains("is damaged and was not sent") || refused.contains("is not a Polyend Tracker firmware image"), "{what}: {refused}");
+    }
+    // A file cut off in the middle (a download that stopped) has no end record.
+    assert!(check_hex(&good[..1000]).unwrap_err().contains("line"));
+    let whole_lines = lines[..10].join("\n");
+    assert!(check_hex(whole_lines.as_bytes()).unwrap_err().contains("cut short"));
+    // Nothing reached the device.
+    assert!(rig.device.frames_of(msg::FILE_BEGIN).is_empty());
+    assert_eq!(rig.device.flashes(), 0);
+}
+
 #[test]
 fn flash_waits_for_the_device_to_come_back_and_reports_its_new_firmware() {
     let rig = rig(|_| {});
     let new = DeviceInfo { fw_version: "0.1.2".into(), build_id: "b77".into(), ..default_info() };
-    rig.device.set_file_behaviour(FileBehaviour { new_firmware: Some(new), flashing_time: Duration::from_millis(150), ..FileBehaviour::default() });
+    // The device stays away until the test has looked at the host: no timer to race.
+    rig.device.set_file_behaviour(FileBehaviour { new_firmware: Some(new), manual_return: true, ..FileBehaviour::default() });
     let data = hex_file(5000);
     let path = rig.file("PolyendTracker_STC_0.1.2.ptf", &data);
     rig.service.firmware_update_command(FirmwareUpdate { path: Some(path.display().to_string()), flash: None }).unwrap();
     // While the device is away: "updating", no error.
     wait_for("the update state", Duration::from_secs(5), || rig.service.status_now().state.as_deref() == Some("updating") && !rig.service.status_now().connected);
     assert_eq!(rig.service.status_now().error, None);
+    // Some time later it is still away, and that is still not an error.
     std::thread::sleep(Duration::from_millis(60));
     let away = rig.service.status_now();
-    assert!(away.error.is_none() && away.state.as_deref() == Some("updating"), "{away:?}");
+    assert!(away.error.is_none() && away.state.as_deref() == Some("updating") && !away.connected, "{away:?}");
+    rig.device.release_return();
     let end = rig.wait_end(Duration::from_secs(5));
     assert_eq!(end["state"], "done", "{end}");
     assert_eq!(end["device"], json!({"fwVersion": "0.1.2", "buildId": "b77"}));

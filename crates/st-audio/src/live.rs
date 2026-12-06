@@ -44,7 +44,7 @@ use crate::recording::{Finished, Recording, Tap};
 use st_samples::preview::PreviewCache;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 /// What a take records.
@@ -97,8 +97,13 @@ pub struct Live {
     /// only `try_lock`s them.
     master_tap: Arc<Mutex<Option<Tap>>>,
     input_tap: Arc<Mutex<Option<Tap>>>,
+    /// The running take. With `stopping`, the take's state: idle (`None`, not stopping),
+    /// recording (`Some`) or finishing (`None`, stopping). `stopping` changes only while this
+    /// lock is held, so no command sees "idle" between a take's end and its completed file.
     take: Mutex<Option<Take>>,
     stopping: AtomicBool,
+    /// Signalled when a finishing take is done: a take that is started meanwhile waits for it.
+    take_idle: Condvar,
     sample_rate: Mutex<f64>,
 }
 
@@ -112,6 +117,7 @@ impl Default for Live {
             input_tap: Arc::new(crate::inputs::locked_once(Mutex::default())),
             take: Mutex::default(),
             stopping: AtomicBool::new(false),
+            take_idle: Condvar::new(),
             sample_rate: Mutex::new(48_000.0),
         }
     }
@@ -182,6 +188,19 @@ impl Live {
         if take.is_some() {
             return Err("A recording is already running.".to_string());
         }
+        // The previous take is still being completed: its Stop clears the tap and closes the
+        // input when it is done, which must not happen to this take. Wait for it.
+        let patience = std::time::Instant::now() + Duration::from_secs(10);
+        while self.stopping.load(Ordering::Acquire) {
+            let left = patience.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err("The previous recording is still being completed. Try again in a moment.".to_string());
+            }
+            take = self.take_idle.wait_timeout(take, left).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+        }
+        if take.is_some() {
+            return Err("A recording is already running.".to_string());
+        }
         let rate = *self.sample_rate.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // The input is opened first: its latency is part of what the take leaves out.
         let (channels, compensation) = match request.source {
@@ -205,8 +224,13 @@ impl Live {
 
     /// Ends the take, if one runs: its source stops on its own clock, the file is completed.
     pub fn stop_record(&self) -> Option<TakeFinished> {
-        let take = self.take.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take()?;
-        self.stopping.store(true, Ordering::Release);
+        let take = {
+            let mut slot = self.take.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let take = slot.take()?;
+            // Under the lock: the take goes from recording to finishing in one step.
+            self.stopping.store(true, Ordering::Release);
+            take
+        };
         let file = take.recording.finish(Duration::from_secs(2));
         match take.source {
             RecordSource::Master => *self.master_tap.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None,
@@ -215,13 +239,19 @@ impl Live {
                 self.inputs.end_take();
             }
         }
-        self.stopping.store(false, Ordering::Release);
+        {
+            let _slot = self.take.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            self.stopping.store(false, Ordering::Release);
+        }
+        self.take_idle.notify_all();
         Some(TakeFinished { source: take.source, file, compensation_frames: take.compensation })
     }
 
-    /// Whether a take is running.
+    /// Whether a take is running or still being completed: until its file is whole and its
+    /// Stop has answered, the take is not over.
     pub fn is_recording(&self) -> bool {
-        self.take.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_some()
+        let take = self.take.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        take.is_some() || self.stopping.load(Ordering::Acquire)
     }
 
     /// Browser previews.
@@ -247,6 +277,10 @@ impl Live {
         status["recording"] = serde_json::json!(take.is_some() || stopping);
         status["recordingStopping"] = serde_json::json!(stopping);
         status["recordingDuration"] = serde_json::json!(take.as_ref().map_or(0.0, |take| take.recording.duration()));
+        // The take ended by itself (the disk failed, or its file is full): Stop says why.
+        if take.as_ref().is_some_and(|take| take.recording.ended_early()) {
+            status["recordingEnded"] = serde_json::json!(true);
+        }
         // The input meter: the device's when it is on, else what an input take captures.
         let metering = self.inputs.metering();
         let peaks = match (metering, take.as_ref()) {

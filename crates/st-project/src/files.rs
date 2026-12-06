@@ -17,7 +17,7 @@ use crate::model::Project;
 use crate::validate::validate;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -64,18 +64,75 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     }
 }
 
-/// Reads a project's JSON from disk without resolving media paths: parses and validates.
-pub(crate) fn read_stored(file: &Path) -> Result<Project> {
-    let metadata = fs::metadata(file).map_err(|error| Error::io("open", file, &error))?;
-    if metadata.len() >= MAX_PROJECT_FILE_BYTES {
-        return Err(Error::invalid("Project is too large to safely open (100 MB limit)."));
+static STORED_LIMIT: AtomicU64 = AtomicU64::new(MAX_PROJECT_FILE_BYTES);
+
+/// The size a project file must stay under, for reading and for writing alike.
+fn stored_limit() -> u64 {
+    STORED_LIMIT.load(Ordering::Relaxed)
+}
+
+/// For tests of the limit: a smaller one, so they need no 100 MB file. Process-wide.
+#[doc(hidden)]
+pub fn set_stored_limit_for_tests(bytes: u64) {
+    STORED_LIMIT.store(bytes, Ordering::Relaxed);
+}
+
+const TOO_LARGE_TO_OPEN: &str = "Project is too large to safely open (100 MB limit).";
+
+/// The bytes of a project file, read through one handle and never more than the limit: the size
+/// that is checked is the size of what was read, whatever happens to the path meanwhile.
+fn read_bounded(file: &Path) -> Result<Vec<u8>> {
+    let handle = fs::File::open(file).map_err(|error| Error::io("open", file, &error))?;
+    let mut bytes = Vec::new();
+    let limit = stored_limit();
+    handle.take(limit).read_to_end(&mut bytes).map_err(|error| Error::io("open", file, &error))?;
+    if bytes.len() as u64 >= limit {
+        return Err(Error::invalid(TOO_LARGE_TO_OPEN));
     }
-    let bytes = fs::read(file).map_err(|error| Error::io("open", file, &error))?;
+    Ok(bytes)
+}
+
+/// A project as its file's text: the one place that decides what is written, for Save and for the
+/// recovery copy. Refuses text that [`read_project`] would refuse to open, so writing never
+/// replaces a readable file by an unreadable one.
+pub(crate) fn encode_stored(project: &Project) -> Result<String> {
+    let mut text = project.to_json_pretty();
+    text.push('\n');
+    check_stored_size(text.len() as u64)?;
+    Ok(text)
+}
+
+pub(crate) fn check_stored_size(bytes: u64) -> Result<()> {
+    if bytes >= stored_limit() {
+        return Err(Error::invalid(
+            "The project is too large to save: its file would pass the 100 MB limit and could not be opened again. Nothing was written. Remove patterns or automation, or split the song.",
+        ));
+    }
+    Ok(())
+}
+
+fn parse_stored(bytes: Vec<u8>) -> Result<Project> {
     let text = String::from_utf8(bytes).map_err(|_| Error::invalid("The file is not a SuperTracker project."))?;
     let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| Error::invalid("The file is not a SuperTracker project."))?;
     let project = Project::from_value(value)?;
     validate(&project)?;
     Ok(project)
+}
+
+/// Reads a project's JSON from disk without resolving media paths: parses and validates.
+pub(crate) fn read_stored(file: &Path) -> Result<Project> {
+    parse_stored(read_bounded(file)?)
+}
+
+/// One read of a project file: the project (media paths absolute) and the SHA-256 of exactly the
+/// bytes it was parsed from. For callers that hand the project to more than one owner and need
+/// all of them to hold the same revision of the file.
+pub fn read_project_revision(file: &Path) -> Result<(Project, String)> {
+    let bytes = read_bounded(file)?;
+    let digest = media::sha256_hex(&bytes);
+    let mut project = parse_stored(bytes)?;
+    media::make_absolute(&mut project, file);
+    Ok((project, digest))
 }
 
 /// Opens a project file: reads it, validates it and makes its media paths absolute.
@@ -207,8 +264,7 @@ pub fn write_project(project: &Project, destination: &Path, base: Option<&Path>,
     validate(&stored)?;
     validate(&live)?;
     verify_frozen_prints(&media::frozen_print_hashes(&live)?, destination)?;
-    let mut text = stored.to_json_pretty();
-    text.push('\n');
+    let text = encode_stored(&stored)?;
     write_atomic(destination, text.as_bytes())?;
     Ok(Written { project: live, file_sha256: media::sha256_hex(text.as_bytes()), collected })
 }

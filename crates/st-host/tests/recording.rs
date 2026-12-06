@@ -235,6 +235,14 @@ fn unreferenced_takes_are_removed_and_referenced_ones_are_kept() {
     assert_eq!(removed, expected);
     assert!(std::path::Path::new(&in_recovery).exists() && earlier.exists() && elsewhere.exists());
 
+    // The newest take is not removed by a cleanup that does not know it yet (it may have been
+    // sent before Stop's answer arrived); once the interface has named it, it is like the others.
+    let newest = take("Newest");
+    assert_eq!(host.request("audio.cleanRecordings", json!({})).unwrap(), json!({ "removed": [] }));
+    assert!(std::path::Path::new(&newest).exists());
+    assert_eq!(host.request("audio.cleanRecordings", json!({ "keep": [newest] })).unwrap(), json!({ "removed": [] }));
+    assert_eq!(host.request("audio.cleanRecordings", json!({})).unwrap(), json!({ "removed": [newest] }));
+
     // A take that a project saved in this run names stays, also when another project is open
     // later and nothing else refers to it.
     let in_saved_project = take("Saved");

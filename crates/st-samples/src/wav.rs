@@ -154,6 +154,11 @@ impl<W: Write + Seek> WavWriter<W> {
         Ok(WavWriter { out, spec, frames: 0, fact_offset, data_size_offset, scratch: Vec::new(), dither_state })
     }
 
+    /// The most frames a file of this format can hold (the RIFF sizes are 32 bits).
+    pub fn max_frames(&self) -> u64 {
+        MAX_DATA_BYTES / (self.spec.encoding.bytes() * self.spec.channels as usize).max(1) as u64
+    }
+
     /// The format given at creation.
     pub fn spec(&self) -> WavSpec {
         self.spec
@@ -242,6 +247,65 @@ impl<W: Write + Seek> WavWriter<W> {
         self.out.flush().map_err(failed)?;
         Ok((self.out, self.frames))
     }
+}
+
+/// Makes the sizes in the header of an interrupted WAV file agree with what the file holds: the
+/// data chunk is declared up to the last complete frame on disk. For a file whose writer failed
+/// before [`WavWriter::finalize`] (a full disk): its header still says the data chunk is empty.
+/// Returns the frames the file now declares. The file must be PCM or float WAV whose `data`
+/// chunk is its last chunk, as [`WavWriter`] writes it.
+pub fn repair_sizes(path: &Path) -> Result<u64> {
+    let failed = |e: std::io::Error| SampleError::io("Repair audio file", &e);
+    let not_wav = || SampleError::invalid("The file is not a WAV file this application wrote.");
+    let mut file = File::options().read(true).write(true).open(path).map_err(failed)?;
+    let length = file.metadata().map_err(failed)?.len();
+    let mut head = [0u8; 12];
+    file.read_exact(&mut head).map_err(|_| not_wav())?;
+    if &head[..4] != b"RIFF" || &head[8..] != b"WAVE" {
+        return Err(not_wav());
+    }
+    let mut at = 12u64;
+    let mut block = 0u64;
+    let mut fact_offset = None;
+    // A header has a handful of chunks; a file that is not one of ours ends the walk early.
+    for _ in 0..64 {
+        let mut chunk = [0u8; 8];
+        file.seek(SeekFrom::Start(at)).map_err(failed)?;
+        file.read_exact(&mut chunk).map_err(|_| not_wav())?;
+        let size = u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]) as u64;
+        match &chunk[..4] {
+            b"fmt " => {
+                let mut format = [0u8; 16];
+                file.read_exact(&mut format).map_err(|_| not_wav())?;
+                block = u16::from_le_bytes([format[12], format[13]]) as u64;
+            }
+            b"fact" => fact_offset = Some(at + 8),
+            b"data" => {
+                if block == 0 {
+                    return Err(not_wav());
+                }
+                let start = at + 8;
+                let frames = (length.saturating_sub(start) / block).min(MAX_DATA_BYTES / block);
+                let data_bytes = frames * block;
+                let end = start + data_bytes + data_bytes % 2;
+                // What follows the last whole frame is cut off, so the sizes describe the file.
+                file.set_len(end.max(start + data_bytes)).map_err(failed)?;
+                file.seek(SeekFrom::Start(4)).map_err(failed)?;
+                file.write_all(&((end - 8) as u32).to_le_bytes()).map_err(failed)?;
+                if let Some(offset) = fact_offset {
+                    file.seek(SeekFrom::Start(offset)).map_err(failed)?;
+                    file.write_all(&(frames as u32).to_le_bytes()).map_err(failed)?;
+                }
+                file.seek(SeekFrom::Start(at + 4)).map_err(failed)?;
+                file.write_all(&(data_bytes as u32).to_le_bytes()).map_err(failed)?;
+                file.sync_all().map_err(failed)?;
+                return Ok(frames);
+            }
+            _ => {}
+        }
+        at = at.checked_add(8 + size + size % 2).ok_or_else(not_wav)?;
+    }
+    Err(not_wav())
 }
 
 /// Scales to the integer range, optionally dithers, rounds to nearest and clips.

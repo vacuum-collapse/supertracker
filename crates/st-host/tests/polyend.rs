@@ -172,7 +172,10 @@ fn a_firmware_update_runs_through_the_bridge_and_reports_the_new_firmware() {
     let image = |lines: usize| -> Vec<u8> {
         let mut data = Vec::new();
         for line in 0..lines {
-            data.extend_from_slice(format!(":10{:04X}0000112233445566778899AABBCCDDEEFF{:02X}\n", (line * 16) & 0xFFFF, line % 251).as_bytes());
+            // A valid record: the checksum makes the bytes of the line add up to zero.
+            let address = (line * 16) & 0xFFFF;
+            let sum = 0x10 + (address >> 8) + (address & 0xFF) + 0xF8;
+            data.extend_from_slice(format!(":10{address:04X}0000112233445566778899AABBCCDDEEFF{:02X}\n", (0x100 - (sum & 0xFF)) & 0xFF).as_bytes());
         }
         data.extend_from_slice(b":00000001FF\n");
         data

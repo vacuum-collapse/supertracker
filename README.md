@@ -38,7 +38,7 @@ It runs on Mac and Linux. Windows is not supported.
 
 Downloads are on the [Releases](https://github.com/vacuum-collapse/supertracker/releases) page.
 
-- **macOS (Apple Silicon).** The app is not signed with an Apple developer certificate, so macOS refuses to open it the first time. Unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
+- **macOS 14 or later (Apple Silicon).** The app is not signed with an Apple developer certificate, so macOS refuses to open it the first time. Unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
 - **Linux (x86_64).** Unpack the archive and run `supertracker`. This build has had much less testing than the Mac one, so tell us what you find.
 - **Windows** is not supported. The plug-in host talks to its container process over Unix sockets, and there is no Windows version of that yet.
 

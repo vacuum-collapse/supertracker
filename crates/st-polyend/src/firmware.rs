@@ -157,6 +157,71 @@ pub fn looks_like_hex(data: &[u8]) -> bool {
     data.first() == Some(&b':') && body.len() >= HEX_END.len() && body[body.len() - HEX_END.len()..].eq_ignore_ascii_case(HEX_END.as_bytes())
 }
 
+/// Checks that `data` is a whole Intel HEX image, record by record: every line is `:` and hex
+/// digits, as long as its byte count says, of a known record type, and its checksum is right;
+/// the end-of-file record is there once and is the last record. A truncated download, an edited
+/// line or a file that merely starts and ends like one is refused here, before anything is sent
+/// to the device. `Err` says what is wrong and on which line.
+pub fn check_hex(data: &[u8]) -> Result<(), String> {
+    let mut records = 0usize;
+    let mut ended = false;
+    for (index, line) in data.split(|byte| *byte == b'\n').enumerate() {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let number = index + 1;
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        if ended {
+            return Err(format!("line {number} follows the end-of-file record"));
+        }
+        let Some(digits) = line.strip_prefix(b":") else {
+            return Err(format!("line {number} does not start with ':'"));
+        };
+        if digits.len() < 10 || digits.len() % 2 != 0 || digits.len() > 10 + 2 * 255 {
+            return Err(format!("line {number} is not a whole record"));
+        }
+        let mut sum = 0u8;
+        let mut bytes = [0u8; 4];
+        for (at, pair) in digits.chunks_exact(2).enumerate() {
+            let nibble = |digit: u8| (digit as char).to_digit(16);
+            let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
+                return Err(format!("line {number} has a character that is not a hex digit"));
+            };
+            let byte = (high * 16 + low) as u8;
+            sum = sum.wrapping_add(byte);
+            if at < 4 {
+                bytes[at] = byte;
+            }
+        }
+        let (count, kind) = (bytes[0] as usize, bytes[3]);
+        if digits.len() != 10 + 2 * count {
+            return Err(format!("line {number} has {} data bytes where its count says {count}", (digits.len() - 10) / 2));
+        }
+        if sum != 0 {
+            return Err(format!("line {number} has a wrong checksum"));
+        }
+        // 00 data, 01 end of file, 02/04 address extension, 03/05 start address.
+        let length_fits = match kind {
+            0 => true,
+            1 => count == 0,
+            2 | 4 => count == 2,
+            3 | 5 => count == 4,
+            _ => return Err(format!("line {number} has the unknown record type {kind:02X}")),
+        };
+        if !length_fits {
+            return Err(format!("line {number} has the wrong length for record type {kind:02X}"));
+        }
+        ended = kind == 1;
+        records += 1;
+    }
+    match (records, ended) {
+        (0, _) => Err("it has no records".to_string()),
+        (_, false) => Err(format!("it does not end with the end-of-file record {HEX_END} (the file may be cut short)")),
+        (1, true) => Err("it holds no data".to_string()),
+        _ => Ok(()),
+    }
+}
+
 /// `~/…` with the home folder.
 pub fn expand_home(path: &str) -> PathBuf {
     match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
@@ -204,6 +269,10 @@ pub fn load_for(path: &Path, device: Option<Model>) -> Result<FirmwareFile, Erro
     }
     if !looks_like_hex(&data) {
         return Err(Error(format!("{name} is not a Polyend Tracker firmware image (Intel HEX text ending with {HEX_END}).")));
+    }
+    // Every record and checksum, before the file is offered to the device.
+    if let Err(problem) = check_hex(&data) {
+        return Err(Error(format!("{name} is damaged and was not sent: {problem}. Download or build the image again.")));
     }
     let crc = crc32(&data);
     Ok(FirmwareFile { name, data, crc })

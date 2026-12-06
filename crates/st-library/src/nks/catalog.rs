@@ -816,40 +816,46 @@ pub fn plist_string(data: &[u8], key: &str) -> Option<String> {
     Some(value.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&"))
 }
 
+/// The file is untrusted: every offset and length it declares is checked against the data
+/// before it is used (no arithmetic that can overflow, no slice past the end), and the one loop
+/// runs over references that were first shown to lie inside the file. Anything else is `None`.
 fn binary_plist_string(data: &[u8], key: &str) -> Option<String> {
     let trailer = data.get(data.len().checked_sub(32)?..)?;
     let (offset_size, reference_size) = (trailer[6] as usize, trailer[7] as usize);
-    let word = |bytes: &[u8]| bytes.iter().fold(0u64, |value, byte| value << 8 | u64::from(*byte)) as usize;
-    let (count, top, table) = (word(&trailer[8..16]), word(&trailer[16..24]), word(&trailer[24..32]));
+    let word = |bytes: &[u8]| -> Option<usize> { usize::try_from(bytes.iter().fold(0u64, |value, byte| value << 8 | u64::from(*byte))).ok() };
+    let (count, top, table) = (word(&trailer[8..16])?, word(&trailer[16..24])?, word(&trailer[24..32])?);
     if offset_size == 0 || offset_size > 8 || reference_size == 0 || reference_size > 8 || count > 1_000_000 {
         return None;
     }
+    // `length` bytes from `start`, when they are all in the file.
+    let span = |start: usize, length: usize| -> Option<&[u8]> { data.get(start..start.checked_add(length)?) };
     let offset = |index: usize| -> Option<usize> {
         if index >= count {
             return None;
         }
-        Some(word(data.get(table + index * offset_size..table + (index + 1) * offset_size)?))
+        word(span(table.checked_add(index.checked_mul(offset_size)?)?, offset_size)?)
     };
     // The length of an object: the marker's low nibble, or an integer object that follows it.
     let sized = |at: usize| -> Option<(usize, usize)> {
         let low = (*data.get(at)? & 0x0f) as usize;
         if low != 0x0f {
-            return Some((low, at + 1));
+            return Some((low, at.checked_add(1)?));
         }
-        let marker = *data.get(at + 1)?;
-        if marker & 0xf0 != 0x10 {
+        let marker = *data.get(at.checked_add(1)?)?;
+        if marker & 0xf0 != 0x10 || marker & 0x0f > 3 {
             return None;
         }
         let width = 1usize << (marker & 0x0f);
-        Some((word(data.get(at + 2..at + 2 + width)?), at + 2 + width))
+        let start = at.checked_add(2)?;
+        Some((word(span(start, width)?)?, start.checked_add(width)?))
     };
     let string = |index: usize| -> Option<String> {
         let at = offset(index)?;
         let (length, start) = sized(at)?;
         match data.get(at)? & 0xf0 {
-            0x50 => String::from_utf8(data.get(start..start + length)?.to_vec()).ok(),
+            0x50 => String::from_utf8(span(start, length)?.to_vec()).ok(),
             0x60 => {
-                let raw = data.get(start..start + length * 2)?;
+                let raw = span(start, length.checked_mul(2)?)?;
                 Some(String::from_utf16_lossy(&raw.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect::<Vec<_>>()))
             }
             _ => None,
@@ -860,7 +866,10 @@ fn binary_plist_string(data: &[u8], key: &str) -> Option<String> {
         return None;
     }
     let (pairs, start) = sized(at)?;
-    let reference = |position: usize| -> Option<usize> { Some(word(data.get(start + position * reference_size..start + (position + 1) * reference_size)?)) };
+    // The dictionary's key and value references, all of them inside the file: this bounds the
+    // search below by the file's size, whatever pair count the file declares.
+    let references = span(start, pairs.checked_mul(2)?.checked_mul(reference_size)?)?;
+    let reference = |position: usize| -> Option<usize> { word(references.get(position * reference_size..(position + 1) * reference_size)?) };
     (0..pairs).find(|index| reference(*index).and_then(string).as_deref() == Some(key)).and_then(|index| string(reference(pairs + index)?))
 }
 

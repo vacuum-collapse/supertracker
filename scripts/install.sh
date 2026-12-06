@@ -29,6 +29,7 @@ cp "$TARGET/release/supertracker-plugin-container" "$HELPER/Contents/MacOS/super
 cp packaging/macos/PluginHost-Info.plist "$HELPER/Contents/Info.plist"
 cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
 rsync -a --delete ui/ "$APP/Contents/Resources/ui/"
+cp LICENSE NOTICE.md "$APP/Contents/Resources/"
 # Sign with the local certificate when the keychain has it: macOS then sees every build as the
 # same app, so permissions granted once (Screen Recording, ...) stay. An ad-hoc signature changes
 # with each build and macOS asks again while the old grant still shows as enabled.

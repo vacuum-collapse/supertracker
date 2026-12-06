@@ -101,6 +101,10 @@ pub struct PluginInsert {
     scratch_left: Vec<f32>,
     scratch_right: Vec<f32>,
     silence_notes: bool,
+    /// Events of this block were dropped here because a list was full (they never reached the
+    /// plug-in's client, which therefore cannot report them lost): handled like events lost on
+    /// the way, after the block.
+    dropped_events: bool,
     /// The last block found the container lost.
     lost: bool,
     /// Blocks answered by the fallback so far (for tests and diagnostics).
@@ -128,6 +132,7 @@ impl PluginInsert {
             scratch_left: Vec::new(),
             scratch_right: Vec::new(),
             silence_notes: false,
+            dropped_events: false,
             lost: false,
             fallback_blocks: 0,
         }
@@ -182,6 +187,7 @@ impl PluginInsert {
         for (address, offset, _) in &self.returning[unsent..] {
             let Some(value) = table.base(*address).and_then(|base| table.plain(*address, base)) else { continue };
             if self.merged.len() == self.merged.capacity() {
+                self.dropped_events = true;
                 break;
             }
             let event = Event::param((*offset).min(frames.saturating_sub(1)), *address, value);
@@ -207,6 +213,8 @@ impl PluginInsert {
             };
             event.offset = event.offset.min(frames.saturating_sub(1));
             if self.merged.len() == self.merged.capacity() {
+                // What is left (a note-off, perhaps) is dropped with the lists below.
+                self.dropped_events = true;
                 break;
             }
             // Arrival order is frame order but for rare re-ordering: keep the list sorted.
@@ -413,7 +421,7 @@ impl InsertProcessor for PluginInsert {
             // next block the plug-in takes.
             self.fallback_blocks += 1;
         }
-        if outcome.flags & PROCESS_EVENTS_LOST != 0 || restored {
+        if outcome.flags & PROCESS_EVENTS_LOST != 0 || restored || std::mem::take(&mut self.dropped_events) {
             // What was sent did not all arrive. A lane's next value corrects a lost change;
             // a return to a base value has no next value, so the returns are sent again. The
             // plug-in may hold notes whose note-off was lost: the next block starts with
@@ -474,7 +482,12 @@ impl InsertProcessor for PluginInsert {
     }
 
     fn midi(&mut self, offset: u32, bytes: [u8; 3], sequenced: bool) {
-        if self.instrument.is_none() || self.bypass || self.notes.len() >= self.notes.capacity() {
+        if self.instrument.is_none() || self.bypass {
+            return;
+        }
+        if self.notes.len() >= self.notes.capacity() {
+            // No room in this block: the message is gone, and it may be a note-off.
+            self.dropped_events = true;
             return;
         }
         // Program changes and channel pressure have one data byte.

@@ -333,36 +333,56 @@ impl Session {
         Ok(())
     }
 
-    /// The state of every plug-in instance, as the audio engine reports it in `engine.snapshot`.
+    /// The state of every plug-in instance, as the audio engine reports it in `engine.snapshot`,
+    /// and a warning for each instance whose state could not be read. Such an instance keeps
+    /// its last known state (what the engine still carries for it, else what `held` has): one
+    /// plug-in that does not answer never stops a save or the recovery copy.
     /// `None` while no audio engine is attached: the project then keeps the states it carries.
-    fn captured_plugin_states(&self) -> Result<Option<Value>> {
+    fn captured_plugin_states(&self, held: &Project) -> Result<Option<(Value, Vec<String>)>> {
         let Some(snapshot) = self.call_if_present("engine.snapshot", json!({}))? else {
             return Ok(None);
         };
         let Some(plugins) = snapshot.get("audioPlugins").and_then(Value::as_array) else {
             return Err(Error::new("The audio engine returned no plug-in state."));
         };
-        for plugin in plugins {
-            if let Some(problem) = plugin.get("stateError").and_then(Value::as_str) {
-                let name = plugin.get("name").and_then(Value::as_str).unwrap_or("A plug-in");
-                return Err(Error::new(format!("{name}: {problem}")));
+        let held = held.to_value();
+        let known = |instance: Option<&str>| {
+            let instance = instance?;
+            held.get("audioPlugins")?.as_array()?.iter().find(|plugin| plugin.get("instanceID").and_then(Value::as_str) == Some(instance))?.get("state").cloned()
+        };
+        let mut warnings = Vec::new();
+        let mut states = plugins.clone();
+        for plugin in &mut states {
+            let Some(problem) = plugin.get("stateError").and_then(Value::as_str).map(str::to_string) else { continue };
+            let name = plugin.get("name").and_then(Value::as_str).unwrap_or("A plug-in").to_string();
+            if plugin.get("state").is_none() {
+                if let Some(state) = known(plugin.get("instanceID").and_then(Value::as_str)) {
+                    plugin["state"] = state;
+                }
+            }
+            let kept = if plugin.get("state").is_some() { "its last known state was kept" } else { "it has no earlier state to keep" };
+            warnings.push(format!("{name}: its current state could not be read ({problem}); {kept}."));
+            if let Some(object) = plugin.as_object_mut() {
+                object.remove("stateError");
             }
         }
-        Ok(Some(Value::Array(plugins.clone())))
+        Ok(Some((Value::Array(states), warnings)))
     }
 
     /// Captures the plug-in states and stores them in the session's project. Fails when the project
     /// changed while they were being captured: the states would belong to an older project.
-    fn capture_plugin_states(&self, edit: bool) -> Result<()> {
+    /// Returns a warning for each plug-in that kept its last known state.
+    fn capture_plugin_states(&self, edit: bool) -> Result<Vec<String>> {
         let before = self.project();
-        let (Some(held), Some(states)) = (&before, self.captured_plugin_states()?) else { return Ok(()) };
+        let Some(held) = &before else { return Ok(Vec::new()) };
+        let Some((states, warnings)) = self.captured_plugin_states(held)? else { return Ok(Vec::new()) };
         let mut document = self.document();
         if document.project() != before.as_ref() {
             return Err(Error::new("The project changed while capturing plug-in state. Retry after the current edit finishes."));
         }
         let mut value = held.to_value();
         if value.get("audioPlugins") == Some(&states) {
-            return Ok(());
+            return Ok(warnings);
         }
         value["audioPlugins"] = states;
         let project = Project::from_value(value)?;
@@ -374,7 +394,7 @@ impl Session {
             // which made a saved project come back as edited after a clean quit.
             document.refresh(project)?;
         }
-        Ok(())
+        Ok(warnings)
     }
 
     /// `engine.project`: the interface publishes its project.
@@ -450,12 +470,13 @@ impl Session {
         };
         let _foreground = self.foreground();
         self.document().autosave()?;
-        // Read once for the audio engine, which may refuse it, before the session changes.
-        let project = st_project::files::read_project(&chosen)?;
+        // One read: the audio engine (which may refuse it, before the session changes) and the
+        // document get the same revision of the file, whatever happens to the file meanwhile.
+        let (project, digest) = st_project::files::read_project_revision(&chosen)?;
         self.prepare_audio(&project, true)?;
         self.call_if_present("transport.recordArm", json!({ "armed": false }))?;
         let mut document = self.document();
-        let opened = document.open(&chosen)?.to_value();
+        let opened = document.adopt_opened(&chosen, project, digest).to_value();
         Ok(json!({ "project": opened, "path": chosen, "dirty": document.is_dirty() }))
     }
 
@@ -481,7 +502,7 @@ impl Session {
                 }
             }
         };
-        self.capture_plugin_states(true)?;
+        let plugin_warnings = self.capture_plugin_states(true)?;
         let mut document = self.document();
         // A session that was never named takes its file's name: the title bar and the "Save changes
         // to …?" question would otherwise still say "Untitled session" after Save As.
@@ -505,6 +526,10 @@ impl Session {
         // The file is written. A failing recovery copy is reported, but does not undo the save.
         if let Some(warning) = outcome.recovery_warning {
             result["recoveryWarning"] = json!(warning);
+        }
+        // The song is saved; a plug-in that could not give its state is named.
+        if !plugin_warnings.is_empty() {
+            result["pluginWarnings"] = json!(plugin_warnings);
         }
         Ok(result)
     }
@@ -535,7 +560,9 @@ impl Session {
         if self.discarded.load(Ordering::SeqCst) {
             return Ok(());
         }
-        self.capture_plugin_states(false)?;
+        // The copy is written whatever the plug-ins do: a failed capture leaves the states the
+        // session already has, and the patterns of this moment are still kept.
+        let _ = self.capture_plugin_states(false);
         Ok(self.document().autosave()?)
     }
 

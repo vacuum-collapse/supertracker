@@ -28,6 +28,10 @@ const MAX_HEAD_BYTES: usize = 16 * 1024;
 const IDLE: Duration = Duration::from_secs(15);
 /// A WebSocket that has nothing to send is pinged this often, which also notices dead peers.
 const PING_EVERY: Duration = Duration::from_secs(20);
+/// How long one write to a tab may wait before the tab is taken for gone.
+const WRITE_PATIENCE: Duration = Duration::from_secs(15);
+/// The most JSON that may wait for one tab (replies carry whole projects, so this is generous).
+const OUTBOX_LIMIT_BYTES: usize = 256 * 1024 * 1024;
 
 /// The running server.
 pub struct Server {
@@ -317,8 +321,11 @@ fn serve_bridge(stream: TcpStream, reader: BufReader<TcpStream>, head: &Head, sh
     // From here on the socket waits as long as the interface is quiet.
     stream.set_read_timeout(None)?;
 
+    // A tab that stops reading must not hold the writer thread or grow the host: a write waits
+    // at most this long, and at most this much may be queued for the tab.
+    stream.set_write_timeout(Some(WRITE_PATIENCE))?;
     let sender = Sender::new(stream.try_clone()?);
-    let outbox = Outbox::new();
+    let outbox = Outbox::bounded(OUTBOX_LIMIT_BYTES);
     let connection = shared.bridge.connect(outbox.clone());
     shared.sockets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((outbox.clone(), stream.try_clone()?));
 
@@ -331,6 +338,10 @@ fn serve_bridge(stream: TcpStream, reader: BufReader<TcpStream>, head: &Head, sh
                     Next::Idle => sender.ping(),
                     Next::Closed => {
                         let _ = sender.close(1001);
+                        if outbox.overflowed() {
+                            // The tab did not read: end its reader too, the page reconnects.
+                            let _ = stream.shutdown(std::net::Shutdown::Both);
+                        }
                         break;
                     }
                 };
@@ -349,8 +360,10 @@ fn serve_bridge(stream: TcpStream, reader: BufReader<TcpStream>, head: &Head, sh
     }
     connection.close();
     outbox.close();
-    let _ = writer.join();
+    // Shut the socket before waiting for the writer: a write that is blocked on a peer that
+    // does not read ends with an error instead of holding this thread.
     let _ = stream.shutdown(std::net::Shutdown::Both);
+    let _ = writer.join();
     shared.sockets.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|(open, _)| !Arc::ptr_eq(open, &outbox));
     Ok(())
 }

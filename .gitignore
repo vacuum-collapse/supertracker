@@ -16,3 +16,5 @@ reports/
 research_notes/
 # A local checkout of the VST3 SDK; nothing in the repository builds from it.
 Vendor/
+# Playwright for the browser test (npm install --no-save, see docs/TESTING.md).
+node_modules/
