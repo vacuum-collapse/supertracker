@@ -208,6 +208,10 @@ pub fn open_port_with(path: &str, stall: Duration) -> Result<Connection, String>
     unsafe {
         let fd = libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_CLOEXEC);
         if fd < 0 {
+            // Linux refuses the open itself when another program holds the port exclusively.
+            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EBUSY) {
+                return Err(format!("{path}: in use by another program"));
+            }
             return Err(format!("{path}: {}", last_error()));
         }
         let fd = Fd(fd);
@@ -470,8 +474,8 @@ mod tests {
         }
         assert_eq!(received, bytes, "device to host");
         assert_eq!(reader.read(&mut buffer, Duration::from_millis(20)), Ok(0), "a read with nothing waiting times out");
-        // Exclusive: a second open is refused (by the advisory lock: a pseudo terminal ignores
-        // TIOCEXCL).
+        // Exclusive: a second open is refused (by the advisory lock on macOS, where a pseudo terminal
+        // ignores TIOCEXCL; by the open itself on Linux).
         assert_eq!(open_port(&slave).err(), Some(format!("{slave}: in use by another program")));
         drop((reader, writer));
         // SAFETY: as above.
@@ -523,7 +527,10 @@ mod tests {
         let elapsed = started.elapsed();
         let got = drain.join().unwrap();
         assert_eq!(result, Ok(()), "a steady drain never fails the port");
-        assert!(elapsed > stall * 2, "the drain took {elapsed:?}: longer than the no-progress limit in total");
+        // Linux queues the whole batch in the pseudo terminal at once, so only macOS shows the slow drain.
+        if cfg!(target_os = "macos") {
+            assert!(elapsed > stall * 2, "the drain took {elapsed:?}: longer than the no-progress limit in total");
+        }
         assert_eq!(got, bytes);
         drop((reader, writer));
         // SAFETY: as above.
