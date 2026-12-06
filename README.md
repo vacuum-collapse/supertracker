@@ -64,6 +64,7 @@ In the app, `Cmd+K` → **Load Midnight transmission demo** opens a demo song; `
 ## Documentation
 
 - [User guide](docs/USER_GUIDE.md): every workspace and its keys.
+- [Contributing](CONTRIBUTING.md): the project is at an early stage; how to report problems and send changes.
 - [Feature status](docs/FEATURE_STATUS.md): what is built and how it was verified.
 - [Polyend Tracker controller](docs/POLYEND_TRACKER.md),
   [hardware inputs and outputs](docs/HARDWARE_INPUT_OUTPUT.md), [AI control (MCP)](docs/MCP.md).
