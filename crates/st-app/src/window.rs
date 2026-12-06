@@ -203,6 +203,8 @@ mod desktop {
         let mut bridge = Bridge::builder();
         // On the main thread: the MIDI service is created here (CoreMIDI wants that).
         let host = Arc::new(install(&mut bridge, HostOptions::new(support, dialogs)).map_err(|error| error.to_string())?);
+        // A profile's first launch shows the welcome panel.
+        let _ = host.settings.greet_new_profile();
         crate::watch_signals(&host);
         {
             let poster = poster.clone();

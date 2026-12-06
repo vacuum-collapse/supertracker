@@ -1829,7 +1829,7 @@
     // The pattern menu takes [ and ] too (a select would only type-ahead on them).
     if (state().view === 'automation'
         && event.target?.id === 'automation-pattern'
-        && (event.key === '[' || event.key === ']')) { event.preventDefault(); stepPattern(event.key === ']' ? 1 : -1); return true; }
+        && ['[', ']'].includes(window.STUtil.physicalKey(event))) { event.preventDefault(); stepPattern(window.STUtil.physicalKey(event) === ']' ? 1 : -1); return true; }
     const target = event.target, tag = target?.tagName || '';
     const editing = target?.isContentEditable
         || /TEXTAREA|SELECT/.test(tag)
@@ -1865,7 +1865,8 @@
       }
     }
     if (state().view === 'automation') {
-      if (event.key === '[' || event.key === ']') { event.preventDefault(); stepPattern(event.key === ']' ? 1 : -1); return true; }
+      const bracket = window.STUtil.physicalKey(event);  // [ ] by position, like the octave keys
+      if (bracket === '[' || bracket === ']') { event.preventDefault(); stepPattern(bracket === ']' ? 1 : -1); return true; }
       if (event.key === '\\' && window.STAutomationSong) { event.preventDefault(); setScope(ui.scope === 'song' ? 'pattern' : 'song'); return true; }
       const laneEntry = ui.scope === 'song' ? 'automation-song-envelope' : 'automation-envelope';
       if (target?.dataset?.selectLane !== undefined

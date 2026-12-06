@@ -74,7 +74,8 @@
         || !owner.project.audioClips.includes(owner.clip)
         || JSON.stringify(owner.clip) !== owner.fingerprint) throw new Error('The project or destination clip changed. Your source file is preserved; select the clip and add the take again.');
   }
-  async function addFile(path, owner = target(), name) {
+  /* sourceOffset: seconds into the file at which the region begins (a take recorded against the song). */
+  async function addFile(path, owner = target(), name, sourceOffset = 0) {
     requireTarget(owner);
     const activePath = owner.clip.path || owner.clip.samplePath;
     const [meta, previous] = await Promise.all([app().request('audio.clipInfo', { path }),
@@ -85,6 +86,7 @@
       path,
       name: name || meta?.name || path.split('/').pop(),
       sourceDuration: Number(meta?.duration),
+      sourceOffset: Number.isFinite(sourceOffset) && sourceOffset > 0 ? sourceOffset : 0,
       currentSourceDuration: Number((previous || meta)?.duration)
     }, timing(owner.project), app().uid);
     commit(owner.clip, proposal, 'add audio take'); app().state.clipSelected = owner.clip.id;

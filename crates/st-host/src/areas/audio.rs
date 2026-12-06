@@ -309,6 +309,13 @@ struct ConfigurePayload {
     input_meter: Option<bool>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct DevicesPayload {
+    /// Answer from the last device listing (no enumeration when there is one).
+    cached: bool,
+}
+
 #[derive(Deserialize)]
 struct ArmPayload {
     armed: bool,
@@ -872,8 +879,8 @@ impl Audio {
         }
     }
 
-    fn devices(&self, _: NoPayload) -> Result<Value> {
-        Ok(self.devices_value(self.engine.devices()))
+    fn devices(&self, payload: DevicesPayload) -> Result<Value> {
+        Ok(self.devices_value(if payload.cached { self.engine.devices_cached() } else { self.engine.devices() }))
     }
 
     fn configure(&self, payload: ConfigurePayload) -> Result<Value> {
@@ -922,6 +929,9 @@ fn line_states(lines: &[Value]) -> Value {
     Value::Array(lines.iter().map(|line| json!([line["track"], line["state"], line["status"], line["monitoring"], line["latencyFrames"]])).collect())
 }
 
+/// How often an unchanged status is repeated (a changed one goes out with the next tick, 50 ms).
+const IDLE_STATUS_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Creates the audio engine, attaches it to `session` and registers the audio commands.
 pub fn install(commands: &mut Commands, session: &crate::Session, settings: &Arc<Settings>, events: EventSink, options: &AudioOptions) -> Result<Arc<Audio>> {
     let saved: DeviceSettings = settings.get(SETTINGS_SECTION);
@@ -968,8 +978,27 @@ pub fn install(commands: &mut Commands, session: &crate::Session, settings: &Arc
         .register_blocking("audio.configure", Audio::configure);
     let status_events = events;
     let weak = Arc::downgrade(&audio);
+    // The last status sent and when: a status that says what the last one said (nothing plays,
+    // no meter moves, nothing is recorded) is sent twice a second instead of twenty times, so an
+    // idle application does not keep its interface busy redrawing the same thing. The engine's
+    // load is not part of the comparison (it never stands still); while idle it is refreshed
+    // at the slow rate.
+    let last_status: Mutex<Option<(Value, std::time::Instant)>> = Mutex::new(None);
     audio.engine.start_service(move |engine, device_changed| {
-        status_events.emit_latest("status", engine.status());
+        let status = engine.status();
+        let mut compared = status.clone();
+        if let Some(fields) = compared.as_object_mut() {
+            fields.remove("cpu");
+        }
+        let mut last = last_status.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let unchanged = last.as_ref().is_some_and(|(previous, sent)| *previous == compared && sent.elapsed() < IDLE_STATUS_INTERVAL);
+        if !unchanged {
+            *last = Some((compared, std::time::Instant::now()));
+            drop(last);
+            status_events.emit_latest("status", status);
+        } else {
+            drop(last);
+        }
         // A device that came or went (which pauses and resumes line inputs too).
         if device_changed {
             if let Some(audio) = weak.upgrade() {

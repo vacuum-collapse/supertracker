@@ -210,7 +210,24 @@ test('permission denial preserves project and leaves recording retry available',
 test('permission wait blocks duplicate starts and close until native result arrives', async () => {
   const pending = wait(); const h = harness({ 'audio.record': () => pending.promise }); await h.open(); const first = h.startStop(); await new Promise(resolve => setImmediate(resolve));
   assert(h.ui.isBusy); await h.startStop(); h.ST.closeModal(); assert.equal(h.state.modal, 'recording'); assert.equal(h.calls.filter(c => c.command === 'audio.record').length, 1);
-  pending.resolve({ recording: true, path: '/capture.wav' }); await first; assert(h.ui.isRecording); h.ST.closeModal(); assert.equal(h.state.modal, 'recording');
+  // 0.2.1: the second press during the start cancels it. The take the host began meanwhile is ended and not loaded.
+  assert.match(h.get('record-start').textContent, /Cancelling/); assert.equal(h.get('record-start').disabled, true);
+  const before = copy(h.state.project);
+  pending.resolve({ recording: true, path: '/capture.wav' }); await first; assert(!h.ui.isRecording); assert(!h.ui.isBusy);
+  assert.equal(h.calls.filter(c => c.command === 'audio.stopRecord').length, 1); assert.deepEqual(copy(h.state.project), before);
+  assert.match(h.get('record-status').textContent, /cancelled/i); assert.match(h.get('record-start').textContent, /Start recording/); assert.equal(h.get('record-start').disabled, false);
+  h.ST.closeModal(); assert.equal(h.state.modal, null);
+});
+test('a press while the input is still being opened cancels before the host starts a take', async () => {
+  const pending = wait(); const h = harness({ 'audio.configure': payload => pending.promise.then(() => configureAudio(h.audio, payload)) }); await h.open();
+  const first = h.startStop(); await new Promise(resolve => setImmediate(resolve));
+  assert(h.ui.isBusy); assert.match(h.get('record-start').textContent, /press again to cancel/); assert.equal(h.get('record-start').disabled, false);
+  assert.match(h.get('record-status').textContent, /has not started yet/);
+  await h.startStop(); pending.resolve(); await first;
+  assert(!h.ui.isRecording); assert(!h.ui.isBusy); assert(!h.calls.some(c => c.command === 'audio.record'));
+  assert.match(h.get('record-status').textContent, /cancelled/i);
+  // The next press records normally.
+  await h.startStop(); assert(h.ui.isRecording); await h.startStop(); assert.equal(h.state.view, 'instrument');
 });
 test('failed decode retains capture path and retries loading without a second recording or empty instrument', async () => {
   let attempts = 0; const h = harness({ 'sample.load': payload => ++attempts === 1 ? Promise.reject(new Error('Decoder unavailable')) : { path: payload.path } }); await h.open(); await h.startStop(); await h.startStop();
@@ -603,6 +620,75 @@ test('failed project operation cannot clear a captured alternate before its edit
 test('recorded timeline audio gets its length in beats from its duration at the project tempo',async()=>{
  const h=harness();h.state.view='song';h.state.project.bpm=90;
  await h.open();h.change('record-destination','clip');await h.startStop();await h.startStop();const clip=h.state.project.audioClips[0];assert.equal(clip.startBeat,16);assert.equal(clip.durationBeats,3);assert.equal(clip.sourceDuration,2);
+});
+
+// ---- 0.2.1: where a take lands in the song --------------------------------------------------------
+const stopped = extra => () => ({ recording: false, path: '/recordings/Synth-take-uuid.wav', duration: 2, frames: 96000, sampleRate: 48000, songMode: true, songStartFrame: null, playbackStart: null, ...extra });
+function songHarness(extra, overrides = {}) {
+  // 120 BPM, 4 lines per beat; the song is patterns 5, 4, 5 = 8 + 4 + 8 rows = 5 beats (2.5 s).
+  const h = harness({ 'audio.stopRecord': stopped(extra), ...overrides });
+  Object.assign(h.state.project, { linesPerBeat: 4, sequence: [5, 4, 5] }); h.state.view = 'song';
+  return h;
+}
+test('a clip recorded while the song plays starts at the song position of its first recorded frame', async () => {
+  // The interface's own position (16, read before the input was opened) is not used: the host says the
+  // take's first frame was played at transport frame 47 088 = 0.981 s = beat 1.962.
+  const h = songHarness({ songStartFrame: '47088' }); await h.open(); h.change('record-destination', 'clip'); await h.startStop(); await h.startStop();
+  const clip = h.state.project.audioClips[0];
+  assert.equal(clip.startBeat, 47088 / 48000 * 2); assert.equal(clip.sourceOffset, 0); assert.equal(clip.sourceDuration, 2);
+  // The take runs 2 s from beat 1.962; the song ends at beat 5 (2.5 s): the clip is trimmed there and the song keeps its length.
+  assert.equal(clip.startBeat + clip.durationBeats, 5);
+  assert(h.toasts.some(toast => /past the end of the song/.test(toast.message)));
+});
+test('a take that begins before playback is placed where playback began, with what came before trimmed', async () => {
+  // Start playback with recording: the take began 17 904 frames (0.373 s) before the song started at beat 1 (frame 24 000).
+  const h = songHarness({ playbackStart: { fileFrame: 17904, songFrame: '24000' } }); await h.open(); h.change('record-destination', 'clip'); await h.startStop(); await h.startStop();
+  const clip = h.state.project.audioClips[0];
+  assert.equal(clip.startBeat, 1); assert.equal(clip.sourceOffset, .373); assert.equal(clip.sourceDuration, 2);
+  assert(Math.abs(clip.durationBeats - (2 - .373) * 2) < 1e-9);
+});
+test('a clip recorded while a pattern loops lands at that pattern’s place in the song; a take without playback at the cursor', async () => {
+  // Pattern mode counts on through the repeats: frame 60 000 = beat 2.5, in a 1-beat pattern (id 4) that is beat 0.5 of it;
+  // the pattern is the second entry of the song, which begins at beat 2.
+  const h = songHarness({ songStartFrame: '60000', songMode: false, duration: .25, frames: 12000 }, { 'audio.clipInfo': () => ({ duration: .25 }) });
+  h.state.sequence = 1; await h.open(); h.change('record-destination', 'clip'); await h.startStop(); await h.startStop();
+  assert.equal(h.state.project.audioClips[0].startBeat, 2.5);
+  const still = songHarness({}); await still.open(); still.change('record-destination', 'clip'); await still.startStop(); await still.startStop();
+  assert.equal(still.state.project.audioClips[0].startBeat, 16); assert.equal(still.state.project.audioClips[0].sourceOffset, 0);
+});
+test('a take for a region is lined up with the song: its source offset is where the region begins in the file', async () => {
+  // The region starts at beat 4 (2 s). The take began at song time 1.5 s − 0.25 s (playback began 0.25 s into it at beat 3).
+  const h = songHarness({ duration: 6, frames: 288000, playbackStart: { fileFrame: 12000, songFrame: '72000' } }, { 'audio.clipInfo': () => ({ duration: 6 }) });
+  const clip = takeFixture(h); await h.open({ takeTarget: h.takes.target() }); await h.startStop(); await h.startStop();
+  assert.equal(clip.takeSet.takes.length, 2); assert.equal(clip.sourceOffset, .75); assert.equal(clip.takeSet.takes[1].sourceOffset, .75);
+  // The song did not play: added from its beginning, and said so.
+  const loose = songHarness({ duration: 6, frames: 288000 }, { 'audio.clipInfo': () => ({ duration: 6 }) });
+  const other = takeFixture(loose); await loose.open({ takeTarget: loose.takes.target() }); await loose.startStop(); await loose.startStop();
+  assert.equal(other.sourceOffset, 0); assert(loose.toasts.some(toast => /Source offset/.test(toast.message)));
+});
+// ---- 0.2.1: wording, kept choices, names ------------------------------------------------------------
+test('the texts follow the destination and the choices are kept for the next take', async () => {
+  const h = harness(); await h.open();
+  assert.match(h.get('record-status').textContent, /root note/);
+  h.change('record-destination', 'clip'); assert.match(h.get('record-status').textContent, /audio clip on Hardware/); assert.doesNotMatch(h.get('record-status').textContent, /root note/);
+  h.change('record-source', 'master'); h.get('record-start-playback').checked = false; h.get('record-start-playback').fire('change');
+  await h.startStop(); assert.match(h.get('record-status').textContent, /song timeline/); assert.doesNotMatch(h.get('record-status').textContent, /Play your note/);
+  await h.startStop(); assert.equal(h.state.project.audioClips.length, 1);
+  // The next setup starts from the same choices.
+  await h.open();
+  assert.equal(h.get('record-source').value, 'master'); assert.equal(h.get('record-destination').value, 'clip'); assert.equal(h.get('record-start-playback').checked, false);
+  // An explicit source still wins, and a take of a region or sampling hardware is not affected.
+  await h.ui.closed(); h.state.modal = null; await h.open({ source: 'input' }); assert.equal(h.get('record-source').value, 'input');
+});
+test('take names add the word once and count up instead of repeating it', async () => {
+  const h = harness(); h.state.project.instruments[0].name = 'click 1k take';
+  await h.open(); assert.equal(h.get('record-name').value, 'click 1k take 2');
+  h.ui.closed(); h.state.modal = null; h.state.project.instruments[0].name = 'click 1k take take 2'; h.state.project.tracks[0].name = 'click 1k take';
+  await h.open(); assert.equal(h.get('record-name').value, 'click 1k take 2');
+  h.ui.closed(); h.state.modal = null; h.state.project.instruments[0].name = 'Bass';
+  await h.open(); assert.equal(h.get('record-name').value, 'Bass take');
+  const takes = harness(), clip = takeFixture(takes); clip.name = 'Synth phrase take';
+  await takes.open({ takeTarget: takes.takes.target() }); assert.equal(takes.get('record-name').value, 'Synth phrase take 2');
 });
 
 test('empty recording name returns keyboard focus to the enabled name field without preparing audio', async () => {

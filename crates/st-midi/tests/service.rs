@@ -95,8 +95,9 @@ impl Fixture {
         ports.add_output(500, "Synth");
         let events: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let log = events.clone();
-        // The clock starts turned off (it is on by default); the tests that send it turn it on.
-        let clock_settings = st_midi::ClockSettings { enabled: false, ..Default::default() };
+        // The clock starts turned off, with 0.2.0's settings (every output takes it once it is on);
+        // the tests that send it turn it on.
+        let clock_settings: st_midi::ClockSettings = serde_json::from_value(json!({"enabled": false})).unwrap();
         let service =
             MidiService::new(MidiOptions { clock_settings, events: Box::new(move |name, payload| log.lock().unwrap().push((name.to_string(), payload))), ..MidiOptions::in_memory(&ports) }).unwrap();
         let engine = Arc::new(Engine::default());

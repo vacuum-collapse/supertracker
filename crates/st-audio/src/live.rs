@@ -127,7 +127,7 @@ struct Stage {
 }
 
 impl OutputStage for Stage {
-    fn process(&mut self, time: u64, clock_ns: u64, left: &mut [f32], right: &mut [f32]) {
+    fn process(&mut self, time: u64, clock_ns: u64, playing: Option<(u64, i64)>, left: &mut [f32], right: &mut [f32]) {
         self.preview.mix(left, right);
         let frames = left.len().min(right.len());
         let step = self.scratch.0.len();
@@ -152,13 +152,13 @@ impl OutputStage for Stage {
                     heard_left.fill(0.0);
                     heard_right.fill(0.0);
                 }
-                tap.capture(time + at as u64, heard_left, heard_right);
+                tap.capture_at(time + at as u64, playing, heard_left, heard_right);
             }
             at = end;
         }
         if let Ok(tap) = self.master_tap.try_lock() {
             if let Some(tap) = tap.as_ref() {
-                tap.capture(time, &left[..frames], &right[..frames]);
+                tap.capture_at(time, playing, &left[..frames], &right[..frames]);
             }
         }
     }

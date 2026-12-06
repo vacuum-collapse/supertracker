@@ -299,7 +299,9 @@
     if (s.view !== 'pattern') return false;
     const target = event.target, grid = target === document.body || target?.id === 'tracker' || target?.closest?.('.tracker');
     if (!grid) return false;
-    if (plain && (event.key === '{' || event.key === '}')) return run(() => app.cyclePerformance('editStep', event.key === '}' ? 1 : -1));
+    // { and } by position (⇧ with the keys right of P on a US keyboard), so they work on every layout.
+    const brace = plain ? window.STUtil.physicalKey(event) : '';
+    if (brace === '{' || brace === '}') return run(() => app.cyclePerformance('editStep', brace === '}' ? 1 : -1));
     if (event.metaKey
         && !event.altKey
         && !event.shiftKey

@@ -55,6 +55,8 @@
       }
       // Keep project opening and recovery available when the desired graph needs repair.
       if (data?.warning) toast(data.warning, 'error');
+      // A new profile's welcome panel, the recent projects, and the notice after an unexpected quit (welcome.js).
+      window.STWelcome?.start(data).catch(() => {});
       app.acceptingOpenRequests = true;
       const startupPath = app.queuedOpenPath || data?.openPath;
       app.queuedOpenPath = null;

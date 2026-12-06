@@ -38,9 +38,10 @@ Benchmarks are `#[ignore]`d tests that print timings and are run one at a time, 
   `SUPERTRACKER_PLUGIN_STANDARD_FOLDERS=0`) leaves the Audio Units registered with the system out. Tests rely on
   it: listing several hundred installed Audio Units in every test host made the `ready` handshake time out when
   test binaries ran side by side.
-- MIDI clock is sent by default, to every output, also while stopped. A host test that lists every message a
-  device receives starts from settings with `"midi.clock": {"enabled": false}` (see `start` in
-  `crates/st-host/tests/pedal.rs`); the clock is tested in `crates/st-host/tests/midi.rs`.
+- MIDI clock is off in a new profile and, once on, goes only to the outputs that were ticked (also while
+  stopped). Settings without `allOutputs` are 0.2.0's, where it was on and went to every output: a host test
+  that lists every message a device receives starts from settings with `"midi.clock": {"enabled": false}` (see
+  `start` in `crates/st-host/tests/pedal.rs`); the clock is tested in `crates/st-host/tests/midi.rs`.
 - The standard library's mutex allocates on its first lock on macOS. A mutex an audio thread `try_lock`s is
   locked once where it is made (`st_audio::inputs::locked_once`), or the tests that count allocations on the
   render thread fail with a handful of allocations in the first block.

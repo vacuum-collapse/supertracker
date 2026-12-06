@@ -489,7 +489,8 @@
       adjust(view.entry, target, (event.key === 'ArrowUp' || event.key === 'PageUp' ? 1 : -1) * step, {coarse:event.shiftKey||event.key.startsWith('Page'),fine:event.altKey}); return;
     }
     if (event.altKey || event.shiftKey) return;
-    if (/^[1-8]$/.test(event.key) && !S().state.keyboardPlay) { stop(); knobs[Number(event.key) - 1]?.focus(); return; }
+    const digit = window.STUtil.physicalKey(event);  // the digit row by position
+    if (/^[1-8]$/.test(digit) && !S().state.keyboardPlay) { stop(); knobs[Number(digit) - 1]?.focus(); return; }
     if (event.key.toLowerCase() === 'a' && isRange) { stop(); if (!event.repeat) { finishAdjust(); automateKnob(target); } return; }
     if (view.plugin.nks?.pages?.length) return;
     if (event.key === 'Enter') { stop(); finishAdjust(); openPicker(view, index); return; }

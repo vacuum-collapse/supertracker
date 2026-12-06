@@ -12,6 +12,27 @@
   } = app;
   let autosaveTimer;
 
+  /* Takes recorded into the support folder's Recordings that nothing holds any more (undone, cancelled or
+     never loaded) are removed by the host. It is told what the interface still holds: the project, the
+     undo and redo history, and a take that waits to be loaded. Called after a save and when the session
+     is replaced; the host does it once more when it quits. */
+  function cleanRecordings() {
+    if (!state.native || !state.project) return;
+    try {
+      const keep = new Set();
+      for (const project of [state.project, ...state.undo.map(entry => entry.project), ...state.redo.map(entry => entry.project)]) {
+        if (!project) continue;
+        const text = JSON.stringify([project.instruments, project.audioClips]) || '';
+        for (const match of text.matchAll(/"((?:[^"\\]|\\.)*\/Recordings\/(?:[^"\\]|\\.)*)"/g)) {
+          try { keep.add(JSON.parse('"' + match[1] + '"')); } catch {}
+        }
+      }
+      const waiting = window.STRecording?.lastRecording?.path;
+      if (waiting) keep.add(waiting);
+      request('audio.cleanRecordings', { keep: [...keep] }).catch(() => {});
+    } catch {}
+  }
+
   function acceptProject(p) {
     resetMIDIRoutePublication();
     app.pendingPlayback = null;
@@ -41,15 +62,17 @@
     state.redo = [];
     state.dirty = false;
     reconcileSampleMetadata();
+    window.STRecording?.sessionReplaced?.();
     window.STStudio?.event('project.loaded', {});
     window.STNKSControls?.event('project.loaded', {});
     window.STPadController?.event?.('project.loaded', {});
     window.STPolyend?.event?.('project.loaded', {});
     refresh();
     syncEngine();
+    cleanRecordings();
   }
 
-  function scheduleAutosave(delay = 1800) {
+  function scheduleAutosave(delay = 1000) { // one second after the last edit (1.8 s until 0.2.0: what a crash could lose)
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(async () => {
       // The boot placeholder is not the session: the recovery copy keeps the host's startup project.
@@ -161,13 +184,17 @@
         app.rebindSavedInputCaptures(owner, saved);
         if (result.saved === true) window.STNKSControls?.adoptSavedView?.(owner, saved);
         const samplePathsChanged = stableJSON(owner.instruments.map(inst => inst.samplePath)) !== stableJSON(saved.instruments.map(inst => inst.samplePath));
+        const renamed = saved.name !== owner.name;
         state.project = saved;
         reconcileSampleMetadata();
         if (samplePathsChanged) syncEngine();
-        if (state.view === 'instrument') refresh();
+        // An unnamed session takes its file's name when it is first saved: show it.
+        if (state.view === 'instrument' || renamed) refresh();
       }
       state.dirty = false;
       updateTransport();
+      cleanRecordings();
+      window.STWelcome?.rememberProject?.(result?.path);
       const savedMessage = 'Project saved' + (result?.path ? ' · ' + result.path.split('/').pop() : '');
       toast(result?.recoveryWarning
           ? savedMessage + '. Recovery copy could not be updated: ' + result.recoveryWarning
@@ -206,7 +233,8 @@
         }
       };
       $('#unsaved-cancel').onclick = () => finish(false);
-      $('#unsaved-discard').onclick = () => finish(true);
+      // Truthy like Save, and distinguishable: quitting must also drop the recovery copy's edits.
+      $('#unsaved-discard').onclick = () => finish('discard');
       $('#unsaved-save').onclick = async () => {
         for (const button of $$('.modal button')) button.disabled = true;
         const saved = await saveProject();
@@ -252,6 +280,15 @@
       const result = await request('project.new', path ? { templateID: path } : {});
       acceptProject(result?.project || blankProject());
     });
+    // A new session whose first instrument sounds at once: the built-in wavetable synth on a saw wave.
+    if (action === 'synth') return replaceSession('starting a new session', async () => {
+      await request('project.new', { blank: true });
+      const project = blankProject();
+      project.instruments[0] = app.wavetableInstrument(0, 'Synth 01', 'Saw');
+      project.tracks[0].name = 'Synth 01';
+      acceptProject(project);
+      toast('A new session with a simple synth: play it with the computer keys (Keys on), or enter notes in the pattern.');
+    });
     if (action === 'demo') return replaceSession('loading the demo', async () => {
       await request('project.new', { blank: true });
       acceptProject(demoProject());
@@ -260,6 +297,7 @@
       const result = await request('project.open', { project: state.project, ...(path ? { path } : {}) });
       if (result?.cancelled) return;
       acceptProject(result.project || result);
+      window.STWelcome?.rememberProject?.(result.path || path);
     });
     return false;
   }
@@ -337,7 +375,11 @@
         await stay();
         return;
       }
-      const project = app.startupPending ? {} : { project: clone(state.project) };
+      // Discard: the host drops the unsaved changes from its recovery copy too, so they are not back
+      // at the next launch. Otherwise the final project goes along with whether it has unsaved changes:
+      // this side knows (without it, a saved project could come back as edited).
+      const project = proceed === 'discard' ? { discard: true }
+        : app.startupPending ? {} : { project: clone(state.project), dirty: !!state.dirty };
       try {
         await answer({ state: 'proceed', ...project });
       } catch (error) {

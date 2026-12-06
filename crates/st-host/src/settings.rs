@@ -28,6 +28,8 @@ pub struct Settings {
     path: PathBuf,
     sections: Mutex<Map<String, Value>>,
     load_warning: Option<String>,
+    /// There was no settings file: this is a profile's first launch.
+    created: bool,
 }
 
 impl Settings {
@@ -39,8 +41,12 @@ impl Settings {
             .map_err(|error| Error::new(format!("Could not create the settings folder {}: {error}.", support.display())))?;
         let path = support.join("settings.json");
         let mut load_warning = None;
+        let mut created = false;
         let sections = match fs::read(&path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Map::new(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                created = true;
+                Map::new()
+            }
             Err(error) => {
                 return Err(Error::new(format!("Could not read the settings file {}: {error}.", path.display())));
             }
@@ -57,12 +63,30 @@ impl Settings {
                 }
             },
         };
-        Ok(Settings { path, sections: Mutex::new(sections), load_warning })
+        Ok(Settings { path, sections: Mutex::new(sections), load_warning, created })
     }
 
     /// Set when the file on disk could not be used at startup.
     pub fn load_warning(&self) -> Option<&str> {
         self.load_warning.as_deref()
+    }
+
+    /// True when there was no settings file when this was opened: the first launch of a profile.
+    pub fn is_new(&self) -> bool {
+        self.created
+    }
+
+    /// On the first launch of a profile, notes that the interface should show its welcome panel
+    /// (the interface setting `welcome`: "pending" until the panel is closed or used, then
+    /// "done"). An existing profile is never given it.
+    pub fn greet_new_profile(&self) -> Result<()> {
+        if !self.created {
+            return Ok(());
+        }
+        self.update(INTERFACE, |stored: &mut Map<String, Value>| {
+            stored.entry("welcome").or_insert_with(|| Value::String("pending".to_string()));
+        })
+        .map(|_| ())
     }
 
     /// The file's location.

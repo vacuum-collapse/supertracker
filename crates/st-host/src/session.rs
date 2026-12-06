@@ -43,12 +43,20 @@ pub struct Session {
     autosave_timer: Mutex<Option<mpsc::Sender<()>>>,
     /// Told about every project the audio side accepted ([`Session::observe_projects`]).
     project_observers: Mutex<Vec<ProjectObserver>>,
+    /// Told the text of every project file this run wrote ([`Session::on_save`]).
+    save_hooks: Mutex<Vec<Box<dyn Fn(&str) + Send + Sync>>>,
+    /// Discard was chosen at quit: the recovery copy is not written again.
+    discarded: std::sync::atomic::AtomicBool,
+    /// What runs when the host quits, after the final project was secured.
+    quit_hooks: Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
 }
 
 type ProjectObserver = Arc<dyn Fn(&Project) + Send + Sync>;
 
 #[derive(Default)]
 struct Startup {
+    /// The session was restored from the recovery copy of a run that did not end in an orderly way.
+    unexpected_quit: bool,
     warnings: Vec<String>,
     open_request: Option<PathBuf>,
 }
@@ -140,6 +148,12 @@ pub(crate) fn absolute(path: PathBuf) -> Result<PathBuf> {
     }
 }
 
+/// A file in the support folder that exists while the host runs.
+const RUNNING_MARKER: &str = "Running";
+
+/// The name of a session nobody named (the interface's blank project and the format's default).
+const UNTITLED: &str = "Untitled session";
+
 /// A name that can be part of a file name.
 fn file_stem(name: &str) -> String {
     name.trim().replace(['/', ':'], "-")
@@ -150,7 +164,13 @@ impl Session {
         let mut document = Document::new(support)?;
         let mut startup = Startup::default();
         // An unreadable recovery copy or default template does not stop the launch; it is reported.
-        startup.warnings.extend(document.startup()?.warning);
+        let started = document.startup()?;
+        // The marker of a run that did not end in an orderly way (a crash, a kill, a power cut):
+        // it is written here and removed when the host stops ([`Session::save_recovery`]).
+        let marker = support.join(RUNNING_MARKER);
+        startup.unexpected_quit = marker.exists() && started.origin == st_project::session::StartupOrigin::Recovered;
+        let _ = std::fs::write(&marker, std::process::id().to_string());
+        startup.warnings.extend(started.warning);
         Ok(Arc::new(Session {
             document: Mutex::new(document),
             dialogs,
@@ -161,6 +181,9 @@ impl Session {
             startup: Mutex::new(startup),
             autosave_timer: Mutex::new(None),
             project_observers: Mutex::new(Vec::new()),
+            quit_hooks: Mutex::new(Vec::new()),
+            save_hooks: Mutex::new(Vec::new()),
+            discarded: Default::default(),
         }))
     }
 
@@ -217,6 +240,33 @@ impl Session {
     /// Whether the session has changes its file does not.
     pub fn dirty(&self) -> bool {
         self.document().is_dirty()
+    }
+
+    /// The recovery copy's file.
+    pub fn recovery_file(&self) -> PathBuf {
+        self.document().recovery_file()
+    }
+
+    /// Runs `hook` when the host quits, after the final project was written to the recovery copy.
+    pub fn on_quit(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.quit_hooks.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Box::new(hook));
+    }
+
+    /// Runs `hook` with the saved project (as JSON text) after every successful save.
+    pub fn on_save(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
+        self.save_hooks.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Box::new(hook));
+    }
+
+    pub(crate) fn run_quit_hooks(&self) {
+        for hook in self.quit_hooks.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+            hook();
+        }
+    }
+
+    /// True when this launch restored the session of a run that ended unexpectedly (it crashed or
+    /// was killed): the interface says so, once.
+    pub(crate) fn recovered_after_unexpected_quit(&self) -> bool {
+        self.startup().unexpected_quit
     }
 
     /// Problems found while starting (an unreadable recovery copy), for the handshake to report.
@@ -303,7 +353,7 @@ impl Session {
 
     /// Captures the plug-in states and stores them in the session's project. Fails when the project
     /// changed while they were being captured: the states would belong to an older project.
-    fn capture_plugin_states(&self) -> Result<()> {
+    fn capture_plugin_states(&self, edit: bool) -> Result<()> {
         let before = self.project();
         let (Some(held), Some(states)) = (&before, self.captured_plugin_states()?) else { return Ok(()) };
         let mut document = self.document();
@@ -315,7 +365,15 @@ impl Session {
             return Ok(());
         }
         value["audioPlugins"] = states;
-        document.update(Project::from_value(value)?, true)?;
+        let project = Project::from_value(value)?;
+        if edit {
+            document.update(project, true)?;
+        } else {
+            // For the recovery copy: what the plug-ins report now is kept, but collecting it is
+            // not an edit. Many plug-ins write their state differently each time they are asked,
+            // which made a saved project come back as edited after a clean quit.
+            document.refresh(project)?;
+        }
         Ok(())
     }
 
@@ -423,10 +481,26 @@ impl Session {
                 }
             }
         };
-        self.capture_plugin_states()?;
+        self.capture_plugin_states(true)?;
         let mut document = self.document();
+        // A session that was never named takes its file's name: the title bar and the "Save changes
+        // to …?" question would otherwise still say "Untitled session" after Save As.
+        if let Some(project) = document.project().filter(|project| project.display_name() == UNTITLED) {
+            if let Some(stem) = destination.file_stem().map(|stem| stem.to_string_lossy().trim().to_string()).filter(|stem| !stem.is_empty()) {
+                let mut value = project.to_value();
+                value["name"] = json!(stem);
+                document.update(Project::from_value(value)?, true)?;
+            }
+        }
         let outcome = document.save_with(&destination, None, payload.collect_samples)?;
         let saved = document.project().map(Project::to_value);
+        drop(document);
+        if let Some(saved) = &saved {
+            let text = saved.to_string();
+            for hook in self.save_hooks.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter() {
+                hook(&text);
+            }
+        }
         let mut result = json!({ "project": saved, "path": outcome.path, "saved": true });
         // The file is written. A failing recovery copy is reported, but does not undo the save.
         if let Some(warning) = outcome.recovery_warning {
@@ -450,20 +524,50 @@ impl Session {
     /// Writes the recovery copy now, whatever else is going on (the host is about to stop).
     pub fn save_recovery(&self) -> Result<()> {
         let _foreground = self.foreground();
+        // This run ends in an orderly way, whatever the write below does.
+        let _ = std::fs::remove_file(self.document().support_dir().join(RUNNING_MARKER));
         self.write_recovery()
     }
 
     /// Captures plug-in state and writes the recovery copy.
     pub(crate) fn write_recovery(&self) -> Result<()> {
-        self.capture_plugin_states()?;
+        // After Discard at quit there is nothing to keep: the engine still holds the discarded edits.
+        if self.discarded.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.capture_plugin_states(false)?;
         Ok(self.document().autosave()?)
     }
 
+    /// Discard was chosen when quitting: the unsaved changes are dropped from the session and
+    /// from the recovery copy, and no later recovery write of this run brings them back.
+    pub(crate) fn discard_for_quit(&self) -> Result<()> {
+        let _foreground = self.foreground();
+        self.discarded.store(true, Ordering::SeqCst);
+        Ok(self.document().discard_changes()?)
+    }
+
+    /// Quitting was called off after Discard (it could not be completed): recovery copies are written again.
+    pub(crate) fn resume_recovery(&self) {
+        self.discarded.store(false, Ordering::SeqCst);
+    }
+
     /// Accepts the interface's final project (if any) and writes the recovery copy before quitting.
-    pub(crate) fn secure_for_quit(&self, project: Option<Value>) -> Result<()> {
+    pub(crate) fn secure_for_quit(&self, project: Option<Value>, dirty: Option<bool>) -> Result<()> {
         let _foreground = self.foreground();
         if let Some(project) = project {
-            self.document().update(Project::from_value(project)?, true)?;
+            let project = Project::from_value(project)?;
+            let mut document = self.document();
+            match dirty {
+                // The interface says the project is as saved: its copy may be written differently
+                // from the host's (defaults filled in) without being an edit.
+                Some(false) if document.path().is_some() => {
+                    document.update(project, false)?;
+                }
+                _ => {
+                    document.update(project, true)?;
+                }
+            }
         }
         self.write_recovery()
     }

@@ -167,6 +167,11 @@ impl Processor for BasicLimiter {
         }
     }
 
+    fn settle(&mut self) {
+        self.input.settle();
+        self.ceiling.settle();
+    }
+
     fn reset(&mut self) {
         self.delay_left.fill(0.0);
         self.delay_right.fill(0.0);

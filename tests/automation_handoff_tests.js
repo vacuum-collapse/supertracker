@@ -44,8 +44,8 @@ function focusedEnvelope(h){assert.equal(h.document.activeElement.id,'automation
 const checkpoint=h=>({project:JSON.stringify(h.state.project),undo:JSON.stringify(h.state.undo),redo:JSON.stringify(h.state.redo),dirty:h.state.dirty});
 async function pureNavigation(h,before){
   assert.deepEqual(checkpoint(h),before,'showing an existing lane must not change music, history or dirty state');
-  assert(![...h.timers.values()].some(timer=>timer.delay===100||timer.delay===1800),'navigation must not schedule engine publication or autosave');
-  h.flush(100);h.flush(1800);await tick();
+  assert(![...h.timers.values()].some(timer=>timer.delay===100||timer.delay===1000),'navigation must not schedule engine publication or autosave');
+  h.flush(100);h.flush(1000);await tick();
   assert.deepEqual(checkpoint(h),before,'late parameter reads must also preserve project and edit history');
   assert(!h.calls.some(call=>['engine.project','project.autosave'].includes(call.command)),'navigation must not publish the project or autosave');
 }

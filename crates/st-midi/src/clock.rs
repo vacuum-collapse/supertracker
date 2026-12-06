@@ -117,7 +117,8 @@ impl ClockGenerator {
     }
 }
 
-/// What one MIDI output receives. Outputs default to clock on, Start/Stop off.
+/// What one MIDI output receives, once a choice was stored for it. An output without a stored
+/// choice follows [`ClockSettings::all_outputs`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClockDevice {
@@ -134,13 +135,22 @@ impl Default for ClockDevice {
 }
 
 /// The settings section `midi.clock`: whether clock is sent at all, the choice per output (by
-/// device id), and the lead. Clock is sent unless the user turned it off: settings that never
-/// stored a choice read as on, a stored `false` stays off.
+/// device id), and the lead.
+///
+/// Clock is off until the user turns it on, and then goes only to the outputs that were ticked:
+/// a newcomer's hardware must not change tempo because the application was opened. Settings
+/// written by 0.2.0, where clock was on by default and went to every output that was not
+/// unticked, keep doing exactly that: they have no `allOutputs` field, which reads as `true`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ClockSettings {
-    /// Send MIDI clock. On by default.
+    /// Send MIDI clock. Off by default; on when read from 0.2.0's settings that say nothing.
+    #[serde(default = "written_before_the_field")]
     pub enabled: bool,
+    /// Outputs without a stored choice get clock too (how 0.2.0 worked). False in new settings;
+    /// true when read from settings that do not have the field.
+    #[serde(default = "written_before_the_field")]
+    pub all_outputs: bool,
     /// Per output, keyed by the device id as text. Outputs not listed use the defaults.
     pub devices: BTreeMap<String, ClockDevice>,
     /// Clock lead in milliseconds; `None` follows the measured input-path latency.
@@ -149,8 +159,13 @@ pub struct ClockSettings {
 
 impl Default for ClockSettings {
     fn default() -> Self {
-        ClockSettings { enabled: true, devices: BTreeMap::new(), lead_milliseconds: None }
+        ClockSettings { enabled: false, all_outputs: false, devices: BTreeMap::new(), lead_milliseconds: None }
     }
+}
+
+/// Stored settings without `allOutputs` are 0.2.0's: clock went to every output not unticked.
+fn written_before_the_field() -> bool {
+    true
 }
 
 /// Payload of `midi.clock`. An empty request only reads.
@@ -192,7 +207,7 @@ impl ClockRequest {
 impl ClockSettings {
     /// The choice for the output with this id.
     pub fn device(&self, id: i32) -> ClockDevice {
-        self.devices.get(&id.to_string()).copied().unwrap_or_default()
+        self.devices.get(&id.to_string()).copied().unwrap_or(ClockDevice { clock: self.all_outputs, transport: false })
     }
 
     /// Applies a request: only the fields it names change.
@@ -335,12 +350,16 @@ mod tests {
 
     #[test]
     fn preferences() {
+        // A new profile: no clock, and when it is turned on, only to the outputs that were ticked.
         let mut settings = ClockSettings::default();
-        assert_eq!(settings.device(9), ClockDevice { clock: true, transport: false }, "outputs default to clock on, Start/Stop off");
+        assert!(!settings.enabled && !settings.all_outputs && settings.devices.is_empty() && settings.lead_milliseconds.is_none());
+        assert_eq!(settings.device(9), ClockDevice { clock: false, transport: false }, "an output nobody ticked gets nothing");
         let request: ClockRequest = serde_json::from_value(json!({"enabled": true, "devices": [{"id": 9, "transport": true}]})).unwrap();
         assert!(!request.is_read());
         settings.apply(&request);
-        assert!(settings.enabled && settings.device(9) == ClockDevice { clock: true, transport: true }, "a request changes only the fields it names");
+        assert!(settings.enabled && settings.device(9) == ClockDevice { clock: false, transport: true }, "a request changes only the fields it names");
+        settings.apply(&serde_json::from_value(json!({"devices": [{"id": 9, "clock": true}]})).unwrap());
+        assert_eq!((settings.device(9), settings.device(4)), (ClockDevice { clock: true, transport: true }, ClockDevice { clock: false, transport: false }), "ticked: clock; the others still none");
         settings.apply(&serde_json::from_value(json!({"leadMilliseconds": 18})).unwrap());
         assert_eq!(settings.lead_milliseconds, Some(18.0), "a manual clock lead is kept");
         settings.apply(&serde_json::from_value(json!({"devices": [{"id": 9, "clock": false}, {"clock": false}, {"id": 1e12}]})).unwrap());
@@ -354,17 +373,25 @@ mod tests {
         assert!(serde_json::from_value::<ClockRequest>(json!({})).unwrap().is_read());
 
         let stored = serde_json::to_value(&settings).unwrap();
-        assert_eq!(stored, json!({"enabled": true, "devices": {"9": {"clock": false, "transport": true}}, "leadMilliseconds": null}));
+        assert_eq!(stored, json!({"enabled": true, "allOutputs": false, "devices": {"9": {"clock": false, "transport": true}}, "leadMilliseconds": null}));
         assert_eq!(serde_json::from_value::<ClockSettings>(stored).unwrap(), settings);
-        assert_eq!(serde_json::from_value::<ClockSettings>(json!({})).unwrap(), ClockSettings::default());
+        // The default is what it is written as: off stays off when it is read back.
+        assert_eq!(serde_json::from_value::<ClockSettings>(serde_json::to_value(ClockSettings::default()).unwrap()).unwrap(), ClockSettings::default());
 
-        // Clock is sent unless it was turned off: no stored choice reads as on, a stored "off" stays off.
-        assert!(ClockSettings::default().enabled && ClockSettings::default().devices.is_empty() && ClockSettings::default().lead_milliseconds.is_none());
-        assert!(serde_json::from_value::<ClockSettings>(json!({"leadMilliseconds": 12})).unwrap().enabled, "settings without the choice");
+        // Settings written by 0.2.0 have no `allOutputs`: clock was on unless turned off, and went to
+        // every output that was not unticked. They keep doing that, exactly.
+        let before = serde_json::from_value::<ClockSettings>(json!({"devices": {}, "enabled": true, "leadMilliseconds": null})).unwrap();
+        assert!(before.enabled && before.all_outputs && before.device(3) == ClockDevice { clock: true, transport: false });
+        let unticked = serde_json::from_value::<ClockSettings>(json!({"devices": {"3": {"clock": false, "transport": false}}, "enabled": true})).unwrap();
+        assert_eq!((unticked.device(3).clock, unticked.device(4).clock), (false, true));
+        assert!(serde_json::from_value::<ClockSettings>(json!({"leadMilliseconds": 12})).unwrap().enabled, "0.2.0 settings without the choice were on");
+        // Written again, they say so themselves and read back the same.
+        assert_eq!(serde_json::to_value(&before).unwrap()["allOutputs"], json!(true));
+        assert_eq!(serde_json::from_value::<ClockSettings>(serde_json::to_value(&before).unwrap()).unwrap(), before);
         let off = serde_json::from_value::<ClockSettings>(json!({"enabled": false})).unwrap();
         assert!(!off.enabled && off.device(3) == ClockDevice { clock: true, transport: false }, "a stored off survives; outputs keep their defaults");
         assert_eq!(serde_json::to_value(&off).unwrap()["enabled"], json!(false));
-        let mut turned_off = ClockSettings::default();
+        let mut turned_off = before.clone();
         turned_off.apply(&serde_json::from_value(json!({"enabled": false})).unwrap());
         assert_eq!(serde_json::from_value::<ClockSettings>(serde_json::to_value(&turned_off).unwrap()).unwrap().enabled, false, "turned off, stored and read back");
     }

@@ -619,3 +619,86 @@ fn a_media_search_stops_when_it_is_cancelled() {
     }
     assert_eq!(fixture.host.bridge.pending(), 0);
 }
+
+/// 0.2.1: Discard at quit is honoured. The edits are not back at the next launch: a session
+/// with a file reopens as that file, clean; an untitled one is not restored at all.
+#[test]
+fn discard_at_quit_drops_the_edits_from_the_recovery_copy() {
+    let quit = |fixture: &Fixture, answer: Value| {
+        fixture.host.request("ready", json!({})).unwrap();
+        assert_eq!(fixture.services.lifecycle.request_quit(), QuitRequest::Asked);
+        assert_eq!(fixture.host.request("app.quitAnswer", answer), Ok(json!({"quitting": true})));
+        // What the executable does when it stops.
+        fixture.services.session.save_recovery().unwrap();
+    };
+    // Untitled: edits were autosaved (the recovery copy holds them), then Quit → Discard.
+    let fixture = Fixture::new();
+    fixture.host.request("engine.project", json!({"project": project("Untitled session")})).unwrap();
+    fixture.host.request("project.autosave", json!({"project": project("Scribble")})).unwrap();
+    assert!(fixture.folder.path().join("support/Recovery.supertracker").exists());
+    quit(&fixture, json!({"state": "proceed", "discard": true}));
+    assert!(!fixture.folder.path().join("support/Recovery.supertracker").exists(), "the discarded session is not kept");
+    let relaunched = fixture.relaunch(|_| {});
+    let ready = relaunched.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["dirty"].clone(), ready["path"].clone()), (Value::Null, json!(false), Value::Null));
+    assert_eq!(ready.get("recoveredAfterUnexpectedQuit"), None);
+
+    // With a file: the saved version comes back, clean and attached.
+    let file = relaunched.file("Song.supertracker");
+    relaunched.host.request("engine.project", json!({"project": project("Song")})).unwrap();
+    relaunched.host.request("project.save", json!({"path": file})).unwrap();
+    relaunched.host.request("project.autosave", json!({"project": project("Song, edit to discard")})).unwrap();
+    assert_eq!(relaunched.services.session.dirty(), true);
+    quit(&relaunched, json!({"state": "proceed", "discard": true}));
+    let again = relaunched.relaunch(|_| {});
+    let ready = again.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["dirty"].clone(), ready["path"].clone()), (project("Song"), json!(false), json!(file)));
+}
+
+/// 0.2.1: a saved project is not "edited" after a clean quit, although the interface's copy of it
+/// is written differently from the host's (it fills in defaults); a session with unsaved changes
+/// still is.
+#[test]
+fn a_saved_session_stays_clean_through_quit_and_an_edited_one_stays_edited() {
+    let fixture = Fixture::new();
+    let file = fixture.file("Song.supertracker");
+    fixture.host.request("ready", json!({})).unwrap();
+    fixture.host.request("engine.project", json!({"project": project("Song")})).unwrap();
+    fixture.host.request("project.save", json!({"path": file})).unwrap();
+    let mut as_the_interface_holds_it = project("Song");
+    as_the_interface_holds_it["swing"] = json!(0);
+    assert_eq!(fixture.services.lifecycle.request_quit(), QuitRequest::Asked);
+    fixture.host.request("app.quitAnswer", json!({"state": "proceed", "project": as_the_interface_holds_it, "dirty": false})).unwrap();
+    fixture.services.session.save_recovery().unwrap();
+    let relaunched = fixture.relaunch(|_| {});
+    let ready = relaunched.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["dirty"].clone(), ready["path"].clone()), (json!(false), json!(file)));
+    assert_eq!(ready.get("recoveredAfterUnexpectedQuit"), None, "an orderly quit is not reported as a crash");
+
+    assert_eq!(relaunched.services.lifecycle.request_quit(), QuitRequest::Asked);
+    relaunched.host.request("app.quitAnswer", json!({"state": "proceed", "project": project("Song, edited"), "dirty": true})).unwrap();
+    relaunched.services.session.save_recovery().unwrap();
+    let again = relaunched.relaunch(|_| {});
+    let ready = again.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["dirty"].clone(), ready["path"].clone()), (project("Song, edited"), json!(true), json!(file)));
+
+    // This run is dropped without the orderly end (a crash): the next launch says so.
+    again.host.request("project.autosave", json!({"project": project("Song, edited twice")})).unwrap();
+    let crashed = again.relaunch(|_| {});
+    let ready = crashed.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["recoveredAfterUnexpectedQuit"].clone()), (project("Song, edited twice"), json!(true)));
+}
+
+/// 0.2.1: an unnamed session takes its file's name when it is saved; a named one keeps its name.
+#[test]
+fn an_untitled_session_is_named_after_its_file_when_saved() {
+    let fixture = Fixture::new();
+    fixture.host.request("engine.project", json!({"project": project("Untitled session")})).unwrap();
+    let saved = fixture.host.request("project.saveAs", json!({"path": fixture.file("Night drive.supertracker")})).unwrap();
+    assert_eq!(saved["project"]["name"], "Night drive");
+    let on_disk: Value = serde_json::from_slice(&std::fs::read(fixture.file("Night drive.supertracker")).unwrap()).unwrap();
+    assert_eq!(on_disk["name"], "Night drive");
+    assert_eq!(fixture.services.session.dirty(), false);
+    let copy = fixture.host.request("project.saveAs", json!({"path": fixture.file("Copy.supertracker")})).unwrap();
+    assert_eq!(copy["project"]["name"], "Night drive", "a name that was given is kept");
+}

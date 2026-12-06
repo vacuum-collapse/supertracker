@@ -232,6 +232,13 @@ impl Processor for BasicDelay {
         }
     }
 
+    fn settle(&mut self) {
+        self.feedback.settle();
+        self.damping.settle();
+        self.ping_pong.settle();
+        self.mix.settle();
+    }
+
     fn reset(&mut self) {
         self.left.fill(0.0);
         self.right.fill(0.0);

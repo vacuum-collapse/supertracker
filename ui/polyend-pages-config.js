@@ -36,6 +36,8 @@
   function groups() {
     const app = S(), scales = Object.keys(app.scales || {}), names = app.scaleNames || {}, chords = app.chords || {}, sets = app.chordSets || [];
     const device = PT.session.device;
+    // The keys of the firmware's Device screen: Shift + Config; on the Tracker Mini, which has no Config key, Shift + Menu.
+    const keys = PT.deviceKeys();
     return [
       { name: 'Project', items: [
         number('tempo', 'Tempo', 'Song tempo in BPM.\nShift + jog: 0.1 BPM.', { min: 20, max: 400, step: 1, default: 120, format: v => `${v.toFixed(1)} BPM`, undo: 'tempo',
@@ -86,10 +88,11 @@
       ] },
       { name: 'Info', items: [
         ...(S().version || st().version ? [info('app', 'SuperTracker', 'SuperTracker version.', () => String(S().version || st().version))] : []),
-        info('fw', 'Firmware', 'Controller firmware on this Tracker.\nShift + Config: device settings', () => device?.fwVersion || '-'),
-        info('build', 'Build', 'Firmware build.\nShift + Config: device settings', () => device?.buildId || '-'),
-        info('protocol', 'Protocol', 'Link protocol version.\nShift + Config: device settings', () => device ? `${device.protoMajor}.${device.protoMinor}` : '-'),
-        info('port', 'Port', 'The serial port of this Tracker.\nShift + Config: device settings', () => PT.session.port || '-')
+        ...(PT.session.modelName ? [info('model', 'Model', 'Which Tracker this is.\n' + keys + ': device settings', () => PT.MODELS[PT.session.model]?.short || PT.session.modelName)] : []),
+        info('fw', 'Firmware', 'Controller firmware on this Tracker.\n' + keys + ': device settings', () => device?.fwVersion || '-'),
+        info('build', 'Build', 'Firmware build.\n' + keys + ': device settings', () => device?.buildId || '-'),
+        info('protocol', 'Protocol', 'Link protocol version.\n' + keys + ': device settings', () => device ? `${device.protoMajor}.${device.protoMinor}` : '-'),
+        info('port', 'Port', 'The serial port of this Tracker.\n' + keys + ': device settings', () => PT.session.port || '-')
       ] }
     ];
   }

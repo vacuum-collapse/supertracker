@@ -663,7 +663,9 @@
     }
     if (type === 'audio.clipError') {
       if (payload.path) local.failed.add(payload.path);
-      app().toast(payload.error || 'An audio clip could not be loaded.', 'error');
+      // With the samples reported in the same burst this becomes one notice (app-events.js).
+      if (window.STApp?.mediaProblem) window.STApp.mediaProblem('clip', payload);
+      else app().toast(payload.error || 'An audio clip could not be loaded.', 'error');
       if (state().view === 'song') refresh();
     }
   }

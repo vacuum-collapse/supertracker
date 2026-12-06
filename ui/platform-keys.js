@@ -55,10 +55,43 @@
     return true;
   }
 
-  const api = { translate, isMac, install };
+  /* Keys that act by position (the piano rows, the digit row, the brackets: physicalKey in util.js) are written
+     as a US keyboard labels them. Where the browser can tell the layout (navigator.keyboard.getLayoutMap; the
+     app's own web view cannot), positionLabel shows what the user's keyboard prints on those keys instead:
+     "Z" -> "Y" and "{" -> "⇧Ü" on a German keyboard. Without a layout the US label stays and POSITION_NOTE says so. */
+  const POSITION_CODES = { '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote',
+    '`': 'Backquote', ',': 'Comma', '.': 'Period', '/': 'Slash' };
+  const POSITION_SHIFTED = { '_': '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '~': '`', '<': ',', '>': '.', '?': '/',
+    ')': '0', '!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9' };
+  const POSITION_NOTE = 'Note keys, digit keys (1, ⌘1…⌘7) and [ ] { } work by position: on another layout, use the position of these keys on a US keyboard.';
+  let layout = null;
+
+  // Every US key label in `text` (keys and spaces only, e.g. "Z S X", "[", "{") as the layout `map` labels that key.
+  function positionLabel(text, map = layout) {
+    if (typeof text !== 'string' || !map || typeof map.get !== 'function') return text;
+    return text.replace(/\S/g, ch => {
+      const base = POSITION_SHIFTED[ch] || ch, lower = base.toLowerCase();
+      const code = /^[a-z]$/.test(lower) ? 'Key' + lower.toUpperCase() : /^[0-9]$/.test(base) ? 'Digit' + base : POSITION_CODES[base];
+      const label = code && map.get(code);
+      if (!label || label.toLowerCase() === lower) return ch;
+      const upper = label.toUpperCase();
+      return (base !== ch ? '⇧' : '') + (upper.length === label.length ? upper : label);
+    });
+  }
+  // The note for the help sheet: empty once the layout is known (the labels are then the user's own).
+  const positionNote = (map = layout) => map ? '' : POSITION_NOTE;
+  // Ask the browser for the layout, once at load; resolves to the map or null where there is no such API.
+  function loadLayout(navigator) {
+    let pending;
+    try { pending = navigator?.keyboard?.getLayoutMap?.(); } catch { pending = null; }
+    return Promise.resolve(pending).then(map => { layout = map && typeof map.get === 'function' ? map : null; return layout; }, () => null);
+  }
+
+  const api = { translate, isMac, install, positionLabel, positionNote, loadLayout };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root && root.document && root.navigator) {
     root.STPlatformKeys = api;
+    loadLayout(root.navigator);
     install(root.document, root.navigator.userAgentData?.platform || root.navigator.platform);
   }
 })(typeof window === 'object' ? window : null);

@@ -68,6 +68,13 @@
       + `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v6M4.6 4.2a5 5 0 1 0 6.8 0"/></svg></button></span><strong class="fx-tile-name">${esc(displayName(plugin))}</strong>`
       + `<span class="fx-tile-state">${plugin.bypass ? 'Bypassed' : FX()?.isBuiltin(plugin.component) ? 'Built-in' : esc(plugin.format)}</span></div>`;
   }
+  /* What the empty chain offers, from the add list's own groups: the categories of the built-in effects this
+     build has, then plug-ins. (A fixed sentence named categories that not every build has.) */
+  function emptyHint() {
+    const names = (FX()?.categories(S().state.plugins) || []).map(group => String(group.name || '').trim()).filter(Boolean);
+    const builtin = names.length === 1 ? `the ${names[0]} effects` : names.length ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)} effects` : '';
+    return [builtin, 'your VST3 and Audio Unit plug-ins'].filter(Boolean).join(', or ');
+  }
   function addPanel(owner, prefix) {
     const query = local.query.trim().toLowerCase(), match = name => !query || String(name).toLowerCase().includes(query);
     const groups = (FX()?.categories(S().state.plugins) || []).map(group => ({ ...group, effects: group.effects.filter(effect => match(FX().searchText(effect))) })).filter(group => group.effects.length);
@@ -111,7 +118,7 @@
       + `<div class="fx-tiles" role="listbox" aria-orientation="horizontal" aria-label="Signal chain">${sources}${chain.map((plugin, i) => tile(owner, plugin, i, selected, prefix)).join('')}`
       + `<button type="button" class="fx-tile fx-add" id="${prefix}-add" data-fx-action="add" ${full ? `disabled title="This channel holds ${slots} inserts"` : 'title="Add an effect"'} aria-expanded="${local.adding === owner}"><span class="fx-add-plus">+</span><span>${chain.length ? 'Add' : 'Add effect'}</span></button></div>`
       + `${local.adding === owner ? addPanel(owner, prefix) : ''}`
-      + `${options.editor === false || (chain.length && !selected) ? '' : chain.length ? moduleEditor(owner, selected, prefix, options) : `<p class="fx-empty muted">No insert effects yet. <kbd>+</kbd> adds one: dynamics, EQ and filters, modulation, reverb, delay, distortion or perform effects.</p>`}`
+      + `${options.editor === false || (chain.length && !selected) ? '' : chain.length ? moduleEditor(owner, selected, prefix, options) : `<p class="fx-empty muted">No insert effects yet. <kbd>+</kbd> adds one: ${esc(emptyHint())}.</p>`}`
       + `</section>`;
   }
 

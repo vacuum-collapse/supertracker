@@ -16,8 +16,26 @@ use stpc_transport::{monotonic_ns, ARG_ENDPOINT, ARG_TOKEN, HELLO_MAGIC, PROTOCO
 
 use crate::{Error, Result, CONTAINER_BINARY_NAME, ENV_CONTAINER_PATH};
 
+/// The container's place in a macOS application bundle, from the folder of the application's
+/// executable (`Contents/MacOS`): a helper application with its own bundle identifier, so
+/// that the system does not take the container for the application itself (a Quit event
+/// addressed to the application's bundle identifier could otherwise reach a container).
+const BUNDLED_HELPER: &str = "../Helpers/SuperTracker Plug-in Host.app/Contents/MacOS";
+
+/// The container beside the executable in `dir`: in the application bundle's helper
+/// application when there is one, else in `dir` itself (a development build, Linux).
+fn beside(dir: &Path) -> PathBuf {
+    let bundled = dir.join(BUNDLED_HELPER).join(CONTAINER_BINARY_NAME);
+    if bundled.is_file() {
+        // Without the `..` (the path is shown in process listings and crash reports).
+        bundled.canonicalize().unwrap_or(bundled)
+    } else {
+        dir.join(CONTAINER_BINARY_NAME)
+    }
+}
+
 /// The container executable: `explicit`, else `$STPC_CONTAINER_PATH`, else next to the
-/// current executable.
+/// current executable (see [`beside`]).
 pub(crate) fn resolve_container_path(explicit: Option<&PathBuf>) -> Result<PathBuf> {
     let path = match explicit {
         Some(path) => path.clone(),
@@ -26,7 +44,7 @@ pub(crate) fn resolve_container_path(explicit: Option<&PathBuf>) -> Result<PathB
             None => std::env::current_exe()
                 .map_err(Error::Io)?
                 .parent()
-                .map(|dir| dir.join(CONTAINER_BINARY_NAME))
+                .map(beside)
                 .ok_or_else(|| Error::Invalid("the current executable has no directory".into()))?,
         },
     };
@@ -163,4 +181,31 @@ pub(crate) fn launch(launch: &Launch<'_>) -> Result<(Child, Stream, Hello)> {
         return Err(reject(&mut child, Error::Io(err)));
     }
     Ok((child, stream, hello))
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::*;
+
+    /// The container is found in the application bundle's helper application when the bundle
+    /// has one, and next to the executable otherwise.
+    #[test]
+    fn the_container_is_found_in_the_helper_application_of_a_bundle_or_next_to_the_executable() {
+        let root = std::env::temp_dir().join(format!("stpc-beside-{}-{}", std::process::id(), random_hex(4)));
+        let macos = root.join("SuperTracker.app/Contents/MacOS");
+        std::fs::create_dir_all(&macos).unwrap();
+        // A development build: both executables in one folder.
+        assert_eq!(beside(&macos), macos.join(CONTAINER_BINARY_NAME));
+        std::fs::write(macos.join(CONTAINER_BINARY_NAME), b"old").unwrap();
+        assert_eq!(beside(&macos), macos.join(CONTAINER_BINARY_NAME));
+        // The application bundle: the helper application wins, also over a leftover copy.
+        let helper = root.join("SuperTracker.app/Contents/Helpers/SuperTracker Plug-in Host.app/Contents/MacOS");
+        std::fs::create_dir_all(&helper).unwrap();
+        std::fs::write(helper.join(CONTAINER_BINARY_NAME), b"new").unwrap();
+        let found = beside(&macos);
+        assert_eq!(std::fs::read(&found).unwrap(), b"new");
+        assert!(!found.components().any(|part| part == std::path::Component::ParentDir));
+        assert!(found.ends_with(format!("Helpers/SuperTracker Plug-in Host.app/Contents/MacOS/{CONTAINER_BINARY_NAME}")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

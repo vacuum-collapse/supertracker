@@ -112,7 +112,8 @@ function harness(){
  const parameter=h.node('nonshortcut-parameter',{automate:'volume',track:'0'},'INPUT');parameter.type='range';parameter.value='.5';
  for(const extra of [{},{altKey:true,code:'KeyB'},{altKey:true,isComposing:true},{altKey:true,metaKey:true},{altKey:true,ctrlKey:true}])assert(!h.key(parameter,'å',{code:'KeyA',...extra}).defaultPrevented);
  assert.equal(JSON.stringify(h.state.project),before);assert.equal(h.calls.some(x=>x.command==='note.on'),false);
- h.key('instrument-rename','z',{code:'KeyQ'});assert.equal(h.calls.filter(x=>x.command==='note.on').at(-1).payload.note,60);h.ST.noteOff('KeyQ');
+ // Piano keys act by position (the Q key, whatever it types: tests/keyboard_layout_tests.js); ⌘A below stays the character.
+ h.key('instrument-rename','z',{code:'KeyQ'});assert.equal(h.calls.filter(x=>x.command==='note.on').at(-1).payload.note,72);h.ST.noteOff('KeyQ');
  h.state.view='pattern';h.state.keyboardPlay=false;h.key('tracker','a',{metaKey:true,code:'KeyQ'});assert.equal(h.state.selection.track,0);assert.equal(h.state.track,h.state.project.tracks.length-1);
  const count=h.calls.filter(x=>x.command==='note.on').length;h.key('tracker','p',{metaKey:true,code:'KeyA'});assert.equal(h.state.keyboardPlay,true);assert.equal(h.calls.filter(x=>x.command==='note.on').length,count);
  assert.equal(text.value,'Existing text');console.log('PASS Option automation leaves text, composition, command shortcuts and logical piano notes unchanged');

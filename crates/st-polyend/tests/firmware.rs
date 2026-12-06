@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use st_polyend::fake::{default_info, FakeDevice, FakeTransport, FileBehaviour};
 use st_polyend::firmware::{crc32, NOT_SUPPORTED};
 use st_polyend::ids::{file_action, file_kind, msg, FILE_CHUNK, FILE_MAX_SIZE, FILE_WINDOW};
-use st_polyend::{Configure, DeviceInfo, FirmwareAction, FirmwareUpdate, PolyendOptions, PolyendService, PolyendSettings};
+use st_polyend::{Configure, DeviceInfo, FirmwareAction, Model, FirmwareUpdate, PolyendOptions, PolyendService, PolyendSettings};
 
 type Events = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -30,9 +30,18 @@ impl Drop for Rig {
 }
 
 fn rig(tune: impl FnOnce(&mut PolyendOptions)) -> Rig {
+    rig_of(default_info(), None, tune)
+}
+
+/// A rig whose device answers `HELLO` with `info`, on a port whose USB ids name `usb`.
+fn rig_of(info: DeviceInfo, usb: Option<Model>, tune: impl FnOnce(&mut PolyendOptions)) -> Rig {
     let transport = FakeTransport::new();
     let device = FakeDevice::new();
+    device.set_hello_ack(Some(info));
     transport.add("/dev/cu.usbmodem1", &device, Some(true));
+    if let Some(model) = usb {
+        transport.set_usb_model("/dev/cu.usbmodem1", model);
+    }
     let events: Events = Arc::default();
     let mut options = PolyendOptions::with(
         Arc::new(transport),
@@ -470,4 +479,88 @@ fn a_device_that_does_not_come_back_is_reported() {
         let status = rig.service.status_now();
         status.state.is_none() && status.error.is_some()
     });
+}
+
+fn device_of(fw_version: &str) -> DeviceInfo {
+    DeviceInfo { fw_version: fw_version.into(), ..default_info() }
+}
+
+/// A folder with the images of all three Trackers: each device gets its own, the newest by the
+/// leading x.y.z.
+#[test]
+fn the_image_is_chosen_by_the_devices_firmware_version() {
+    for (fw_version, usb, prefix) in [
+        ("0.1.8", Some(Model::Original), "PolyendTracker_STC_"),
+        ("0.1.8-plus", Some(Model::Plus), "TrackerPlus_STC_"),
+        ("0.1.8-mini", Some(Model::Mini), "TrackerMini_STC_"),
+        // USB ids of the Tracker+ but Mini firmware: the firmware's suffix chooses.
+        ("0.1.8-mini", Some(Model::Plus), "TrackerMini_STC_"),
+        // An explicit or unidentified port: no USB model at all.
+        ("0.1.10-plus", None, "TrackerPlus_STC_"),
+    ] {
+        let rig = rig_of(device_of(fw_version), usb, |_| {});
+        for prefix in ["PolyendTracker_STC_", "TrackerPlus_STC_", "TrackerMini_STC_"] {
+            for version in ["0.1.8", "0.1.9", "0.1.10"] {
+                rig.file(&format!("{prefix}{version}.ptf"), &hex_file(600));
+            }
+        }
+        let started = rig.service.firmware_update_command(FirmwareUpdate { path: Some(rig.folder.display().to_string()), flash: Some(false) }).unwrap();
+        assert_eq!(started.name, format!("{prefix}0.1.10.ptf"), "{fw_version} {usb:?}");
+        assert_eq!(rig.wait_end(Duration::from_secs(5))["state"], "done");
+        assert!(rig.device.card().contains_key(&started.name));
+    }
+}
+
+#[test]
+fn an_image_for_another_tracker_is_refused_before_anything_is_sent() {
+    let refuse = |rig: &Rig, name: &str| rig.service.firmware_update(&rig.file(name, &hex_file(600)), FirmwareAction::Flash).unwrap_err().0;
+    let original = rig_of(device_of("0.1.8"), Some(Model::Original), |_| {});
+    assert_eq!(
+        refuse(&original, "TrackerMini_STC_0.1.8.ptf"),
+        "This image is for the Tracker Mini; the connected device is an original Tracker. (TrackerMini_STC_0.1.8.ptf was not sent.)"
+    );
+    assert!(refuse(&original, "TrackerPlus_STC_0.1.8.ptf").starts_with("This image is for the Tracker+; the connected device is an original Tracker."));
+    let mini = rig_of(device_of("0.1.8-mini"), Some(Model::Mini), |_| {});
+    assert!(refuse(&mini, "PolyendTracker_STC_0.1.8.ptf").starts_with("This image is for the original Tracker; the connected device is a Tracker Mini."));
+    assert!(refuse(&mini, "TrackerPlus_STC_0.1.8.ptf").starts_with("This image is for the Tracker+; the connected device is a Tracker Mini."));
+    assert!(refuse(&mini, "firmware.ptf").contains("starts with TrackerMini, ends with .ptf"));
+    // The USB ids say Tracker+, the firmware says Mini: the Mini's image goes, the Tracker+'s does not.
+    let mixed = rig_of(device_of("0.1.8-mini"), Some(Model::Plus), |_| {});
+    assert!(refuse(&mixed, "TrackerPlus_STC_0.1.8.ptf").starts_with("This image is for the Tracker+; the connected device is a Tracker Mini."));
+    // A folder with only another Tracker's images.
+    let plus = rig_of(device_of("0.1.8-plus"), Some(Model::Plus), |_| {});
+    plus.file("PolyendTracker_STC_0.1.9.ptf", &hex_file(600));
+    let error = plus.service.firmware_update_command(FirmwareUpdate { path: Some(plus.folder.display().to_string()), flash: None }).unwrap_err().0;
+    assert!(error.starts_with("There is no TrackerPlus_STC_*.ptf file in") && error.ends_with("(It has firmware for the Original Tracker; the connected device is a Tracker+.)"), "{error}");
+    for rig in [&original, &mini, &mixed, &plus] {
+        assert!(rig.device.frames_of(msg::FILE_BEGIN).is_empty(), "nothing was sent");
+        assert!(rig.firmware().is_empty());
+    }
+    // Its own image is taken (a stock-named one too).
+    mini.service.firmware_update(&mini.file("TrackerMini_STC_0.1.9.ptf", &hex_file(600)), FirmwareAction::Store).unwrap();
+    assert_eq!(mini.wait_end(Duration::from_secs(5))["state"], "done");
+}
+
+/// A firmware version whose suffix the host does not know: the session runs, no file is sent.
+#[test]
+fn a_device_of_an_unknown_model_gets_no_firmware() {
+    let rig = rig_of(device_of("0.1.8-pro"), Some(Model::Plus), |_| {});
+    for name in ["PolyendTracker_STC_0.1.9.ptf", "TrackerPlus_STC_0.1.9.ptf", "TrackerMini_STC_0.1.9.ptf"] {
+        let error = rig.service.firmware_update(&rig.file(name, &hex_file(600)), FirmwareAction::Store).unwrap_err().0;
+        assert!(error.starts_with("The connected Tracker reports firmware version \"0.1.8-pro\", which this SuperTracker cannot tell the model from"), "{error}");
+    }
+    let error = rig.service.firmware_update_command(FirmwareUpdate { path: Some(rig.folder.display().to_string()), flash: None }).unwrap_err().0;
+    assert!(error.contains("no firmware is sent to it over USB"), "{error}");
+    assert!(rig.device.frames_of(msg::FILE_BEGIN).is_empty());
+}
+
+/// The Mini has no Config key: its texts say Shift + Menu.
+#[test]
+fn the_minis_texts_name_its_own_keys() {
+    let rig = rig_of(device_of("0.1.8-mini"), Some(Model::Mini), |_| {});
+    rig.device.set_file_behaviour(FileBehaviour { countdown: Duration::from_secs(60), ..FileBehaviour::default() });
+    rig.service.firmware_update(&rig.file("TrackerMini_STC_0.1.9.ptf", &hex_file(600)), FirmwareAction::Flash).unwrap();
+    let end = rig.wait_end(Duration::from_secs(5));
+    assert_eq!(end["state"], "error", "{end}");
+    assert!(end["error"].as_str().unwrap().ends_with("Start it on the Tracker: Shift + Menu, Firmware update."), "{end}");
 }

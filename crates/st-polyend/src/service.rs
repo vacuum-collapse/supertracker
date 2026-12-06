@@ -43,6 +43,7 @@ use crate::firmware::{self, Effects, FirmwareAction, FirmwareStarted, FirmwareUp
 use crate::framing::{encode, to_hex, Decoder};
 use crate::ids::{bye_reason, msg, MAX_PAYLOAD, PROTO_MAJOR};
 use crate::messages::{self, DeviceInfo, Meters, TransportState};
+use crate::model::{Identity, Model};
 use crate::serial::is_usb_modem;
 use crate::transport::{Connection, PortReader, PortWriter, Transport};
 
@@ -71,8 +72,9 @@ pub struct PolyendSettings {
     /// The serial port to use instead of discovery (any tty, e.g. a pseudo terminal with an
     /// emulated device behind it).
     pub port: Option<String>,
-    /// The folder `polyend.firmwareUpdate` takes the newest `PolyendTracker_STC_*.ptf` from when it
-    /// is given no path. No default.
+    /// The folder `polyend.firmwareUpdate` takes the newest controller firmware of the connected
+    /// device's model from (`PolyendTracker_STC_*.ptf`, `TrackerPlus_STC_*.ptf` or
+    /// `TrackerMini_STC_*.ptf`) when it is given no path. No default.
     #[serde(rename = "firmwareDir", skip_serializing_if = "Option::is_none")]
     pub firmware_dir: Option<String>,
 }
@@ -113,6 +115,23 @@ pub struct Status {
     pub error: Option<String>,
     /// The device of the current (or last) session, from its `HELLO_ACK`.
     pub device: Option<DeviceInfo>,
+    /// The model of that device as its firmware names it (the suffix of `device.fwVersion`):
+    /// `"original"`, `"plus"` or `"mini"`. Absent: no device yet, or a firmware version this host
+    /// cannot tell the model from (then `modelNote` says so and firmware updates are refused).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<Model>,
+    /// The model's name: `"Original Tracker"`, `"Tracker+"`, `"Tracker Mini"`; absent as `model`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_name: Option<String>,
+    /// The model the USB ids of the port name (16D0:0E9F / 1119 / 1118), same values as `model`;
+    /// absent: the port was set by hand or could not be identified. When it differs from `model`,
+    /// `model` (the firmware's answer) is what firmware images are chosen by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usb_model: Option<Model>,
+    /// Present when the USB ids and the firmware version name different models, or when the
+    /// firmware version names none: the sentence to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_note: Option<String>,
     /// `"updating"` from the device's `FLASHING` until it is back with its new firmware (or did
     /// not come back in time); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -286,7 +305,7 @@ impl PolyendService {
     /// Creates the service. Nothing is opened until [`start`](Self::start).
     pub fn new(options: PolyendOptions) -> Arc<Self> {
         let settings = options.settings.clone();
-        let status = Status { enabled: settings.enabled, connected: false, session: 0, port: settings.port.clone(), error: None, device: None, state: None };
+        let status = Status { enabled: settings.enabled, connected: false, session: 0, port: settings.port.clone(), error: None, device: None, model: None, model_name: None, usb_model: None, model_note: None, state: None };
         Arc::new(PolyendService {
             shared: Arc::new(Shared {
                 control: Mutex::new(Control { settings, manual_off: false, halted: false, shutdown: false, generation: 0, bye_reason: bye_reason::QUIT, port_open: false, status }),
@@ -497,9 +516,22 @@ impl PolyendService {
         lock(&self.shared.control).settings.clone()
     }
 
+    /// The model of the connected device, for the choice of a firmware image: `Ok(None)` while
+    /// none is connected, an error for a device whose firmware version names no model.
+    fn connected_model(&self) -> Result<Option<Model>, Error> {
+        let control = lock(&self.shared.control);
+        match (&control.status.device, control.status.connected) {
+            (Some(device), true) => firmware::model_of_device(&device.fw_version).map(Some),
+            _ => Ok(None),
+        }
+    }
+
     /// Command `polyend.firmwareUpdate`: `{path?, flash?}`. `path` is a `.ptf` file or a folder (its
-    /// newest `PolyendTracker_STC_*.ptf`); without it the folder of the setting `firmwareDir`.
-    /// `flash` (default true) starts the Tracker's update once the file is stored.
+    /// newest controller firmware for the connected device's model: `PolyendTracker_STC_*.ptf`,
+    /// `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`); without it the folder of the setting
+    /// `firmwareDir`. `flash` (default true) starts the Tracker's update once the file is stored.
+    /// A file named for another Tracker than the connected one is refused, and so is any file
+    /// when the device's firmware version does not say which Tracker it is.
     pub fn firmware_update_command(&self, request: FirmwareUpdate) -> Result<FirmwareStarted, Error> {
         let given = request.path.filter(|path| !path.trim().is_empty());
         let path = match given {
@@ -509,7 +541,8 @@ impl PolyendService {
                 None => return Err(Error("Give the path of a firmware file (.ptf) or of a folder with one, or set the firmware folder in Settings.".into())),
             },
         };
-        let path = if path.is_dir() { firmware::newest_in(&path)? } else { path };
+        // Without a device the search is the Original Tracker's; the update then fails as "not connected".
+        let path = if path.is_dir() { firmware::newest_in(&path, self.connected_model()?.unwrap_or(Model::Original))? } else { path };
         self.firmware_update(&path, if request.flash.unwrap_or(true) { FirmwareAction::Flash } else { FirmwareAction::Store })
     }
 
@@ -518,7 +551,8 @@ impl PolyendService {
     /// file and the session and returns at once; the transfer runs on the service's threads and
     /// reports `polyend.firmware` events.
     pub fn firmware_update(&self, path: &Path, action: FirmwareAction) -> Result<FirmwareStarted, Error> {
-        let file = firmware::load(path)?;
+        let model = self.connected_model()?;
+        let file = firmware::load_for(path, model)?;
         let session = {
             let control = lock(&self.shared.control);
             if control.status.state.is_some() {
@@ -545,7 +579,9 @@ impl PolyendService {
             return Err(Error("The Tracker is updating its firmware. Wait until it is back.".into()));
         }
         (self.shared.options.log)(&format!("sending firmware {} ({} bytes, CRC-32 {:08x})", file.name, file.data.len(), file.crc));
-        slot.transfer = Some(Transfer::new(file, action, session, max_payload, self.shared.options.firmware, Instant::now()));
+        // Connected above; a device that went away since fails the transfer by its session.
+        let model = model.ok_or_else(|| Error("No Polyend Tracker is connected. Connect it with USB and turn on its controller firmware first.".into()))?;
+        slot.transfer = Some(Transfer::new(file, action, model, session, max_payload, self.shared.options.firmware, Instant::now()));
         Ok(started)
     }
 
@@ -701,10 +737,12 @@ impl Shared {
             }
         };
         if let Some(updating) = expired {
+            let mut keys = Model::Original.device_keys();
             self.update(|control| {
                 if !control.status.connected {
                     control.status.state = None;
                 }
+                keys = control.status.model.or(control.status.usb_model).unwrap_or(Model::Original).device_keys();
             });
             if updating.event.is_null() {
                 return;
@@ -712,7 +750,7 @@ impl Shared {
             let mut event = updating.event;
             event["state"] = json!("error");
             event["error"] = json!(format!(
-                "The Tracker did not come back within {} after it started its update. Look at its screen; if the update failed, copy the file to /Firmware/ on the card and update from the Tracker (Shift+Config, Firmware update).",
+                "The Tracker did not come back within {} after it started its update. Look at its screen; if the update failed, copy the file to /Firmware/ on the card and update from the Tracker ({keys}, Firmware update).",
                 firmware::seconds(self.options.update_timeout)
             ));
             (self.options.events)("polyend.firmware", event);
@@ -807,19 +845,21 @@ fn session_loop(shared: Arc<Shared>) {
             control.generation
         };
         let explicit = lock(&shared.control).settings.port.clone();
-        let candidates: Vec<(String, bool)> = match explicit {
-            Some(path) => vec![(path, false)],
+        // (port, probe it, the model its USB ids name)
+        let candidates: Vec<(String, bool, Option<Model>)> = match explicit {
+            Some(path) => vec![(path, false, None)],
             None => {
                 let found = shared.options.transport.discover();
-                found.identified.into_iter().map(|path| (path, false)).chain(found.unidentified.into_iter().filter(|path| is_usb_modem(path)).map(|path| (path, true))).collect()
+                let identified: Vec<(String, bool, Option<Model>)> = found.identified.iter().map(|path| (path.clone(), false, found.model_of(path))).collect();
+                identified.into_iter().chain(found.unidentified.into_iter().filter(|path| is_usb_modem(path)).map(|path| (path, true, None))).collect()
             }
         };
         let mut last_error = None;
         let mut settle = false;
         if candidates.is_empty() {
-            last_error = Some(format!("No Polyend Tracker found (USB {:04x}:{:04x}). Connect it and start the controller firmware.", crate::serial::USB_VENDOR_ID, crate::serial::USB_PRODUCT_ID));
+            last_error = Some(format!("No Polyend Tracker found (USB {}). Connect it and start the controller firmware.", crate::model::usb_ids_text()));
         }
-        for (path, probe) in candidates {
+        for (path, probe, usb_model) in candidates {
             if shared.must_end(generation).is_some() {
                 break;
             }
@@ -830,7 +870,7 @@ fn session_loop(shared: Arc<Shared>) {
                     continue;
                 }
             };
-            match run_port(&shared, &path, connection, probe, generation) {
+            match run_port(&shared, &path, connection, probe, usb_model, generation) {
                 Ended::ByHost => {
                     last_error = None;
                     break;
@@ -869,7 +909,7 @@ fn session_loop(shared: Arc<Shared>) {
 }
 
 /// Runs sessions on an open port until it is closed.
-fn run_port(shared: &Arc<Shared>, path: &str, connection: Connection, probe: bool, generation: u64) -> Ended {
+fn run_port(shared: &Arc<Shared>, path: &str, connection: Connection, probe: bool, usb_model: Option<Model>, generation: u64) -> Ended {
     let Connection { mut reader, writer } = connection;
     {
         let mut link = lock(&shared.link);
@@ -887,7 +927,7 @@ fn run_port(shared: &Arc<Shared>, path: &str, connection: Connection, probe: boo
     };
     let ended = match flushed {
         Some(Err(error)) => Ended::Lost(format!("The Polyend Tracker port failed: {error}")),
-        _ => sessions(shared, reader.as_mut(), probe, generation),
+        _ => sessions(shared, reader.as_mut(), probe, usb_model, generation),
     };
     let reason = match &ended {
         Ended::ByHost => "the connection was closed".to_string(),
@@ -921,7 +961,17 @@ fn run_port(shared: &Arc<Shared>, path: &str, connection: Connection, probe: boo
     ended
 }
 
-fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, generation: u64) -> Ended {
+/// Puts the device and what is known about its model into the status.
+fn set_device(status: &mut Status, info: DeviceInfo, usb_model: Option<Model>) {
+    let identity = Identity::of(&info.fw_version, usb_model);
+    status.model = identity.model;
+    status.model_name = identity.model.map(|model| model.name().to_string());
+    status.usb_model = identity.usb_model;
+    status.model_note = identity.note;
+    status.device = Some(info);
+}
+
+fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, usb_model: Option<Model>, generation: u64) -> Ended {
     let options = &shared.options;
     let hello = messages::hello(&options.host_name, &options.host_version);
     let opened = Instant::now();
@@ -984,7 +1034,7 @@ fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, gene
                 control.halted = true;
                 control.status.connected = false;
                 control.status.error = Some(error);
-                control.status.device = Some(info);
+                set_device(&mut control.status, info, usb_model);
             });
             return Ended::Mismatch;
         }
@@ -998,9 +1048,12 @@ fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, gene
             control.status.session = control.status.session.wrapping_add(1);
             control.status.connected = true;
             control.status.error = None;
-            control.status.device = Some(info.clone());
+            set_device(&mut control.status, info.clone(), usb_model);
             control.status.state = None;
         });
+        if let Some(note) = lock(&shared.control).status.model_note.clone() {
+            (options.log)(&note);
+        }
         shared.firmware_reconnected(&info);
         let session = lock(&shared.control).status.session;
         let mut last_pong = Instant::now();

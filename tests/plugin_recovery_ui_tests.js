@@ -51,6 +51,18 @@ test('module is inert until shown and opening never retries or changes saved plu
   assert.deepEqual(h.state.project, before);
 });
 
+test('the dialog says what happened: a plug-in lost in this session is not "the previous session ended unexpectedly"', async () => {
+  // 0.2.1: a container that exits while the application runs (a crash, or it was closed) loses its plug-ins now.
+  const live = harness(); await live.ui.show({ suspects: [suspect('A', { lostInstances: 1, attribution: 'its plug-in process stopped' })], warnings: [] });
+  assert(live.document.html.includes('A plug-in stopped working during this session')); assert(!/previous session|earlier session/.test(live.document.html));
+  // A load an earlier run did not survive.
+  const earlier = harness(); await earlier.ui.show({ suspects: [suspect('A', { heldBack: true, lostInstances: 0 })], warnings: [] });
+  assert(earlier.document.html.includes('an earlier session ended while they were being loaded')); assert(!earlier.document.html.includes('stopped working during this session'));
+  // Both kinds: both sentences.
+  const both = harness(); await both.ui.show({ suspects: [suspect('A', { lostInstances: 2 }), suspect('B')], warnings: [] });
+  assert(both.document.html.includes('A plug-in stopped working during this session') && both.document.html.includes('Other plug-ins did not finish loading'));
+});
+
 test('ready report uses no extra request and excludes already authorized prior incidents', async () => {
   const h = harness(); await h.ui.show({ suspects: [suspect('A'), suspect('B', { requiresReview: false, retryAuthorized: true })], warnings: [] });
   assert.equal(h.calls.length, 0); assert.equal(h.document.querySelectorAll('[data-plugin-recovery-key]').length, 1);

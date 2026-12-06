@@ -113,6 +113,14 @@ impl Processor for BasicCompressor {
         }
     }
 
+    fn settle(&mut self) {
+        self.threshold.settle();
+        self.slope.settle();
+        self.knee.settle();
+        self.makeup.settle();
+        self.mix.settle();
+    }
+
     fn reset(&mut self) {
         self.reduction = 0.0;
         self.threshold.reset();

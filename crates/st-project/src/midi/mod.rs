@@ -28,6 +28,10 @@ pub const MAX_EVENTS: usize = 1_000_000;
 pub const MAX_IMPORT_ROWS: usize = 65_536;
 /// Ticks per quarter note of exported files.
 pub const EXPORT_PPQN: u16 = 960;
+/// Data prefix of the sequencer-specific meta event (FF 7F) in an exported file's conductor track
+/// that names the project's rows per beat in decimal, so that an import puts every note back on
+/// its row. 0x7D is the manufacturer ID for non-commercial use; other programs skip the event.
+pub(crate) const LINES_PER_BEAT_TAG: &[u8] = b"\x7dSuperTracker:linesPerBeat=";
 
 pub(crate) fn clamp(value: f64, low: f64, high: f64) -> f64 {
     high.min(low.max(value))

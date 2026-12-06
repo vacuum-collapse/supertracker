@@ -656,7 +656,7 @@
   {
    "name": "add_track",
    "method": "addTrack",
-   "description": "Add a track (no fixed limit; 1024 is a sanity bound).",
+   "description": "Add a track (no fixed limit; 1024 is a sanity bound). Without instrument the track plays instrument 0, shared with the other tracks that play it; the result's note says so. Give it its own sound with create_instrument, load_sample or load_plugin and the new track index.",
    "properties": {
     "name": {
      "type": "string",

@@ -19,8 +19,14 @@ APP="$PWD/build/Rust/SuperTracker.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$TARGET/release/supertracker" "$APP/Contents/MacOS/SuperTracker"
-# The host looks for the container next to its own executable.
-cp "$TARGET/release/supertracker-plugin-container" "$APP/Contents/MacOS/supertracker-plugin-container"
+# The plug-in container is a helper application of its own inside the bundle (its own bundle id,
+# no Dock icon): next to the host's executable it would be one more process of the application's
+# bundle id, and a Quit event sent to the application could reach it instead.
+HELPER="$APP/Contents/Helpers/SuperTracker Plug-in Host.app"
+rm -f "$APP/Contents/MacOS/supertracker-plugin-container"
+mkdir -p "$HELPER/Contents/MacOS"
+cp "$TARGET/release/supertracker-plugin-container" "$HELPER/Contents/MacOS/supertracker-plugin-container"
+cp packaging/macos/PluginHost-Info.plist "$HELPER/Contents/Info.plist"
 cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
 rsync -a --delete ui/ "$APP/Contents/Resources/ui/"
 # Sign with the local certificate when the keychain has it: macOS then sees every build as the

@@ -6,9 +6,31 @@ The SuperTracker controller firmware ("STC") replaces the firmware of an Origina
 Tracker works as a USB control surface for SuperTracker. It has no audio engine, sequencer or file manager: the
 song, the sound and the undo history stay in SuperTracker. The Pattern and Song screens run on the Tracker,
 working on a copy of what SuperTracker sends. Every other screen is drawn from a description that SuperTracker
-sends. The link is USB serial (CDC); SuperTracker finds the Tracker by its USB id `16D0:0E9F`.
+sends. The link is USB serial (CDC); SuperTracker finds the Tracker by its USB id (`16D0:0E9F` Original Tracker,
+`16D0:1119` Tracker+, `16D0:1118` Tracker Mini).
 
-**What you need:** an Original Polyend Tracker, the controller firmware and a USB cable. The firmware is a separate
+**Which Trackers.** The Original Polyend Tracker is the device this is used with daily, and this document
+describes it. Since firmware 0.1.8 the controller firmware also builds for the **Tracker+** and the **Tracker
+Mini**: that firmware is tested in emulation only and is untested on real hardware, and so is SuperTracker's side
+for them (finding them by USB id, choosing their firmware file). What differs:
+
+| | Original Tracker | Tracker+ | Tracker Mini |
+|---|---|---|---|
+| Status | used daily | emulation only, untested on real hardware | emulation only, untested on real hardware |
+| USB id | `16D0:0E9F` | `16D0:1119` | `16D0:1118` |
+| Firmware version reported (`HELLO_ACK.fwVersion`) | `0.1.8` | `0.1.8-plus` | `0.1.8-mini` |
+| Controller firmware file | `PolyendTracker_STC_<version>.ptf` | `TrackerPlus_STC_<version>.ptf` | `TrackerMini_STC_<version>.ptf` |
+| Firmware files the device takes | `PolyendTrac*.ptf` | `TrackerPlus*.ptf` | `TrackerMini*.ptf` |
+| Device screen | Shift + Config | Shift + Config | Shift + Menu (no Config key) |
+| Pads and pad LEDs | 48 | 48 | none: SuperTracker sends it no pad notes or LED levels |
+
+SuperTracker reads the model from the suffix of the firmware version (none, `-plus`, `-mini`; versions compare by
+their leading `x.y.z`) and shows it in Settings, in `polyendStatus` and on the Tracker's Config › Info. If the USB
+id names another model than the firmware version, the firmware's answer is used and the status says so. A suffix
+SuperTracker does not know gives a session but no firmware update over USB. The keys of the Tracker+ and the Mini
+are in the firmware repository's README; wherever this document says Shift + Config, the Mini uses Shift + Menu.
+
+**What you need:** a Polyend Tracker (see "Which Trackers" above), the controller firmware and a USB cable. The firmware is a separate
 project derived from Polyend's Tracker Community Edition firmware (polyend/tracker-ce), whose source Polyend makes
 available under the PolyForm Noncommercial licence with additional permissions: it is source-available, not open
 source, and the controller firmware is under that same licence, not the GPL. It is published at
@@ -37,7 +59,7 @@ firmware tree builds `build/PolyendTracker_CE_1.0.0.ptf`. Polyend's own firmware
 `enListFileFilter_firmware`):
 
 - it is in `/Firmware/` and its name ends in `.ptf` (lower case);
-- the name starts with `PolyendTrac` (case-sensitive);
+- the name starts with `PolyendTrac` (case-sensitive; `TrackerPlus` on the Tracker+, `TrackerMini` on the Mini);
 - the name is at least 15 characters long.
 
 The name must also be **at most 31 characters**: the boot loader reads `/Firmware/_fwinfo` into a 32-byte buffer
@@ -64,7 +86,7 @@ This was checked in an emulator only.
 
 ### 3.1 Get the firmware
 
-Download `PolyendTracker_STC_<version>.ptf` from the Releases of <https://github.com/vacuum-collapse/supertracker-polyend-firmware>.
+Download `PolyendTracker_STC_<version>.ptf` (Tracker+: `TrackerPlus_STC_<version>.ptf`, Tracker Mini: `TrackerMini_STC_<version>.ptf`) from the Releases of <https://github.com/vacuum-collapse/supertracker-polyend-firmware>.
 
 To build it yourself, clone that repository (a fork of polyend/tracker-ce) and follow its README. It needs the GNU
 Arm toolchain 10.3-2021.10:
@@ -109,7 +131,7 @@ running from /Applications/SuperTracker.app. Quit it, then run this again.", exi
 It is off by default. While it is off, SuperTracker does not open any serial port.
 
 - **Settings**: the section **"Polyend Tracker controller"** (after the MIDI settings). Tick
-  **"Use an Original Polyend Tracker as controller"**. Nothing else is needed: the port is found by itself. The second box, **"Show the screen the device
+  **"Use a Polyend Tracker as controller"**. Nothing else is needed: the port is found by itself, and the note under the box names the model (Original Tracker, Tracker+ or Tracker Mini) once it is connected. The second box, **"Show the screen the device
   shows (Pattern, Song, Instrument, Mixer)"**, is on by default: the app then switches its own view to match the
   Tracker's screen. The note under the boxes shows the connection state, the port and the firmware version.
 - **Command palette**: "Polyend Tracker: connect" (search again now; refused while support is off),
@@ -152,7 +174,8 @@ from there.
 **Start it** in one of these ways (the Tracker must be connected, section 3.5):
 
 - Command palette: **"Polyend Tracker: update firmware…"**. Type the path of the `.ptf` file, or of a folder:
-  then the newest `PolyendTracker_STC_*.ptf` in it is used (highest version in the name, then the newest file).
+  then the newest `PolyendTracker_STC_*.ptf` in it is used (highest version in the name, then the newest file;
+  for a connected Tracker+ `TrackerPlus_STC_*.ptf`, for a Mini `TrackerMini_STC_*.ptf`, so one folder can hold all three).
   The path is remembered for next time.
 - Settings, section "Polyend Tracker controller": **Update firmware…** (the same question).
 - From a shell, with AI control allowed in Settings, while the app runs:
@@ -171,9 +194,12 @@ from there.
 
 **What happens**, step by step:
 
-1. SuperTracker checks the file first: the name starts with `PolyendTrac`, ends with `.ptf` and has at most 31
+1. SuperTracker checks the file first: the name starts with `PolyendTrac` (`TrackerPlus` / `TrackerMini` for
+   those devices), ends with `.ptf` and has at most 31
    characters (the boot loader's limit); 1 byte to 4 MB; Intel HEX text (starts with `:`, ends with
-   `:00000001FF`). A file that fails is refused at once with the reason, and nothing is sent.
+   `:00000001FF`). A file that fails is refused at once with the reason, and nothing is sent. A file named for
+   another Tracker than the connected one is refused too ("This image is for the Tracker Mini; the connected device
+   is an original Tracker."), and so is any file when the device's firmware version does not say which Tracker it is.
 2. It tells the Tracker the name, size and CRC-32, and the Tracker creates a temporary file in `/Firmware/`.
 3. The file goes over in chunks of 1 KB; the app shows "Sending firmware to the Tracker… 42%". The Tracker shows
    its own progress. The link keeps working meanwhile: the Pattern screen and the playhead stay live.
@@ -257,8 +283,9 @@ Same as stock: the layout (4 tracks × Note / Instr / FX1 / FX2, 15 rows with th
 names, "Vertical Original": blank past the ends); green cursor for navigation, red in edit mode, white while a
 parameter soft button is held; the three soft-button pages with "More" and page dots; Rec = edit mode; column keys
 and their popups (Note after 500 ms, Instr and FX after 180 ms); the Note key tapped twice for the velocity /
-micro-timing view; Pattern + column keys for the compact view (firmware 0.1.5 adds a 16-track step and 0.1.6 / 0.1.7 an
-overview of all tracks, below); Shift
+micro-timing view; Pattern + column keys for the compact view and, with the same key again, the overview of all tracks (below;
+firmware 0.1.5 to 0.1.7 had a 16-track view between the two, which 0.1.8 removed: the cycle is 8 tracks -> all
+tracks -> 8 tracks); Shift
 + arrows for selections; Insert, Delete,
 Shift + Delete, Copy, Shift + Copy; the Fill popup; Shift = mute labels, Shift + Rec = arm labels; Rec + Play =
 live record.
@@ -290,8 +317,8 @@ clipboard; Copy / Paste Pattern copy the whole pattern; page 3 has four new butt
 | Pattern key held + jog / Up / Down | Previous / next pattern (the app's active pattern) | Same |
 | Pattern key held + Left / Right | Stopped: previous / next pattern. Playing: queues the neighbour of the queued pattern; it starts at the pattern end, and the "Pattern" label blinks red until then | Same |
 | Pattern key held + column key(s) | Compact view: 8 tracks with the 1 or 2 chosen columns. Releasing Pattern keeps it; tapping Pattern alone returns to 4 tracks | Same; in compact view only the shown columns can be edited |
-| Pattern key held + the shown column's key again (firmware 0.1.5) | In the 8-track view of one column (e.g. after Pattern + Note): 16 tracks of that column, so Pattern + Note twice = 16 tracks of notes only. Pattern may be released in between or held while Note is tapped twice. The same again: the overview (firmware 0.1.6 and later, next row; with firmware 0.1.5 or an older SuperTracker: back to 8 tracks); Pattern + another column: the 8-track view of that one; Pattern alone: 4 tracks. A column key alone keeps 16 tracks and shows its column (Note, Instr, FX1 or FX2). Track names are shortened to 5 characters ("Chords" -> "Chrds", "Track 13" -> "Trc13"); muted tracks greyed. Left / Right scroll one track at a time past the 16th; with fewer than 16 tracks the places on the right stay empty. The view stays when you leave the Pattern screen and come back | Same; only the shown column can be edited (pads, jog, Fill), as in the compact view |
-| Pattern key held + the column key a third time (firmware 0.1.7, protocol 1.6) | The **overview**: the 16-track view with every track of the song, up to 32 side by side (746 px shared by the tracks: 93 px each with up to 8 tracks, 46 px with 16, 31 px with 24, 23 px with 32). Everything else is the 16-track view: row numbers on both sides, shaded beat rows, the cursor row in the middle with the rows scrolling under it, the cursor cell filled (green, red in edit mode), a Shift + arrows selection, the playhead, greyed muted tracks. The notes are text in the largest font that fits the track: the grid's 17 px font with rows of 26 px (14 rows) up to 18 tracks, the 14 px font with rows of 23 px (16 rows) up to 24 tracks, the 12 px font with rows of 20 px (18 rows) up to 32 tracks, where a sharp is drawn a little tighter and an empty step is two dashes. Note off / cut: OFF / CUT in grey; a step with only an instrument, an effect or an extra note column: a small purple bar; a chord: `C4+` as in the other views. Headers: up to 12 tracks `3 Hats` (number and name), 13 to 18 tracks the number above the name (5 characters or more, as in the 16-track view), from 19 tracks the number alone; a track still called "Track 13" shows 13. Arrows move the cursor; past the 32nd track Left / Right scroll by one track. The same key once more: the 8-track view of the column; Pattern alone: 4 tracks. The view stays when you leave the screen and come back. With a SuperTracker before protocol 1.6 the third press goes back to 8 tracks. (Firmware 0.1.6 drew the whole pattern on one screen as small blocks without text.) | Same as the 16-track view of that column: edit mode, pads, jog, popups, Fill, Delete and Copy act on the cursor step / selection; the note appears at once. The overview always shows the note column, also when it was opened from Instr, FX1 or FX2 (those edit their column unseen: go back to 8 or 16 tracks to see them). Shift + soft buttons mute / arm the 8 tracks of the cursor's group of 8 (tracks 1-8, 9-16, ... from the leftmost one shown) |
+| Pattern key held + the shown column's key again (firmware 0.1.5 to 0.1.7 only) | **Removed in firmware 0.1.8**, where this key goes straight to the overview (next row). Firmware 0.1.5 to 0.1.7: In the 8-track view of one column (e.g. after Pattern + Note): 16 tracks of that column, so Pattern + Note twice = 16 tracks of notes only. Pattern may be released in between or held while Note is tapped twice. The same again: the overview (firmware 0.1.6 and later, next row; with firmware 0.1.5 or an older SuperTracker: back to 8 tracks); Pattern + another column: the 8-track view of that one; Pattern alone: 4 tracks. A column key alone keeps 16 tracks and shows its column (Note, Instr, FX1 or FX2). Track names are shortened to 5 characters ("Chords" -> "Chrds", "Track 13" -> "Trc13"); muted tracks greyed. Left / Right scroll one track at a time past the 16th; with fewer than 16 tracks the places on the right stay empty. The view stays when you leave the Pattern screen and come back | Same; only the shown column can be edited (pads, jog, Fill), as in the compact view |
+| Pattern key held + the shown column's key again (firmware 0.1.8; a third time with firmware 0.1.7; protocol 1.6) | The **overview**: every track of the song in the look the former 16-track view had, up to 32 side by side (746 px shared by the tracks: 93 px each with up to 8 tracks, 46 px with 16, 31 px with 24, 23 px with 32). Everything else is the 16-track view: row numbers on both sides, shaded beat rows, the cursor row in the middle with the rows scrolling under it, the cursor cell filled (green, red in edit mode), a Shift + arrows selection, the playhead, greyed muted tracks. The notes are text in the largest font that fits the track: the grid's 17 px font with rows of 26 px (14 rows) up to 18 tracks, the 14 px font with rows of 23 px (16 rows) up to 24 tracks, the 12 px font with rows of 20 px (18 rows) up to 32 tracks, where a sharp is drawn a little tighter and an empty step is two dashes. Note off / cut: OFF / CUT in grey; a step with only an instrument, an effect or an extra note column: a small purple bar; a chord: `C4+` as in the other views. Headers: up to 12 tracks `3 Hats` (number and name), 13 to 18 tracks the number above the name (5 characters or more, as in the 16-track view), from 19 tracks the number alone; a track still called "Track 13" shows 13. Arrows move the cursor; past the 32nd track Left / Right scroll by one track. The same key once more: the 8-track view of the column; Pattern alone: 4 tracks. The view stays when you leave the screen and come back. With a SuperTracker before protocol 1.6 the third press goes back to 8 tracks. (Firmware 0.1.6 drew the whole pattern on one screen as small blocks without text.) | Same as the 16-track view of that column: edit mode, pads, jog, popups, Fill, Delete and Copy act on the cursor step / selection; the note appears at once. The overview always shows the note column, also when it was opened from Instr, FX1 or FX2 (those edit their column unseen: go back to 8 or 16 tracks to see them). Shift + soft buttons mute / arm the 8 tracks of the cursor's group of 8 (tracks 1-8, 9-16, ... from the leftmost one shown) |
 | Shift (held) | Soft buttons show 8 tracks (name cut to 7 characters, "Mute" / "Unmute"), starting at the leftmost visible track; a soft button toggles that track's mute in the app | Same |
 | Shift + Rec (Shift held) | Soft buttons show "Live REC" / "Armed" or "Unarmed"; a soft button makes that track the cursor track and toggles the app's note recording. The app records to one track, so at most one shows "Armed" | Same |
 
@@ -920,7 +947,7 @@ an answer. Different from stock: no "Auto Name" button.
 | In SuperTracker | On the Tracker |
 |---|---|
 | Velocity and micro-timing per step | The velocity / micro-timing view (Note tapped twice): FX1 column `m` 0..95 (hundredths of a row, late), FX2 column `V` 1..127; right title "Micro-move" / "Volume". Edit them there with jog, pads and Fill |
-| More than 16 tracks | All tracks are reachable with Left/Right; the device holds a window of 16 tracks that follows the cursor (the 16-track view of firmware 0.1.5 shows the whole window; the overview shows 32 tracks from a separate map the host sends, a byte per step with its note since firmware 0.1.7, PROTOCOL.md section 5). Shift mutes act on the 8 tracks from the leftmost visible one (in the overview: the cursor's group of 8 from there); the mixers show banks of 8; the Song matrix shows 16 at a time and fills cells for the first 32 tracks only |
+| More than 16 tracks | All tracks are reachable with Left/Right; the device holds a window of 16 tracks that follows the cursor (the 16-track view of firmware 0.1.5 to 0.1.7 showed the whole window; the overview shows 32 tracks from a separate map the host sends, a byte per step with its note since firmware 0.1.7, PROTOCOL.md section 5). Shift mutes act on the 8 tracks from the leftmost visible one (in the overview: the cursor's group of 8 from there); the mixers show banks of 8; the Song matrix shows 16 at a time and fills cells for the first 32 tracks only |
 | Chords and extra note columns | Kept; the note shows a `+` (for example `C4+`). Edit them on the Mac. The `+` fits only after a two-character note name: sharps (`C#4`) and octave -1 notes show no `+` |
 | Plug-in parameter locks | Created and edited on the device as FX: the cursor track's plug-in macros follow the standard effects in the FX list (see 5.1 "Plug-in macros as step FX"). The value is 0-100 of the parameter's range, not the plug-in's own display text |
 | Automation lanes, clip arranger, routing | Automation lanes: recorded live from the Plug-ins screen (Perform, then Rec: 5.12 "Automation record"); drawing and editing lanes is on the Mac. Clip arranger, routing: not on the device |
@@ -981,7 +1008,8 @@ Check in this order:
 2. **Read the USB line on Standby** (3.5). "USB: not connected": cable or port; try another cable (it must carry
    data) and another Mac port. "USB: connected, port closed": the Mac sees the Tracker but the app has not opened
    the port; go on with step 3.
-3. **Does the Mac see the device?** SuperTracker looks for USB vendor 0x16D0 (5840), product 0x0E9F (3743):
+3. **Does the Mac see the device?** SuperTracker looks for USB vendor 0x16D0 (5840), product 0x0E9F (3743; the
+   Tracker+ is 0x1119 = 4377, the Mini 0x1118 = 4376):
 
    ```sh
    /usr/sbin/ioreg -r -c IOUSBHostDevice -l -w0 | grep -E '"idVendor" = 5840|"idProduct" = 3743|IOCalloutDevice'
@@ -989,7 +1017,7 @@ Check in this order:
    ```
 
    If the ids are there but nothing matches, the app opens nothing and says "No Polyend Tracker found (USB
-   16d0:0e9f). Connect it and start the controller firmware." "in use by another program" means another app (a
+   16d0:0e9f, 16d0:1119 or 16d0:1118). Connect it and start the controller firmware." "in use by another program" means another app (a
    serial monitor, a second SuperTracker) holds the port.
 4. **Set the port explicitly** if discovery does not find it. Quit the app and set
    `"polyend": {"enabled": true, "port": "/dev/cu.usbmodemXXXX"}` in
@@ -1083,12 +1111,13 @@ It is off by default. While it is off, no serial port is looked at or opened.
 |---|---|---|---|
 | `enabled` | bool | `false` | Support is on: the host looks for the controller and keeps a session with it |
 | `port` | string or null | `null` | Use this tty instead of discovery. Any tty works, including a pseudo terminal |
-| `firmwareDir` | string (absent = none) | absent | The folder `polyend.firmwareUpdate {}` takes the newest `PolyendTracker_STC_*.ptf` from. Set with `polyend.configure {firmwareDir}` (`null` or `""` removes it); changing it does not reconnect |
+| `firmwareDir` | string (absent = none) | absent | The folder `polyend.firmwareUpdate {}` takes the newest controller firmware of the connected model from (`PolyendTracker_STC_*.ptf`, `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`). Set with `polyend.configure {firmwareDir}` (`null` or `""` removes it); changing it does not reconnect |
 
 ### Finding the device
 
 1. If `port` is set, only that path is opened. The USB check below does not apply to it.
-2. Otherwise the host looks for the firmware's USB device, VID `0x16D0` and PID `0x0E9F`:
+2. Otherwise the host looks for the firmware's USB device, VID `0x16D0` and PID `0x0E9F` (Original Tracker),
+   `0x1119` (Tracker+) or `0x1118` (Tracker Mini); the id also gives the status its `usbModel`:
    - **macOS**: it runs `/usr/sbin/ioreg -r -c IOUSBHostDevice -l -w0` and takes the `IOCalloutDevice`
      (`/dev/cu.usbmodem…`) of a serial port whose nearest enclosing `IOUSBHostDevice` has those ids.
    - **Linux**: it reads `/sys/class/tty/ttyACM*/device/../idVendor` and `idProduct`.
@@ -1166,7 +1195,7 @@ Without an audio engine, a stopped `TRANSPORT` (pattern 0, nothing queued) is se
 | `polyend.disconnect` | `{}` | status, once the port is closed. No session until `connect` or `configure` |
 | `polyend.status` | `{}` | status |
 | `polyend.send` | `{frames: ["<hex of msgId + payload>", …]}` | `{queued: n}` |
-| `polyend.firmwareUpdate` | `{path?: string, flash?: bool}`. `path`: a `.ptf` file, or a folder (its newest `PolyendTracker_STC_*.ptf`); absent: the setting `firmwareDir`. `flash` (default `true`): start the Tracker's update once the file is stored. `~/` is expanded | `{started: true, name, size, path}` once the file and the session are checked; the transfer then runs on the service's threads (`polyend.firmware` events) |
+| `polyend.firmwareUpdate` | `{path?: string, flash?: bool}`. `path`: a `.ptf` file, or a folder (its newest controller firmware for the connected model: `PolyendTracker_STC_*.ptf`, `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`); absent: the setting `firmwareDir`. A file named for another Tracker than the connected one, and any file for a device whose `fwVersion` names no model, is refused. `flash` (default `true`): start the Tracker's update once the file is stored. `~/` is expanded | `{started: true, name, size, path}` once the file and the session are checked; the transfer then runs on the service's threads (`polyend.firmware` events) |
 | `polyend.firmwareAbort` | `{}` | `{aborted: true, name}`. Sends `FILE_ABORT`, or cancels the Tracker's countdown; `polyend.firmware` then reports `cancelled`. Refused when nothing runs or the Tracker is already updating |
 
 `configure`, `connect`, `disconnect` and `firmwareUpdate` (it reads the file) are blocking commands. `configure {enabled: false}` and `disconnect`
@@ -1191,7 +1220,10 @@ The status has this shape:
   "port": "/dev/cu.usbmodem14201",
   "error": null,
   "device": {"fwVersion": "0.1.0", "buildId": "abc123", "protoMajor": 1, "protoMinor": 0,
-             "serial": 4242, "caps": 63, "maxPayload": 2048}
+             "serial": 4242, "caps": 63, "maxPayload": 2048},
+  "model": "original",
+  "modelName": "Original Tracker",
+  "usbModel": "original"
 }
 ```
 
@@ -1200,8 +1232,16 @@ The status has this shape:
   that is accepted.
 - `port`: the open port, otherwise the port from the settings (`null` = discovery).
 - `error`: why there is no session while there should be one, for example "No Polyend Tracker found (USB
-  16d0:0e9f)…", an open error, a lost device, no `PONG`, or a version mismatch. Otherwise `null`.
-- `device`: from the last `HELLO_ACK`, or `null`.
+  16d0:0e9f, 16d0:1119 or 16d0:1118)…", an open error, a lost device, no `PONG`, or a version mismatch. Otherwise `null`.
+- `device`: from the last `HELLO_ACK`, or `null`. `fwVersion` is the text the device sent (`0.1.8`, `0.1.8-plus`,
+  `0.1.8-mini`); its leading `x.y.z` is the version.
+- `model`: `"original"`, `"plus"` or `"mini"`, from the suffix of `device.fwVersion` (none, `-plus`, `-mini`), with
+  `modelName` (`"Original Tracker"`, `"Tracker+"`, `"Tracker Mini"`). Both absent while there is no device, and for
+  a firmware version with another suffix (then no firmware is sent to the device over USB).
+- `usbModel`: the model the port's USB ids name, same values; absent for a port set by hand or one that could not
+  be identified. When it differs from `model`, `model` (the firmware's answer) decides which firmware file is sent.
+- `modelNote`: present only when `usbModel` and `model` differ or the firmware version names no model: the
+  sentence the app shows.
 - `state`: `"updating"` from the Tracker's `FLASHING` (or a `BYE FIRMWARE_UPDATE`) until it is back with a
   session, or until 3 minutes passed; absent otherwise. While it is set, `error` stays `null` although there is no
   session, and the host keeps looking for the device as usual.

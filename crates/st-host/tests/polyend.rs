@@ -76,7 +76,7 @@ fn the_controller_is_off_by_default_and_linked_through_the_bridge_once_enabled()
     assert_eq!(on["enabled"], true);
     wait_for("the session", || status(host)["connected"] == true);
     let connected = status(host);
-    assert_eq!((connected["session"].clone(), connected["port"].clone(), connected["device"]["fwVersion"].clone()), (json!(1), json!("/dev/cu.usbmodem1"), json!("fake-1.0")), "{connected}");
+    assert_eq!((connected["session"].clone(), connected["port"].clone(), connected["device"]["fwVersion"].clone()), (json!(1), json!("/dev/cu.usbmodem1"), json!("0.1.0")), "{connected}");
     assert_eq!(fixture.services.settings.get_raw("polyend"), Some(json!({"enabled": true, "port": null})));
     let event = host.wait_for_event("polyend.status", Duration::from_secs(5)).expect("status changes are events");
     assert!(event.get("session").is_some() && event.get("device").is_some(), "{event}");

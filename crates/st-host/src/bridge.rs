@@ -34,6 +34,12 @@ fn tracing() -> bool {
     *TRACING.get_or_init(|| std::env::var_os("SUPERTRACKER_TRACE").is_some_and(|value| !value.is_empty() && value != "0"))
 }
 
+/// Seconds since the first traced line, for the trace.
+fn trace_clock() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // Handlers run outside these locks, so a poisoned lock still guards consistent data.
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -92,6 +98,7 @@ struct Slot {
     destination: Destination,
     answered: AtomicBool,
     core: Arc<Core>,
+    received: Instant,
 }
 
 impl Slot {
@@ -105,8 +112,8 @@ impl Slot {
             Destination::Interface { connection, id } => {
                 if tracing() {
                     match &result {
-                        Ok(_) => eprintln!("st-host: {id} {} -> ok", self.command),
-                        Err(message) => eprintln!("st-host: {id} {} -> error: {message}", self.command),
+                        Ok(_) => eprintln!("st-host: {id} {} -> ok ({:.3} s, took {} ms)", self.command, trace_clock(), self.received.elapsed().as_millis()),
+                        Err(message) => eprintln!("st-host: {id} {} -> error: {message} ({:.3} s, took {} ms)", self.command, trace_clock(), self.received.elapsed().as_millis()),
                     }
                 }
                 let json = match &result {
@@ -164,6 +171,7 @@ impl Core {
             serial: self.next_serial.fetch_add(1, Ordering::SeqCst),
             command: command.to_string(),
             destination,
+            received: Instant::now(),
             answered: AtomicBool::new(false),
             core: self.clone(),
         });
@@ -509,7 +517,7 @@ impl EventSink {
             connection.send(json.clone(), latest_only.then(|| name.to_string()));
         }
         if tracing() && !latest_only {
-            eprintln!("st-host: event {name}");
+            eprintln!("st-host: event {name} ({:.3} s)", trace_clock());
         }
     }
 }

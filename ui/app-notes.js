@@ -43,6 +43,8 @@
 
   function noteOn(note, key = 'pointer', record = true, instrument = state.instrument, track = state.track, performance = record, velocityOverride, repeatable = performance) {
     window.STSampler?.stopAudition?.();
+    // A sampler without a sample is silent: say so once (welcome.js).
+    window.STWelcome?.noteEntered?.(instrument);
     if (state.project.instruments[instrument]?.type === 'plugin'
         && state.project.tracks[track]?.instrument !== instrument) {
       toast('Assign this plug-in to the selected track before playing or recording it.');

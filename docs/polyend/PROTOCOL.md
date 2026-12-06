@@ -8,7 +8,9 @@ Both ends generate their constants from `protocol.json`. Nobody types a message 
 ## 1. Roles
 
 - **Host** = SuperTracker. It owns the song. Every edit is applied there, with its undo history.
-- **Device** = the Original Polyend Tracker running the controller firmware. It draws its own screens with the
+- **Device** = a Polyend Tracker running the controller firmware: the Original Tracker (used daily), or, since
+  firmware 0.1.8, the Tracker+ or the Tracker Mini (their firmware is tested in emulation only, untested on real
+  hardware; see `HELLO_ACK` in section 3). It draws its own screens with the
   stock controls, keeps a cache of what it shows, and keeps its own view state (which screen, cursor, selection,
   focused slot, list scroll, popups).
 
@@ -23,7 +25,7 @@ Two kinds of screen exist on the device:
 
 ## 2. Transport and framing
 
-- USB CDC-ACM serial (interface 0/1 of the device's composite descriptor; VID 0x16D0, PID 0x0E9F). Baud rate is
+- USB CDC-ACM serial (interface 0/1 of the device's composite descriptor; VID 0x16D0, PID 0x0E9F; Tracker+ 0x1119, Tracker Mini 0x1118). Baud rate is
   irrelevant. The host raises DTR.
 - A frame is `COBS(msgId, seq, payload..., crc16 LE)` followed by one `0x00`. COBS removes every zero byte from
   the body, so `0x00` only ever ends a frame; a receiver that lost sync waits for the next `0x00`.
@@ -44,13 +46,17 @@ Two kinds of screen exist on the device:
 
 1. Host opens the port, sends `HELLO` every second until answered.
 2. Device answers `HELLO_ACK`. A different `protoMajor` still gets an answer; the host then stops and tells the
-   user, the device shows "Protocol version mismatch" on Standby.
+   user, the device shows "Protocol version mismatch" on Standby. `fwVersion` is `x.y.z` on the Original Tracker,
+   `x.y.z-plus` on the Tracker+ and `x.y.z-mini` on the Tracker Mini: the host reads the model from the suffix
+   (another suffix: an unknown device, which gets a session but no firmware file) and the version from the leading
+   `x.y.z`. `caps` of the Mini has neither `PADS` nor `LEDS`.
 3. Host sends `PING` every 500 ms; the device answers `PONG`. No `PING` (and no other frame) for 3 s: the device
    returns to Standby ("Waiting for SuperTracker"). No `PONG` for 3 s: the host closes and reopens the port.
 4. `BYE` ends a session at once from either side.
 
 After `HELLO_ACK` the host sends, in this order: `FX_TABLE`, `PROJECT`, `TRACKS`, `INSTRUMENTS`, `PATTERNS`,
-`SONG`, `PAD_MAP`, `TRANSPORT`. The device then leaves Standby, opens the Pattern screen and sends `SCREEN` and
+`SONG`, `PAD_MAP`, `TRANSPORT` (a device without `PADS` gets this one `PAD_MAP` with no notes and no LED levels,
+and none after it). The device then leaves Standby, opens the Pattern screen and sends `SCREEN` and
 `VIEW_PATTERN`.
 
 ## 4. Global state (host to device)
@@ -95,7 +101,7 @@ widen the window: the device asks with `VIEW_OVERVIEW` (`patternId` 0xFFFF = fol
 `trackCount` 1..32; `trackCount` 0 = the overview closed, the host stops) and the host answers for every row of the
 pattern, in the form the device's protocol version (HELLO_ACK) knows:
 
-- **1.6 (firmware 0.1.7, the 16-track view's look with the notes as text): `PATTERN_NOTES`**, in chunks of 32 rows
+- **1.6 (firmware 0.1.7 and later, the notes as text in the look the 16-track view of 0.1.5 to 0.1.7 had): `PATTERN_NOTES`**, in chunks of 32 rows
   (`rowStart`, `rowCount`; fewer rows when the device's `maxPayload` is smaller), each naming the pattern, its `length`
   and the tracks. `data` has `trackCount` bytes per row, one `OverviewNote` byte per track (relative to `trackStart`):
   the note 0..127; 128 + note (`EXTRA` .. `EXTRA_MAX`) for a step with a chord or more note columns, for notes 0..123
@@ -113,7 +119,9 @@ pattern, length or track range than it holds starts a new set (rows not received
 tracks than it asked for is dropped. The device sends `VIEW_OVERVIEW` 0 when the overview closes or the screen is
 left. Firmware before 0.1.6 never sends `VIEW_OVERVIEW`, so it gets neither message. Firmware 0.1.7 offers the overview
 only to a host of protocol 1.6 or later (with an older host its Pattern view cycle stays 8 <-> 16 tracks, as 0.1.6
-does with a host before 1.5); it reads a `PATTERN_HITS` without keeping it.
+does with a host before 1.5); it reads a `PATTERN_HITS` without keeping it. Firmware 0.1.8 has no 16-track view
+any more: its Pattern view cycle is 8 tracks -> all tracks (the overview) -> 8 tracks, and with a host before 1.6
+the view stays at 8 tracks.
 
 ### Cells
 
@@ -422,7 +430,8 @@ same non-zero `gesture` is one undo step on the host.
   never has to leave the Tracker. Sequence:
   1. `FILE_BEGIN`: `kind` FIRMWARE, the file `size` (at most `limits.fileMaxSize`), its CRC-32 (IEEE 802.3, the
      zlib one) and its `name` (the bare file name: at most 31 characters, starting with `PolyendTrac`, ending
-     `.ptf`). The device answers `FILE_STATUS READY` (it has a card and created a temporary file in `/Firmware/`)
+     `.ptf`; on the Tracker+ the prefix is `TrackerPlus`, on the Mini `TrackerMini`, and each device refuses the
+     others' files, as the host does before it sends one). The device answers `FILE_STATUS READY` (it has a card and created a temporary file in `/Firmware/`)
      or `ERROR` with a `FileError`.
   2. `FILE_DATA` chunks in order, `offset` = byte position, at most `limits.fileChunk` bytes each. The device
      answers each chunk it has written with `FILE_STATUS PROGRESS` and `received` = bytes stored so far; the host

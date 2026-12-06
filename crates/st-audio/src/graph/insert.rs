@@ -95,6 +95,10 @@ pub trait InsertProcessor: Send {
     fn parameter_at(&mut self, address: u64, normalized: f64, _offset: u32) {
         self.parameter(address, normalized);
     }
+    /// Playback started or moved: the parameters given so far, and those given before the
+    /// next `process`, hold from its first frame without smoothing (a lane's value on the
+    /// first row applies from the first sample). A plug-in in a container smooths as it likes.
+    fn settle(&mut self) {}
     /// A base value given when a plan is adopted or automation ends (the insert's saved or
     /// live value). A plug-in keeps its own values and only undoes what automation moved.
     fn base_parameter(&mut self, address: u64, normalized: f64) {
@@ -304,6 +308,12 @@ impl InsertProcessor for BuiltinInsert {
 
     fn accepts_sidechain(&self) -> bool {
         self.descriptor.info.flags & common::EFFECT_SIDECHAIN != 0
+    }
+
+    fn settle(&mut self) {
+        if let Some(processor) = self.processor.as_mut() {
+            processor.settle();
+        }
     }
 
     fn process(&mut self, left: &mut [f32], right: &mut [f32], sidechain: Option<(&[f32], &[f32])>, context: &ProcessContext) {

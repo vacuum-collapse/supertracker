@@ -14,10 +14,11 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::firmware::{crc32, looks_like_hex, valid_name};
+use crate::firmware::{crc32, looks_like_hex, valid_name_for};
 use crate::framing::{encode, Decoder, Frame, FrameError};
 use crate::ids::{bye_reason, error_code, file_action, file_error, file_state, msg, FILE_CHUNK, FILE_MAX_SIZE, PROTO_MAJOR, PROTO_MINOR};
 use crate::messages::DeviceInfo;
+use crate::model::Model;
 use crate::transport::{Connection, Discovery, PortReader, PortWriter, Transport};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -26,7 +27,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The device a fake answers `HELLO` with unless told otherwise.
 pub fn default_info() -> DeviceInfo {
-    DeviceInfo { fw_version: "fake-1.0".into(), build_id: "test".into(), proto_major: PROTO_MAJOR, proto_minor: PROTO_MINOR, serial: 4242, caps: 0x3F, max_payload: 2048 }
+    DeviceInfo { fw_version: "0.1.0".into(), build_id: "test".into(), proto_major: PROTO_MAJOR, proto_minor: PROTO_MINOR, serial: 4242, caps: 0x3F, max_payload: 2048 }
 }
 
 /// How the fake device handles a file transfer. The default: a card is in, every chunk is
@@ -304,7 +305,9 @@ impl FakeDevice {
                 if !behaviour.card {
                     return fail(state, msg::FILE_BEGIN, file_error::NO_CARD);
                 }
-                if !valid_name(&name) {
+                // Like the firmware: a device takes only its own model's files.
+                let model = state.hello_ack.as_ref().and_then(|info| Model::from_fw_version(&info.fw_version).ok()).unwrap_or(Model::Original);
+                if !valid_name_for(&name, model) {
                     return fail(state, msg::FILE_BEGIN, file_error::BAD_NAME);
                 }
                 if size == 0 || size > FILE_MAX_SIZE {
@@ -586,6 +589,7 @@ struct TransportState {
     devices: HashMap<String, FakeDevice>,
     identified: Vec<String>,
     unidentified: Vec<String>,
+    models: Vec<(String, Model)>,
     opened: Vec<String>,
     discoveries: usize,
 }
@@ -615,6 +619,14 @@ impl FakeTransport {
         }
     }
 
+    /// The model the USB ids of the port at `path` name (discovery reports it for an identified
+    /// port); without this call the port has no known USB model.
+    pub fn set_usb_model(&self, path: &str, model: Model) {
+        let mut state = lock(&self.state);
+        state.models.retain(|(known, _)| known != path);
+        state.models.push((path.to_string(), model));
+    }
+
     /// Removes the port (and unplugs its device).
     pub fn remove(&self, path: &str) {
         let mut state = lock(&self.state);
@@ -622,6 +634,7 @@ impl FakeTransport {
             device.unplug();
         }
         state.identified.retain(|known| known != path);
+        state.models.retain(|(known, _)| known != path);
         state.unidentified.retain(|known| known != path);
     }
 
@@ -640,7 +653,7 @@ impl Transport for FakeTransport {
     fn discover(&self) -> Discovery {
         let mut state = lock(&self.state);
         state.discoveries += 1;
-        Discovery { identified: state.identified.clone(), unidentified: state.unidentified.clone() }
+        Discovery { identified: state.identified.clone(), models: state.models.clone(), unidentified: state.unidentified.clone() }
     }
 
     fn open(&self, path: &str) -> Result<Connection, String> {

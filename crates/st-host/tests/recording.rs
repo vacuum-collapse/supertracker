@@ -66,6 +66,20 @@ fn the_master_output_is_recorded_to_a_new_file() {
     let (start, end): (i64, i64) = (stopped["sourceStartFrame"].as_str().unwrap().parse().unwrap(), stopped["sourceEndFrame"].as_str().unwrap().parse().unwrap());
     assert_eq!(end - start, file.frames() as i64, "the file holds exactly the frames between Record and Stop on the output's clock");
     assert!(file.left.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs())) > 0.01, "the song is in the take");
+    // The take began before Play: it says where in the file playback began and that it began
+    // at the song's first frame (or, when Play was applied before the take's first block, that
+    // the take's first frame is the song's first). The file is silent before that frame.
+    assert_eq!(stopped["songMode"], json!(true));
+    let began = if stopped["songStartFrame"].is_null() {
+        assert_eq!(stopped["playbackStart"]["songFrame"], json!("0"));
+        stopped["playbackStart"]["fileFrame"].as_u64().expect("where playback began in the take") as usize
+    } else {
+        assert_eq!((stopped["songStartFrame"].clone(), stopped["playbackStart"].clone()), (json!("0"), Value::Null));
+        0
+    };
+    assert!(began < file.frames());
+    assert!(file.left[..began].iter().all(|sample| *sample == 0.0), "nothing sounds before playback began");
+    assert!(file.left[began..began + 4_800].iter().any(|sample| sample.abs() > 1e-4), "the song's first notes follow it");
     let events = host.events();
     let recording: Vec<&Value> = events.iter().filter(|(name, _)| name == "audio.recording").map(|(_, payload)| payload).collect();
     assert!(recording.iter().any(|event| event["recording"] == false && event["path"] == json!(path)));
@@ -145,4 +159,92 @@ fn channels_are_measured_from_the_playing_engine() {
     assert!(analyze(json!({ "resolution": "full" })).unwrap_err().contains("spectrumPath"));
     assert!(analyze(json!({ "wavPath": "relative.wav" })).unwrap_err().contains("absolute"));
     host.request("transport.stop", json!({})).unwrap();
+}
+
+/// A take that begins while the song plays is placed by the song position of its first frame:
+/// the file is, sample for sample, what an offline render of the song has from that frame on.
+#[test]
+fn a_take_begun_during_playback_knows_its_song_position_to_the_sample() {
+    let fixture = start(TempDir::new("record-playing"));
+    let host = &fixture.host;
+    host.request("engine.project", json!({ "project": demo() })).unwrap();
+    host.request("transport.play", json!({ "mode": "song", "fromStart": true })).unwrap();
+    status_where(host, "the song plays", |status| status["playing"] == true && status["seconds"].as_f64().unwrap_or(0.0) > 0.4);
+    let started = host.request("audio.record", json!({ "source": "master", "name": "During" })).unwrap();
+    let path = started["path"].as_str().unwrap().to_string();
+    status_where(host, "the take runs", |status| status["recordingDuration"].as_f64().unwrap_or(0.0) > 0.5);
+    let stopped = host.request("audio.stopRecord", json!({})).unwrap();
+    host.request("transport.stop", json!({})).unwrap();
+    let song_start: usize = stopped["songStartFrame"].as_str().expect("the song played as the take began").parse().unwrap();
+    assert_eq!(stopped["playbackStart"], Value::Null);
+    assert!(song_start > 48_000 * 4 / 10, "the take began after 0.4 s of the song: {song_start}");
+    let take = st_audio::samples::read_wav(&std::fs::read(&path).unwrap()).unwrap();
+    // The same song, rendered offline from its start.
+    let reference = fixture.folder.path().join("reference.wav");
+    host.request("audio.export", json!({ "path": reference, "mode": "song", "encoding": "pcm24", "sampleRate": 48000, "project": demo() })).unwrap();
+    let rendered = st_audio::samples::read_wav(&std::fs::read(&reference).unwrap()).unwrap();
+    let frames = 9_600.min(take.frames());
+    let error = |lag: usize| (0..frames).map(|index| (take.left[index] - rendered.left[lag + index]).abs()).fold(0.0f32, f32::max);
+    assert!(take.left[..frames].iter().any(|sample| sample.abs() > 0.01), "the take holds the song");
+    assert!(error(song_start) < 2e-4, "the take is the song from frame {song_start} on (difference {})", error(song_start));
+    assert!(error(song_start + 1) > 10.0 * error(song_start).max(1e-6) && error(song_start - 1) > 10.0 * error(song_start).max(1e-6), "and from no neighbouring frame");
+}
+
+/// Takes that nothing refers to are removed: only this run's, only from `Recordings`, never one
+/// the interface still holds or one that the recovery copy or the project's file names.
+#[test]
+fn unreferenced_takes_are_removed_and_referenced_ones_are_kept() {
+    let fixture = start(TempDir::new("record-clean"));
+    let host = &fixture.host;
+    host.request("engine.project", json!({ "project": demo() })).unwrap();
+    let take = |name: &str| {
+        let started = host.request("audio.record", json!({ "source": "master", "name": name })).unwrap();
+        status_where(host, "the take runs", |status| status["recordingDuration"].as_f64().unwrap_or(0.0) > 0.05);
+        host.request("audio.stopRecord", json!({})).unwrap();
+        started["path"].as_str().unwrap().to_string()
+    };
+    let (undone, held, in_recovery, elsewhere) = (take("Undone"), take("Held"), take("Recovered"), fixture.folder.path().join("elsewhere.wav"));
+    // A take recorded to a path of the caller's choosing is not the recorder's to remove.
+    host.request("audio.record", json!({ "source": "master", "path": elsewhere })).unwrap();
+    host.request("audio.stopRecord", json!({})).unwrap();
+    // A file of an earlier run in the same folder.
+    let earlier = std::path::Path::new(&undone).with_file_name("Earlier run-00000000.wav");
+    std::fs::copy(&undone, &earlier).unwrap();
+    // The session's project uses one take as a sample: the recovery copy names it.
+    let mut project = demo();
+    project["instruments"][0]["samplePath"] = json!(in_recovery);
+    host.request("project.autosave", json!({ "project": project })).unwrap();
+    // Nothing is removed while a take runs.
+    host.request("audio.record", json!({ "source": "master", "name": "Running" })).unwrap();
+    assert_eq!(host.request("audio.cleanRecordings", json!({ "keep": [] })).unwrap(), json!({ "removed": [] }));
+    let running = host.request("audio.stopRecord", json!({})).unwrap()["path"].as_str().unwrap().to_string();
+    let removed = host.request("audio.cleanRecordings", json!({ "keep": [held, running] })).unwrap();
+    assert_eq!(removed, json!({ "removed": [undone] }));
+    for kept in [&held, &in_recovery, &running] {
+        assert!(std::path::Path::new(kept).exists(), "{kept} is kept");
+    }
+    assert!(!std::path::Path::new(&undone).exists() && earlier.exists() && elsewhere.exists());
+    // Once nothing holds them, the takes go; the one the recovery copy names stays, also after
+    // the project stops using it (it was part of a written session).
+    host.request("project.autosave", json!({ "project": demo() })).unwrap();
+    let removed = host.request("audio.cleanRecordings", json!({})).unwrap();
+    let mut removed: Vec<String> = removed["removed"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_string()).collect();
+    removed.sort();
+    let mut expected = vec![held.clone(), running.clone()];
+    expected.sort();
+    assert_eq!(removed, expected);
+    assert!(std::path::Path::new(&in_recovery).exists() && earlier.exists() && elsewhere.exists());
+
+    // A take that a project saved in this run names stays, also when another project is open
+    // later and nothing else refers to it.
+    let in_saved_project = take("Saved");
+    let mut project = demo();
+    project["instruments"][0]["samplePath"] = json!(in_saved_project);
+    host.request("engine.project", json!({ "project": project })).unwrap();
+    host.request("project.save", json!({ "path": fixture.folder.path().join("Song.supertracker"), "collectSamples": false })).unwrap();
+    host.request("project.new", json!({ "blank": true })).unwrap();
+    host.request("engine.project", json!({ "project": demo() })).unwrap();
+    host.request("project.autosave", json!({ "project": demo() })).unwrap();
+    assert_eq!(host.request("audio.cleanRecordings", json!({})).unwrap(), json!({ "removed": [] }));
+    assert!(std::path::Path::new(&in_saved_project).exists());
 }

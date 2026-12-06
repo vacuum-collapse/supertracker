@@ -32,12 +32,16 @@ use serde_json::{json, Value};
 
 use crate::ids::{error_code, file_action, file_error, file_kind, file_state, msg, FILE_CHUNK, FILE_MAX_SIZE, FILE_NAME, FILE_WINDOW};
 use crate::messages::put_str;
+use crate::model::Model;
 use crate::service::Error;
 
-/// The prefix every firmware file name has (the stock boot loader's naming).
+/// The prefix every firmware file name of the Original Tracker has (the stock boot loader's
+/// naming). The Tracker+ and the Mini have their own: [`Model::file_prefix`].
 pub const NAME_PREFIX: &str = "PolyendTrac";
-/// The prefix of the controller firmware's files, `PolyendTracker_STC_<version>.ptf`; a folder is
-/// searched for these.
+/// The prefix of the Original Tracker's controller firmware files,
+/// `PolyendTracker_STC_<version>.ptf`. The Tracker+ and the Mini have their own
+/// (`TrackerPlus_STC_`, `TrackerMini_STC_`): [`Model::controller_prefix`]. A folder is searched
+/// for the files of the connected device's model.
 pub const CONTROLLER_PREFIX: &str = "PolyendTracker_STC_";
 /// The Intel HEX end-of-file record every firmware image ends with.
 pub const HEX_END: &str = ":00000001FF";
@@ -114,14 +118,35 @@ pub struct FirmwareFile {
     pub crc: u32,
 }
 
-/// Whether `name` is a name the Tracker takes: at most `limits.fileName` characters, starting
-/// with `PolyendTrac`, ending `.ptf`, printable ASCII without a path separator.
-pub fn valid_name(name: &str) -> bool {
+/// Whether `name` is a name `model` takes: at most `limits.fileName` characters, starting with
+/// the model's prefix (`PolyendTrac`, `TrackerPlus`, `TrackerMini`), ending `.ptf`, printable
+/// ASCII without a path separator.
+pub fn valid_name_for(name: &str, model: Model) -> bool {
+    let prefix = model.file_prefix();
     name.len() <= FILE_NAME
-        && name.starts_with(NAME_PREFIX)
-        && name.len() > NAME_PREFIX.len() + 4
+        && name.starts_with(prefix)
+        && name.len() > prefix.len() + 4
         && name.to_ascii_lowercase().ends_with(".ptf")
         && name.bytes().all(|byte| (0x20..0x7F).contains(&byte) && byte != b'/' && byte != b'\\')
+}
+
+/// Whether `name` is a name one of the Trackers takes ([`valid_name_for`] for any model).
+pub fn valid_name(name: &str) -> bool {
+    Model::ALL.iter().any(|model| valid_name_for(name, *model))
+}
+
+/// The model `fw_version` (of `HELLO_ACK`) names, or why no firmware is sent to that device: a
+/// version text this host cannot tell the model from is refused, never guessed.
+pub fn model_of_device(fw_version: &str) -> Result<Model, Error> {
+    Model::from_fw_version(fw_version).map_err(|_| Error(crate::model::unknown_text(fw_version)))
+}
+
+/// Refuses a firmware file whose name is for another Tracker than the connected one.
+pub fn check_model(name: &str, device: Model) -> Result<(), Error> {
+    match Model::of_file_name(name) {
+        Some(image) if image != device => Err(Error(format!("This image is for {}; the connected device is {}. ({name} was not sent.)", image.the(), device.a()))),
+        _ => Ok(()),
+    }
 }
 
 /// Whether `data` looks like an Intel HEX firmware image: it starts with `:` and ends with the
@@ -140,9 +165,15 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-/// Reads and checks a firmware file: it exists, has 1..=`limits.fileMaxSize` bytes, a name the
-/// Tracker takes and Intel HEX content.
+/// Reads and checks a firmware file: it exists, has 1..=`limits.fileMaxSize` bytes, a name one of
+/// the Trackers takes and Intel HEX content.
 pub fn load(path: &Path) -> Result<FirmwareFile, Error> {
+    load_for(path, None)
+}
+
+/// [`load`] for the connected device's model: a file named for another Tracker is refused with a
+/// message that names both. `None` (no device known): any Tracker's name passes.
+pub fn load_for(path: &Path, device: Option<Model>) -> Result<FirmwareFile, Error> {
     let shown = path.display();
     let metadata = std::fs::metadata(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => Error(format!("The firmware file {shown} does not exist.")),
@@ -152,9 +183,13 @@ pub fn load(path: &Path) -> Result<FirmwareFile, Error> {
         return Err(Error(format!("{shown} is a folder, not a firmware file.")));
     }
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    if !valid_name(&name) {
+    if let Some(device) = device {
+        check_model(&name, device)?;
+    }
+    if !device.map_or_else(|| valid_name(&name), |device| valid_name_for(&name, device)) {
+        let prefix = device.map_or_else(|| Model::ALL.map(Model::file_prefix).join(", ").replacen(", TrackerMini", " or TrackerMini", 1), |device| device.file_prefix().to_string());
         return Err(Error(format!(
-            "The Tracker only takes firmware files whose name starts with {NAME_PREFIX}, ends with .ptf and has at most {FILE_NAME} characters (this one is \"{name}\")."
+            "The Tracker only takes firmware files whose name starts with {prefix}, ends with .ptf and has at most {FILE_NAME} characters (this one is \"{name}\")."
         )));
     }
     if metadata.len() == 0 {
@@ -174,36 +209,57 @@ pub fn load(path: &Path) -> Result<FirmwareFile, Error> {
     Ok(FirmwareFile { name, data, crc })
 }
 
-/// The version in a controller firmware name (`PolyendTracker_STC_0.1.12.ptf` → `[0, 1, 12]`).
-fn version_of(name: &str) -> Vec<u64> {
-    let middle = name.strip_prefix(CONTROLLER_PREFIX).and_then(|rest| rest.get(..rest.len().saturating_sub(4))).unwrap_or("");
+/// The version in a controller firmware name of `model` (`PolyendTracker_STC_0.1.12.ptf`,
+/// `TrackerPlus_STC_0.1.12.ptf` → `[0, 1, 12]`).
+fn version_of(name: &str, model: Model) -> Vec<u64> {
+    let middle = name.strip_prefix(model.controller_prefix()).and_then(|rest| rest.get(..rest.len().saturating_sub(4))).unwrap_or("");
     middle.split(|c: char| !c.is_ascii_digit()).filter(|part| !part.is_empty()).map(|part| part.parse().unwrap_or(u64::MAX)).collect()
 }
 
-/// The newest `PolyendTracker_STC_*.ptf` in `folder`: the highest version in the name, then the
-/// newest modification time.
-pub fn newest_in(folder: &Path) -> Result<PathBuf, Error> {
+/// The newest controller firmware file of `model` in `folder` (`PolyendTracker_STC_*.ptf`,
+/// `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`): the highest version in the name, then the
+/// newest modification time. Files for the other Trackers in the same folder are passed over.
+pub fn newest_in(folder: &Path, model: Model) -> Result<PathBuf, Error> {
+    let prefix = model.controller_prefix();
     let entries = std::fs::read_dir(folder).map_err(|error| Error(format!("The firmware folder {} could not be read: {error}", folder.display())))?;
     let mut best: Option<(Vec<u64>, SystemTime, PathBuf)> = None;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with(CONTROLLER_PREFIX) || !name.to_ascii_lowercase().ends_with(".ptf") || !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+        if !name.starts_with(prefix) || !name.to_ascii_lowercase().ends_with(".ptf") || !entry.file_type().is_ok_and(|kind| kind.is_file()) {
             continue;
         }
         let modified = entry.metadata().and_then(|metadata| metadata.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-        let candidate = (version_of(&name), modified, entry.path());
+        let candidate = (version_of(&name, model), modified, entry.path());
         if best.as_ref().is_none_or(|current| (&candidate.0, candidate.1) > (&current.0, current.1)) {
             best = Some(candidate);
         }
     }
-    best.map(|(_, _, path)| path).ok_or_else(|| Error(format!("There is no {CONTROLLER_PREFIX}*.ptf file in {}.", folder.display())))
+    best.map(|(_, _, path)| path).ok_or_else(|| {
+        let others: Vec<&str> = Model::ALL.iter().filter(|other| **other != model && has_image(folder, **other)).map(|other| other.name()).collect();
+        let hint = if others.is_empty() { String::new() } else { format!(" (It has firmware for the {}; the connected device is {}.)", others.join(" and the "), model.a()) };
+        Error(format!("There is no {prefix}*.ptf file in {}.{hint}", folder.display()))
+    })
 }
 
-/// The text of a device `FileError`.
+/// Whether `folder` has a controller firmware file of `model`.
+fn has_image(folder: &Path, model: Model) -> bool {
+    std::fs::read_dir(folder).into_iter().flatten().flatten().any(|entry| {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        name.starts_with(model.controller_prefix()) && name.to_ascii_lowercase().ends_with(".ptf")
+    })
+}
+
+/// The text of a device `FileError` (the name rule as the Original Tracker's).
 pub fn file_error_text(code: u8) -> String {
+    file_error_text_for(code, Model::Original)
+}
+
+/// The text of a `FileError` of a device of `model`.
+pub fn file_error_text_for(code: u8, model: Model) -> String {
+    let prefix = model.file_prefix();
     match code {
         file_error::NO_CARD => "No SD card in the Tracker. Insert the card and try again.".into(),
-        file_error::BAD_NAME => format!("The Tracker refused the file name (it must start with {NAME_PREFIX}, end with .ptf and have at most {FILE_NAME} characters)."),
+        file_error::BAD_NAME => format!("The Tracker refused the file name (it must start with {prefix}, end with .ptf and have at most {FILE_NAME} characters)."),
         file_error::WRITE => "The Tracker's card is full or could not be written.".into(),
         file_error::CRC => "The file arrived damaged (checksum). Try again.".into(),
         file_error::BUSY => "A transfer is already running on the Tracker.".into(),
@@ -278,6 +334,8 @@ pub(crate) struct Transfer {
     data: Vec<u8>,
     crc: u32,
     action: FirmwareAction,
+    /// The device it goes to (its texts name that model's keys and file names).
+    model: Model,
     /// The session it belongs to; it fails when another one runs.
     pub session: u32,
     chunk: usize,
@@ -297,13 +355,14 @@ pub(crate) struct Transfer {
 
 impl Transfer {
     /// `max_payload`: the device's largest payload; a chunk is at most that minus the offset field.
-    pub fn new(file: FirmwareFile, action: FirmwareAction, session: u32, max_payload: usize, timings: Timings, now: Instant) -> Transfer {
+    pub fn new(file: FirmwareFile, action: FirmwareAction, model: Model, session: u32, max_payload: usize, timings: Timings, now: Instant) -> Transfer {
         let chunk = FILE_CHUNK.min(max_payload.saturating_sub(4)).max(1);
         Transfer {
             name: file.name,
             data: file.data,
             crc: file.crc,
             action,
+            model,
             session,
             chunk,
             window: FILE_WINDOW.max(1),
@@ -411,8 +470,9 @@ impl Transfer {
             Phase::WaitFlashing if now >= self.deadline => self.fail(
                 effects,
                 format!(
-                    "The file is on the Tracker's card, but the Tracker did not start its update within {}. Start it on the Tracker: Shift+Config, Firmware update.",
-                    seconds(self.timings.flash)
+                    "The file is on the Tracker's card, but the Tracker did not start its update within {}. Start it on the Tracker: {}, Firmware update.",
+                    seconds(self.timings.flash),
+                    self.model.device_keys()
                 ),
                 true,
             ),
@@ -429,7 +489,7 @@ impl Transfer {
         let received = payload.get(2..6).map_or(0, |bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize);
         match state {
             file_state::ERROR => {
-                effects.events.push(self.event("error", Some(file_error_text(error))));
+                effects.events.push(self.event("error", Some(file_error_text_for(error, self.model))));
                 effects.finished = true;
             }
             file_state::READY if self.phase == Phase::WaitReady => {
@@ -508,7 +568,7 @@ impl Transfer {
         let text = if code == error_code::UNKNOWN_MESSAGE {
             NOT_SUPPORTED.to_string()
         } else if detail != 0 && detail <= u8::MAX as u16 {
-            file_error_text(detail as u8)
+            file_error_text_for(detail as u8, self.model)
         } else {
             format!("The Tracker refused the transfer (error {code} about message {about}).")
         };
@@ -551,8 +611,46 @@ mod tests {
         assert!(looks_like_hex(b":00000001ff"));
         assert!(!looks_like_hex(b"\x7fELF:00000001FF"));
         assert!(!looks_like_hex(b":10000000\n"));
-        assert_eq!(version_of("PolyendTracker_STC_0.1.12.ptf"), vec![0, 1, 12]);
-        assert_eq!(version_of("PolyendTracker_STC_beta.ptf"), Vec::<u64>::new());
-        assert!(version_of("PolyendTracker_STC_0.1.12.ptf") > version_of("PolyendTracker_STC_0.1.9.ptf"));
+        assert_eq!(version_of("PolyendTracker_STC_0.1.12.ptf", Model::Original), vec![0, 1, 12]);
+        assert_eq!(version_of("PolyendTracker_STC_beta.ptf", Model::Original), Vec::<u64>::new());
+        assert!(version_of("PolyendTracker_STC_0.1.12.ptf", Model::Original) > version_of("PolyendTracker_STC_0.1.9.ptf", Model::Original));
+        assert_eq!(version_of("TrackerPlus_STC_0.1.10.ptf", Model::Plus), vec![0, 1, 10]);
+        assert!(version_of("TrackerMini_STC_0.1.10.ptf", Model::Mini) > version_of("TrackerMini_STC_0.1.8.ptf", Model::Mini));
+    }
+
+    #[test]
+    fn every_model_takes_only_its_own_names() {
+        for (name, model) in [("PolyendTracker_STC_0.1.8.ptf", Model::Original), ("TrackerPlus_STC_0.1.8.ptf", Model::Plus), ("TrackerMini_STC_0.1.8.ptf", Model::Mini)] {
+            assert!(valid_name(name), "{name}");
+            for device in Model::ALL {
+                assert_eq!(valid_name_for(name, device), device == model, "{name} on {device:?}");
+                assert_eq!(check_model(name, device).is_ok(), device == model, "{name} on {device:?}");
+            }
+        }
+        // Stock firmware names.
+        assert!(valid_name_for("PolyendTrack_1.8.0.ptf", Model::Original));
+        assert!(valid_name_for("TrackerPlus_CE_1.0.0.ptf", Model::Plus) && valid_name_for("TrackerMini_2.1.0.ptf", Model::Mini));
+        assert!(!valid_name_for("TrackerMini.ptf", Model::Mini) && !valid_name("Tracker_0.1.1.ptf"));
+        assert_eq!(
+            check_model("TrackerMini_STC_0.1.8.ptf", Model::Original).unwrap_err().0,
+            "This image is for the Tracker Mini; the connected device is an original Tracker. (TrackerMini_STC_0.1.8.ptf was not sent.)"
+        );
+        assert_eq!(
+            check_model("PolyendTracker_STC_0.1.8.ptf", Model::Plus).unwrap_err().0,
+            "This image is for the original Tracker; the connected device is a Tracker+. (PolyendTracker_STC_0.1.8.ptf was not sent.)"
+        );
+        assert!(check_model("TrackerPlus_STC_0.1.8.ptf", Model::Mini).unwrap_err().0.starts_with("This image is for the Tracker+; the connected device is a Tracker Mini."));
+        // A name no Tracker takes is the name check's business, not a mismatch.
+        assert!(check_model("firmware.ptf", Model::Mini).is_ok());
+    }
+
+    #[test]
+    fn the_device_model_comes_from_its_firmware_version() {
+        assert_eq!(model_of_device("0.1.8"), Ok(Model::Original));
+        assert_eq!(model_of_device("0.1.8-plus"), Ok(Model::Plus));
+        assert_eq!(model_of_device("0.1.8-mini"), Ok(Model::Mini));
+        let refused = model_of_device("0.1.8-pro").unwrap_err().0;
+        assert!(refused.contains("\"0.1.8-pro\"") && refused.contains("no firmware is sent to it over USB"), "{refused}");
+        assert!(model_of_device("").is_err() && model_of_device("nightly").is_err());
     }
 }

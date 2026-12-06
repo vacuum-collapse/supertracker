@@ -990,6 +990,12 @@ impl Plan {
     /// after it keeps the values the song left.
     pub fn playback_begins(&mut self) {
         self.apply_insert_bases();
+        // The values in effect at the new position (the bases, and what lanes set as events of
+        // this block) hold from its first frame: no glide in from where a parameter was.
+        for insert in &self.inserts {
+            // SAFETY: render owner; one reference per cell at a time.
+            unsafe { insert.cell.processor.get() }.settle();
+        }
     }
 
     /// Render owner: every automated value back to its default and waiting events forgotten.

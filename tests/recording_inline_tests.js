@@ -54,4 +54,32 @@ test('zero-frame final event preserves file but offers retry rather than loading
 test('late final event from another capture cannot stop or replace the current take',async()=>{
  const h=harness();await h.mount();await h.startStop();h.ui.event('audio.recording',{recording:false,path:'/previous.wav',frames:100,duration:1,partial:true});assert(h.ui.isRecording);assert.notEqual(h.ui.lastRecording?.path,'/previous.wav');await h.startStop();assert.equal(h.state.view,'instrument');
 });
+// 0.2.1: New / Open / Load demo while the Recording page is open repaints the page (the form's elements are gone)
+// and then mounts the recorder for the new project. The old setup must be retired without leaving "busy" set.
+test('replacing the session from the Recording page remounts a working recorder and never stays busy',async()=>{
+ for(const announce of [true,false])for(const state of ['idle','checking']){
+  const h=harness();await h.mount();
+  if(state==='checking'){await h.get('record-meter-enable').fire('click');assert(h.ui.checkingInlineInput);}
+  const next=copy(h.state.project);next.name='Replacement';h.state.project=next;
+  // The repaint: only the empty host is left, exactly as line-inputs.js renders it.
+  const host=h.nodes.get('recording-inline-host');h.nodes.clear();h.nodes.set(host.id,host);
+  if(announce)h.ui.sessionReplaced();
+  await h.ui.mountInline();for(let i=0;i<8;i++)await Promise.resolve();
+  assert.equal(h.ui.isBusy,false,'no busy flag is left behind');assert.equal(h.ui.isRecording,false);assert(h.ui.inlineActive);
+  assert.equal(h.get('record-start').disabled,false);assert.equal(h.get('record-name').disabled,false);
+  if(state==='checking')assert.equal(h.audio.inputMetering,false,'the input check of the old session is switched off');
+  // The new recorder records into the new project.
+  h.change('record-source','master');await h.startStop();assert(h.ui.isRecording);await h.startStop();
+  assert.equal(h.state.project,next);assert.equal(next.tracks.length,copy(next).tracks.length);assert.equal(h.state.view,'instrument');
+ }
+});
+test('a repaint that leaves no form cannot throw out of controls or wedge the recorder',async()=>{
+ const h=harness();await h.mount();const host=h.nodes.get('recording-inline-host');h.nodes.clear();h.nodes.set(host.id,host);
+ h.ui.event('status',{recording:false,peakL:.1});h.ui.rememberInline();assert.equal(h.ui.isBusy,false);assert.equal(h.ui.leaveInline(),true);assert.equal(h.ui.inlineActive,false);
+});
+test('a capture still running when the session is replaced is stopped and its file kept',async()=>{
+ const h=harness();await h.mount();h.change('record-source','master');await h.startStop();assert(h.ui.isRecording);
+ h.state.project=copy(h.state.project);h.ui.sessionReplaced();for(let i=0;i<8;i++)await Promise.resolve();
+ assert.equal(h.ui.isRecording,false);assert.equal(h.ui.isBusy,false);assert.equal(h.calls.filter(c=>c.command==='audio.stopRecord').length,1);
+});
 (async()=>{for(const {name,fn}of tests){await fn();console.log('PASS '+name);}console.log(`Inline recording: ${tests.length} groups passed.`);})().catch(error=>{console.error(error);process.exitCode=1;});

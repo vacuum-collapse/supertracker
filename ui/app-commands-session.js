@@ -8,6 +8,9 @@
     browseNKS, CONTROL_COMMANDS, clickControl, defineCommand, defineCommands, definePrefixCommand
   } = app;
 
+  const USER_GUIDE = 'https://github.com/vacuum-collapse/supertracker/blob/main/docs/USER_GUIDE.md';
+  const ISSUES = 'https://github.com/vacuum-collapse/supertracker/issues';
+
   definePrefixCommand('view:', command => setView(command.slice(5)));
 
   // Commands that focus or click a control of a view (the catalogue lists view and selector).
@@ -21,6 +24,12 @@
     save: projectAction,
     saveAs: projectAction,
     demo: () => projectAction('demo'),
+    // A new session whose first instrument sounds at once (the wavetable synth on a saw wave).
+    startSynth: () => projectAction('synth'),
+    openRecent: () => window.STWelcome?.showRecent?.() ?? false,
+    // The web pages open in the default browser (app.external takes web links only).
+    userGuide: () => app.request('app.external', { url: USER_GUIDE }).catch(error => app.toast(error.message, 'error')),
+    reportProblem: () => app.request('app.external', { url: ISSUES }).catch(error => app.toast(error.message, 'error')),
     renameProject,
     importMIDI: () => midiFileAction(true),
     exportMIDI: () => midiFileAction(false),

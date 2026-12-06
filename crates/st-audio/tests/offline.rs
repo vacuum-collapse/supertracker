@@ -412,3 +412,47 @@ fn a_note_column_starts_late_by_its_own_delay() {
     let (left, _) = render(&strum, FRAMES);
     assert_signal(&left, |i| reference[i] + if i < 3000 { 0.0 } else { reference[i - 3000] }, 1e-6, "column 0 on the row, column 1 half a row later");
 }
+
+/// 0.2.1: a lane's value on row 0 holds from the first frame of playback. Basic Drive's Mix
+/// (100 % by default: the shaped signal) is automated to 0 % on row 0, so from the first frame
+/// the output must be the dry signal, 31 frames late (the effect's latency), and not the
+/// shaped one gliding out over the effect's parameter smoothing. A step later in the pattern
+/// has settled after 20 ms.
+#[test]
+fn an_insert_lane_on_the_first_row_applies_from_the_first_frame_and_a_step_settles_in_20_ms() {
+    if !tracker_engine::effects::catalogue().any(|descriptor| descriptor.info.id().to_bytes() == b"basicdrive") {
+        return;
+    }
+    let (reference, _) = reference();
+    let mut driven = project(1);
+    driven["audioPlugins"] = json!([effect("track:a", 0, "drive", "stfx:basicdrive")]);
+    let (shaped, _) = render(&driven, FRAMES);
+    const LATENCY: usize = 31;
+    let differs = |signal: &[f32], from: usize, to: usize| (from..to).map(|i| (signal[i] - reference[i - LATENCY]).abs()).fold(0.0f32, f32::max);
+    assert!(differs(&shaped, LATENCY, ROW) > 0.01, "the shaped signal is not the dry one: {}", differs(&shaped, LATENCY, ROW));
+
+    // Mix is parameter 4. Row 0: 0 % (dry).
+    let mut dry = driven.clone();
+    dry["patterns"][0]["automation"] = json!([{ "id": "l", "owner": "track:a", "target": "plugin:effect:0:4", "interpolation": "step", "points": [{ "row": 0, "value": 0.0 }] }]);
+    let (left, _) = render(&dry, FRAMES);
+    assert!(differs(&left, LATENCY, FRAMES) < 1e-5, "dry from the first frame: {}", differs(&left, LATENCY, FRAMES));
+    // The same when playback starts a second time on the same engine (the smoothers have run).
+    let engine = engine();
+    engine.publish(&parse(&dry)).unwrap();
+    for _ in 0..2 {
+        engine.play(&st_audio::PlayOptions { from_start: true, ..Default::default() });
+        let (again, _) = engine.render_offline(FRAMES, 512);
+        assert!(differs(&again, LATENCY + 4_800, FRAMES) < 1e-5, "dry on every start");
+        engine.stop();
+        engine.render_offline(4_800, 512);
+    }
+
+    // Shaped on row 0, dry from row 1: the step has settled 20 ms (960 frames) after it.
+    let mut step = driven.clone();
+    step["patterns"][0]["automation"] = json!([{ "id": "l", "owner": "track:a", "target": "plugin:effect:0:4", "interpolation": "step", "points": [{ "row": 0, "value": 1.0 }, { "row": 1, "value": 0.0 }] }]);
+    let (left, _) = render(&step, FRAMES);
+    assert!((LATENCY..ROW).all(|i| (left[i] - shaped[i]).abs() < 1e-6), "shaped until the step");
+    let after = ROW + LATENCY + 960;
+    let remaining = differs(&left, after, FRAMES) / differs(&shaped, after, FRAMES);
+    assert!(remaining < 0.02, "20 ms after the step {:.1} % of it is left", remaining * 100.0);
+}

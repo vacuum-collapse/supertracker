@@ -407,6 +407,15 @@ impl Processor for BasicReverb {
         }
     }
 
+    fn settle(&mut self) {
+        self.low_cut_hz.settle();
+        self.countdown = 0;
+        for smoother in self.gain.iter_mut().chain(self.pole.iter_mut()) {
+            smoother.settle();
+        }
+        self.mix.settle();
+    }
+
     fn reset(&mut self) {
         self.predelay_left.reset();
         self.predelay_right.reset();

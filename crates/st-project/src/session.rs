@@ -180,6 +180,42 @@ impl Session {
         Ok(changed)
     }
 
+    /// Stores `project` as the open project without changing whether the session has unsaved
+    /// changes: for state the host collects itself (the plug-ins' state for the recovery copy),
+    /// which is not an edit.
+    pub fn refresh(&mut self, project: Project) -> Result<()> {
+        validate(&project)?;
+        self.project = Some(project);
+        Ok(())
+    }
+
+    /// The person chose Discard: the unsaved changes are given up, here and in the recovery
+    /// copy. A session that has a file goes back to that file (clean, and the recovery copy is
+    /// written from it); an untitled one, or one whose file cannot be read any more, is closed
+    /// and its recovery copy removed, so the next launch starts a new session. The kept copies
+    /// of earlier launches (`Recovery Backups`) stay.
+    pub fn discard_changes(&mut self) -> Result<()> {
+        if let Some(path) = self.path.clone() {
+            if self.open(&path).is_ok() {
+                return self.autosave();
+            }
+        }
+        self.project = None;
+        self.path = None;
+        self.file_sha256 = None;
+        self.suggested_file = None;
+        self.last_recovery = None;
+        self.dirty = false;
+        for file in [self.recovery_file(), self.recovery_record_file()] {
+            match fs::remove_file(&file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(Error::io("remove", &file, &error)),
+            }
+        }
+        Ok(())
+    }
+
     /// Starts an untitled, clean session with `project` (`None`: the interface's blank project
     /// follows through [`Session::update`]).
     pub fn accept_new_project(&mut self, project: Option<Project>) -> Result<()> {

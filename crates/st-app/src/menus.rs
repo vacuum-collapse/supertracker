@@ -85,6 +85,7 @@ pub const MENUS: &[MenuSpec] = &[
         items: &[
             keyed("New Project", "new", "CmdOrCtrl+N"),
             keyed("Open Project…", "open", "CmdOrCtrl+O"),
+            command("Open Recent…", "openRecent"),
             Separator,
             keyed("Save Project", "save", "CmdOrCtrl+S"),
             keyed("Save Project As…", "saveAs", "CmdOrCtrl+Shift+S"),
@@ -255,7 +256,16 @@ pub const MENUS: &[MenuSpec] = &[
     MenuSpec {
         title: "Help",
         role: Role::Help,
-        items: &[keyed("Keyboard Shortcuts", "help", "CmdOrCtrl+/"), command("Command Palette…", "palette")],
+        items: &[
+            keyed("Keyboard Shortcuts", "help", "CmdOrCtrl+/"),
+            command("Command Palette…", "palette"),
+            Separator,
+            command("Load Demo Song", "demo"),
+            command("New Session with a Simple Synth", "startSynth"),
+            Separator,
+            command("User Guide", "userGuide"),
+            command("Report a Problem", "reportProblem"),
+        ],
     },
 ];
 
@@ -298,7 +308,7 @@ mod tests {
         assert_eq!(titles, ["SuperTracker", "File", "Edit", "View", "Transport", "Pattern", "Track", "Instrument", "Window", "Help"]);
         assert_eq!(MENUS.iter().filter(|menu| menu.role == Role::Application).count(), 1);
         // The number of command items in the menu bar.
-        assert_eq!(commands().len(), 100);
+        assert_eq!(commands().len(), 105);
     }
 
     #[test]

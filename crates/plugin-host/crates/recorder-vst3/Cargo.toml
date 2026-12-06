@@ -2,6 +2,7 @@
 name = "st-recorder-vst3"
 description = "ST Recorder: a pass-through VST3 effect that writes what passes through it to a WAV file while its Record parameter is on."
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

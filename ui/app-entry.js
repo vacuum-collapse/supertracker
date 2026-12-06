@@ -231,6 +231,8 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return finishOn(e);
     if (window.STGroups.ofTrack(state.project, state.track)?.collapsed) return false;
     const column = state.column, key = e.key, upper = key.length === 1 ? key.toUpperCase() : '';
+    // Typed values read the character (key), whatever the layout; the piano keys they silence are places (util.js).
+    const pianoKey = window.STUtil.physicalKey(e);
     const noteColumn = app.cursorNoteColumn() || 0;
     const here = entry && entry.column === column && (entry.noteColumn || 0) === noteColumn && entry.track === state.track && entry.row === state.row
         && entry.patternID === pattern().id;
@@ -261,7 +263,7 @@
       }
       if (entry) finishEntry({ advance: false });
       // A piano key in a value column never plays a note.
-      if (state.keyboardPlay && app.keyNotes[key.toLowerCase()] !== undefined && key !== ' ') {
+      if (state.keyboardPlay && app.keyNotes[pianoKey] !== undefined && key !== ' ') {
         e.preventDefault();
         return true;
       }
@@ -326,7 +328,7 @@
         return true;
       }
     }
-    if (/^[0-9]$/.test(key) || state.keyboardPlay && app.keyNotes[key.toLowerCase()] !== undefined && key !== ' ') {
+    if (/^[0-9]$/.test(key) || state.keyboardPlay && app.keyNotes[pianoKey] !== undefined && key !== ' ') {
       e.preventDefault();
       if (/^[0-9]$/.test(key)) app.toast('Type an effect code letter first, then its value (e.g. R4, Y50). ⌘K “Effect codes” lists them.', 'info');
       return true;

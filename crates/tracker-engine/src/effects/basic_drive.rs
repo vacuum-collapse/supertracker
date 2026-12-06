@@ -184,8 +184,10 @@ impl BasicDrive {
             tone: [0.0; 3],
             countdown: 0,
             interval,
-            control_pole: pole(20.0, sample_rate / interval as f64),
-            frame_pole: pole(20.0, sample_rate),
+            // A 5 ms time constant: a step has settled (to 1 %) after about 20 ms. (20 ms
+            // until 0.2.0, which took 100 ms to settle: an automated step was heard gliding.)
+            control_pole: pole(5.0, sample_rate / interval as f64),
+            frame_pole: pole(5.0, sample_rate),
             weight_pole: pole(10.0, sample_rate),
             offset_rate: 1.0 - (-2.0 * PI * 10.0 / sample_rate).exp(),
         }
@@ -269,6 +271,17 @@ impl Processor for BasicDrive {
                 *sample = (dry + (wet - dry) * mix) as f32;
             }
         }
+    }
+
+    fn settle(&mut self) {
+        self.drive.settle();
+        for weight in &mut self.weights {
+            weight.settle();
+        }
+        self.output.settle();
+        self.mix.settle();
+        self.tone_log.settle();
+        self.countdown = 0;
     }
 
     fn reset(&mut self) {

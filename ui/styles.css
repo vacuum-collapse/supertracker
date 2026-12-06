@@ -517,3 +517,17 @@ img,a,svg,canvas { -webkit-user-drag:none; }
 .statusbar > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .statusbar > span:first-child, .statusbar .end { flex:none; }
 .pattern-foot > span:nth-child(2) { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+
+/* The first minute (welcome.js): the welcome panel of a new profile, recent projects, the notice after an unexpected quit. */
+.welcome-panel { position:fixed; left:50%; bottom:64px; transform:translateX(-50%); z-index:60; width:560px; max-width:calc(100vw - 32px); padding:16px 18px 14px; border:1px solid #73624a; border-radius:5px; background:#25241d; box-shadow:0 14px 45px #0009; }
+.welcome-panel header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.welcome-panel h2 { font-size:14px; }
+.welcome-panel p { margin:0 0 12px; line-height:1.6; color:#c9c1ad; }
+.welcome-actions { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
+.welcome-recent { display:flex; flex-direction:column; gap:4px; margin-bottom:12px; }
+.welcome-panel .welcome-keys { margin:0; font-size:11px; color:#9d957f; }
+.recent-projects { display:flex; flex-direction:column; gap:4px; }
+.recent-project { display:flex; align-items:baseline; gap:10px; width:100%; text-align:left; }
+.recent-project span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:#9d957f; }
+.recovery-notice { position:fixed; left:50%; top:54px; transform:translateX(-50%); z-index:60; display:flex; align-items:center; gap:14px; width:720px; max-width:calc(100vw - 32px); padding:10px 14px; border:1px solid #8a6a3a; border-radius:5px; background:#33291a; box-shadow:0 8px 28px #0008; line-height:1.55; }
+.recovery-notice span { flex:1; }

@@ -86,7 +86,7 @@ pub fn install(bridge: &mut BridgeBuilder, options: HostOptions) -> Result<Host>
     if let Some(audio) = &audio {
         crate::areas::samples::install(commands, audio, &options.support, sample_events.clone());
         crate::areas::export::install(commands, audio, &options.support, sample_events.clone());
-        crate::areas::recording::install(commands, audio, &options.support, sample_events);
+        crate::areas::recording::install(commands, audio, &session, &options.support, sample_events);
     }
     // Plug-in hosting that cannot start (no place for its sockets) costs the plug-ins, not the host.
     let plugins = match (&audio, &options.plugins) {
@@ -149,6 +149,9 @@ impl Handshake {
         });
         if self.calls.implements("plugins.recovery") {
             result["pluginRecovery"] = self.area_part("plugins.recovery", Value::Null, &mut warnings);
+        }
+        if self.session.recovered_after_unexpected_quit() {
+            result["recoveredAfterUnexpectedQuit"] = json!(true);
         }
         if !warnings.is_empty() {
             result["warning"] = json!(warnings.join(" "));
@@ -246,7 +249,9 @@ impl External {
 ///    - `{state: "stay", reason?}`: quitting was cancelled (by the person, or because an operation
 ///      such as an export must finish first);
 ///    - `{state: "proceed", project?}`: quit. The host takes the final project, writes the recovery
-///      copy and tells the executable. If that fails the answer is an error, and the interface may
+///      copy and tells the executable. With `discard: true` (the person chose Discard) the unsaved
+///      changes are dropped instead, from the recovery copy too: the next launch opens the file
+///      as it was saved, or a new session when there was no file. If that fails the answer is an error, and the interface may
 ///      repeat it with `force: true` after asking the person.
 /// 3. The executable hears each step through the function given to [`Lifecycle::on_progress`]. An
 ///    interface that has not answered at all after a few seconds is hung: the executable offers to
@@ -305,6 +310,11 @@ pub struct QuitAnswer {
     pub project: Option<Value>,
     /// Quit even if the session cannot be secured.
     pub force: bool,
+    /// Whether `project` has unsaved changes, as the interface knows it (absent: it has if it
+    /// differs from the host's copy).
+    pub dirty: Option<bool>,
+    /// The person chose Discard: the unsaved changes are dropped, also from the recovery copy.
+    pub discard: bool,
 }
 
 impl Lifecycle {
@@ -394,7 +404,9 @@ impl Lifecycle {
                 Ok(json!({}))
             }
             "proceed" => {
-                if let Err(error) = self.session.secure_for_quit(answer.project) {
+                let secured = if answer.discard { self.session.discard_for_quit() } else { self.session.secure_for_quit(answer.project, answer.dirty) };
+                if let Err(error) = secured {
+                    self.session.resume_recovery();
                     if !answer.force {
                         // The question stays open: the interface decides between "keep working" and "quit anyway".
                         self.state().phase = Phase::Deciding;
@@ -404,6 +416,7 @@ impl Lifecycle {
                 }
                 self.state().phase = Phase::Quitting;
                 self.session.stop();
+                self.session.run_quit_hooks();
                 self.report(QuitProgress::Proceed);
                 Ok(json!({ "quitting": true }))
             }

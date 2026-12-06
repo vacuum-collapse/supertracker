@@ -1043,7 +1043,9 @@
   });
 
   // ---------------------------------------------------------------- tracks and song settings
-  method('addTrack', 'Add a track with an optional name and instrument. Sessions have no fixed track limit.', ['name', 'instrument', 'label'], params => {
+  method('addTrack', 'Add a track with an optional name and instrument. Without an instrument the track plays instrument 0, shared with every other track that plays it '
+      + '(the result says so): pass instrument, or call createInstrument {track} / loadSample {track} / loadPlugin {track} to give the track a sound of its own. '
+      + 'Sessions have no fixed track limit.', ['name', 'instrument', 'label'], params => {
     const p = project(); if (p.tracks.length >= LIMITS.tracks) fail(`This session already has ${LIMITS.tracks} tracks.`);
     const name = params.name === undefined ? null : checkName(params.name),
       instrument = params.instrument === undefined ? null : findInstrument(p, params.instrument);
@@ -1066,7 +1068,15 @@
       };
       window.STRoutingProject.appendTrack(target, track, S().uid);
       target.patterns.forEach(pat => pat.steps.push(Array(pat.length).fill(null)));
-      return { track: i, name: track.name };
+      const played = target.instruments[track.instrument], result = { track: i, name: track.name, instrument: { index: track.instrument, name: played?.name || '' } };
+      // No instrument was asked for: the track shares instrument 0. Say so instead of leaving it to be found out.
+      if (instrument === null) {
+        const others = target.tracks.filter(other => other !== track && other.instrument === track.instrument).map(other => other.name);
+        result.note = `No instrument was given, so this track plays instrument 0 (${played?.name || 'Instrument 01'})`
+            + (others.length ? `, shared with ${others.slice(0, 4).join(', ')}${others.length > 4 ? ' and others' : ''}: editing that instrument changes them all. ` : '. ')
+            + `For a sound of its own use createInstrument, loadSample or loadPlugin with track ${i}.`;
+      }
+      return result;
     });
   });
   method('editTrack', 'Change a track: name, mute, solo, volume ("-6 dB" or 0–1.5), pan ("30% L" or -1…1), delaySend/reverbSend ("40%" or 0–1), instrument.', ['track',
@@ -2858,10 +2868,12 @@
 
   // ---------------------------------------------------------------- Polyend Tracker controller
   method('polyendStatus', 'The Polyend Tracker controller link (polyend.status): enabled, connected, session, port, error, device {fwVersion, buildId, protoMajor, '
-      + 'protoMinor, serial, caps, maxPayload} or null, and state "updating" while the Tracker restarts into new firmware.', [], async () => {
+      + 'protoMinor, serial, caps, maxPayload} or null, model "original" | "plus" | "mini" with modelName (from the suffix of device.fwVersion: none, -plus, -mini; absent when '
+      + 'unknown), usbModel (from the USB ids; absent for a port set by hand), modelNote (only when those two disagree or the model is unknown), and state "updating" '
+      + 'while the Tracker restarts into new firmware.', [], async () => {
     try { return await S().request('polyend.status', {}); } catch (error) { fail(`Could not read the Polyend Tracker status: ${error.message || error}`); }
   });
-  method('polyendFirmwareUpdate', 'Send a controller firmware .ptf (path: the file, or a folder: its newest PolyendTracker_STC_*.ptf; no path: the folder set in '
+  method('polyendFirmwareUpdate', 'Send a controller firmware .ptf (path: the file, or a folder: its newest image for the connected model, PolyendTracker_STC_*.ptf, TrackerPlus_STC_*.ptf or TrackerMini_STC_*.ptf; no path: the folder set in '
       + 'Settings) to the connected Polyend Tracker over USB, store it on the Tracker\'s SD card and, unless flash is false, start the Tracker\'s own update '
       + '(it counts down 5 s; a key on the Tracker cancels). Needs controller firmware 0.1.1 or later on the Tracker. Returns when the file is stored (flash: false) '
       + 'or the Tracker reported that it is flashing, with the final state: {name, size, path, state ("done", "flashing" or "cancelled"), sent, total, reason?}. '

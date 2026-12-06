@@ -128,6 +128,12 @@ struct Shared {
     skip: AtomicU64,
     start_frame: AtomicI64,
     end_frame: AtomicI64,
+    /// Where the song was at the take's first frame (`i64::MIN`: the transport did not play).
+    start_song_frame: AtomicI64,
+    /// A take that began while the transport was stopped: the source frame at which playback
+    /// first began during the take, and the song frame it began at (`i64::MIN`: it never did).
+    play_frame: AtomicI64,
+    play_song_frame: AtomicI64,
     captured: AtomicU64,
     dropped: AtomicU64,
     /// Peak of the captured audio since the last reading (`f32` bits), per channel.
@@ -145,16 +151,40 @@ impl Tap {
     /// The next block of the source: `left.len()` frames starting at frame `time` of the
     /// source's clock. Real-time safe.
     pub fn capture(&self, time: u64, left: &[f32], right: &[f32]) {
+        self.capture_at(time, None, left, right);
+    }
+
+    /// As [`Tap::capture`], with the song's position: `playing` is `(source frame, song frame)`
+    /// of the first frame of this render call at which the transport played (`None` when it
+    /// did not play in this call). The take remembers where in the song its first frame is, or,
+    /// when it began before playback did, where playback began in it ([`Finished::song_start_frame`],
+    /// [`Finished::playback`]). Real-time safe.
+    pub fn capture_at(&self, time: u64, playing: Option<(u64, i64)>, left: &[f32], right: &[f32]) {
         let shared = &*self.shared;
         match shared.state.load(Ordering::Acquire) {
             ARMED => {
                 shared.start_frame.store(time as i64, Ordering::Release);
+                match playing {
+                    Some((frame, song)) if frame <= time => shared.start_song_frame.store(song + (time - frame) as i64, Ordering::Release),
+                    Some((frame, song)) => {
+                        shared.play_song_frame.store(song, Ordering::Release);
+                        shared.play_frame.store(frame as i64, Ordering::Release);
+                    }
+                    None => {}
+                }
                 // The take may have been ended before its first block: then nothing is captured.
                 if shared.state.compare_exchange(ARMED, RECORDING, Ordering::AcqRel, Ordering::Acquire).is_err() {
                     return;
                 }
             }
-            RECORDING => {}
+            RECORDING => {
+                if let Some((frame, song)) = playing {
+                    if shared.start_song_frame.load(Ordering::Relaxed) == i64::MIN && shared.play_frame.load(Ordering::Relaxed) == i64::MIN {
+                        shared.play_song_frame.store(song, Ordering::Release);
+                        shared.play_frame.store(frame as i64, Ordering::Release);
+                    }
+                }
+            }
             STOPPING => {
                 shared.end_frame.store(time as i64, Ordering::Release);
                 shared.state.store(STOPPED, Ordering::Release);
@@ -197,6 +227,13 @@ pub struct Finished {
     pub start_frame: Option<i64>,
     /// The source's frame after the last one captured.
     pub end_frame: Option<i64>,
+    /// The song frame (the engine's transport frame) that the file's first frame belongs to,
+    /// when the transport played as the take began. For an input take this is what was heard
+    /// when the file's first frame was played: the skipped frames are the latency.
+    pub song_start_frame: Option<i64>,
+    /// A take that began while the transport was stopped: `(frame of the file, song frame)` at
+    /// which playback first began during the take.
+    pub playback: Option<(i64, i64)>,
     /// Frames lost because the writer fell behind, or the reason the take is incomplete.
     pub dropped: u64,
     pub problem: Option<String>,
@@ -231,6 +268,9 @@ impl Recording {
             skip: AtomicU64::new(skip_frames),
             start_frame: AtomicI64::new(i64::MIN),
             end_frame: AtomicI64::new(i64::MIN),
+            start_song_frame: AtomicI64::new(i64::MIN),
+            play_frame: AtomicI64::new(i64::MIN),
+            play_song_frame: AtomicI64::new(i64::MIN),
             captured: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             peaks: [AtomicU64::new(0), AtomicU64::new(0)],
@@ -341,6 +381,14 @@ impl Recording {
             channels: self.channels,
             start_frame: frame(&shared.start_frame).map(|start| start + self.skipped as i64),
             end_frame: frame(&shared.end_frame),
+            song_start_frame: frame(&shared.start_song_frame),
+            // Frame `n` of the file was played against what the output put out at source frame
+            // `start + n` (the skipped frames are the latency), so playback that began at
+            // source frame `play` began at frame `play - start` of the file.
+            playback: match (frame(&shared.start_frame), frame(&shared.play_frame), frame(&shared.play_song_frame)) {
+                (Some(start), Some(play), Some(song)) => Some(((play - start).max(0), song)),
+                _ => None,
+            },
             dropped,
             problem,
         }
@@ -361,6 +409,43 @@ impl Drop for Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_take_knows_where_in_the_song_it_began_or_where_playback_began_in_it() {
+        let take = |name: &str, skip: u64| {
+            let path = std::env::temp_dir().join(format!("st-audio-take-{name}-{}.wav", std::process::id()));
+            let _ = std::fs::remove_file(&path);
+            (Recording::start(&path, 48_000, 2, skip).unwrap(), path)
+        };
+        let silence = [0.0f32; 256];
+        // The song already plays: the render call that begins at source frame 4 096 plays song
+        // frame 96 000 at its first frame, and the tap's first block starts 128 frames into it.
+        let ((recording, tap), path) = take("playing", 0);
+        tap.capture_at(4_224, Some((4_096, 96_000)), &silence, &silence);
+        tap.capture_at(4_480, Some((4_480, 96_384)), &silence, &silence);
+        let finished = recording.finish(Duration::from_millis(1));
+        assert_eq!((finished.start_frame, finished.song_start_frame, finished.playback), (Some(4_224), Some(96_128), None));
+        let _ = std::fs::remove_file(path);
+        // The take begins while the song is stopped; playback begins 512 frames later, at song
+        // frame 24 000 (not at the start of a render call). A later loop back does not move it.
+        // The latency left out of an input take (100 frames) does not move it either.
+        for skip in [0, 100] {
+            let ((recording, tap), path) = take("stopped", skip);
+            tap.capture_at(1_000, None, &silence, &silence);
+            tap.capture_at(1_256, Some((1_512, 24_000)), &silence, &silence);
+            tap.capture_at(1_512, Some((1_512, 24_000)), &silence, &silence);
+            tap.capture_at(1_768, Some((1_768, 0)), &silence, &silence);
+            let finished = recording.finish(Duration::from_millis(1));
+            assert_eq!((finished.start_frame, finished.song_start_frame, finished.playback), (Some(1_000 + skip as i64), None, Some((512, 24_000))));
+            let _ = std::fs::remove_file(path);
+        }
+        // Playback begins inside the render call the take begins in.
+        let ((recording, tap), path) = take("same-call", 0);
+        tap.capture_at(2_000, Some((2_064, 48_000)), &silence, &silence);
+        let finished = recording.finish(Duration::from_millis(1));
+        assert_eq!((finished.song_start_frame, finished.playback), (None, Some((64, 48_000))));
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn the_ring_carries_frames_in_order_and_refuses_what_does_not_fit() {
@@ -422,6 +507,7 @@ mod tests {
             let expected = (1_100 + index) as f32 / 100_000.0;
             assert!((left - expected).abs() < 1e-6 && (right + expected).abs() < 1e-6, "frame {index}");
         }
+        assert_eq!((finished.song_start_frame, finished.playback), (None, None), "the transport never played");
         // A take whose source never ran is an empty file, without waiting.
         let empty = std::env::temp_dir().join(format!("st-audio-take-empty-{}.wav", std::process::id()));
         let _ = std::fs::remove_file(&empty);

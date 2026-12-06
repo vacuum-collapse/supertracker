@@ -31,6 +31,11 @@
     return ordered(rawSections()).filter(section => section[0] !== CONTROLLER_SECTION || section[1].length);
   }
 
+  // Keys that act by position, written as on a US keyboard: shown with the user's own key labels where the
+  // browser knows the layout (platform-keys.js), else as they are, with a note under the reference.
+  const P = text => window.STPlatformKeys?.positionLabel?.(text) ?? text;
+  const positionNote = () => window.STPlatformKeys ? window.STPlatformKeys.positionNote() : '';
+
   function rawSections() {
     return [['Patterns, tracks & instruments',
         [['Previous / next pattern', '⌘[ / ⌘]'], ['Previous / next instrument', '⌘⇧[ / ⌘⇧]'],
@@ -49,8 +54,8 @@
             [['Delay & reverb returns', '⌘⇧X'], ['Choose / adjust', '↑↓ / ←→ (⇧ coarse, ⌥ fine)'],
                 ['Type value / reset', 'Return / 0']]],
         ['Getting around',
-            [['Command palette', '⌘K'], ['Pattern / Instrument / Browser', '⌘1 / ⌘2 / ⌘3'],
-                ['Mixer / Automation / Song', '⌘4 / ⌘5 / ⌘6'], ['Recording', '⌘7'],
+            [['Command palette', '⌘K'], ['Pattern / Instrument / Browser', `⌘${P('1')} / ⌘${P('2')} / ⌘${P('3')}`],
+                ['Mixer / Automation / Song', `⌘${P('4')} / ⌘${P('5')} / ⌘${P('6')}`], ['Recording', `⌘${P('7')}`],
                 ['Next / previous workspace section', 'F6 / ⇧F6'], ['Move within lists / control groups', 'Arrows'],
                 ['Next control in section', 'Tab'], ['Close / stop / panic', 'Escape'],
                 ['Find in current view · instrument control', '⌘F'],
@@ -76,7 +81,7 @@
                 ['Select steps', '⇧ + arrows'], ['Copy / cut / paste', '⌘C / ⌘X / ⌘V'],
                 ['Repeat phrase to pattern end', '⌘D'], ['Transpose & hear · semitone / octave', '⌥↑↓ / ⌥⇧↑↓'],
                 ['Insert / remove row', 'Insert or ⇧Return / ⇧Delete'], ['Clear selection', 'Delete'],
-                ['Choose step effect (FX column)', 'Enter'], ['Edit step down / up', '{ / }'],
+                ['Choose step effect (FX column)', 'Enter'], ['Edit step down / up', `${P('{')} / ${P('}')}`],
                 ['Follow playback', '⌥F'], ['Song scroll: grid runs through the song', '⌥⇧F'], ['Automation panel under the grid: open / focus', '⌥⇧A'], ['Loop selected rows / stop looping', '⌥⇧L'],
                 ['Mute / solo track', '⌥M / ⌥S'], ['Unmute all, clear solo', '⌥⇧M'],
                 ['Automate parameter…', '⌥P / right-click'], ['Select all steps', '⌘A'],
@@ -111,8 +116,9 @@
                 ['Find playback mode actions', '⌘K → Playback mode'],
                 ['Arm recording + keyboard piano', '⌘R / R (piano off)'],
                 ['Open audio recorder / start / stop capture', '⌘⇧R'], ['Toggle keyboard piano', '⌘P'],
-                ['Lower octave notes', 'Z S X D C V G B H N J M'], ['Upper octave notes', 'Q 2 W 3 E R 5 T 6 Y 7 U'],
-                ['Octave down / up', '[ / ]'], ['Note off / cut step · also OFF / CUT below the grid', '1 / ⇧1 (note column)'],
+                ['Lower octave notes', P('Z S X D C V G B H N J M')], ['Upper octave notes', P('Q 2 W 3 E R 5 T 6 Y 7 U')],
+                ['Octave down / up', `${P('[')} / ${P(']')}`],
+                ['Note off / cut step · also OFF / CUT below the grid', `${P('1')} / ⇧${P('1')} (note column)`],
                 ['Show / hide the optional Gate column', '⌘K “Gate column” · Gate button'],
                 ['Audition selected note (note column)', 'Enter']]],
         ['Typing values · pattern grid',
@@ -187,7 +193,8 @@
         + `in rows; while it is shown, key release during playback records the held length, and notes entered in one `
         + `tracker step share a gate that ends when the last chord key is released. Key, scale and chord are saved with the song. Scale degrees mode plays only notes in `
         + `key, one degree per key. Note repeat and the arpeggiator are for live playing; while recording is armed, `
-        + `keys enter notes normally. In the sample editor letters play notes while the keyboard piano is on.</div>`, '', {
+        + `keys enter notes normally. In the sample editor letters play notes while the keyboard piano is on.`
+        + `${positionNote() ? ' ' + positionNote() : ''}</div>`, '', {
       kind: 'help'
     });
     const filter = $('#help-search');

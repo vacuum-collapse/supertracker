@@ -60,7 +60,33 @@
 
   // ---- Session and device state --------------------------------------------------------------------------
   // state: 'updating' while the Tracker restarts into new firmware (polyend.status), else ''.
-  const session = { enabled: false, connected: false, id: null, device: null, port: '', error: '', state: '' };
+  // model: 'original' | 'plus' | 'mini' | '' (polyend.status model: the suffix of HELLO_ACK.fwVersion; '' = unknown);
+  // modelName / usbModel / modelNote: as polyend.status gives them ('' when absent).
+  const session = { enabled: false, connected: false, id: null, device: null, port: '', error: '', state: '', model: '', modelName: '', usbModel: '', modelNote: '' };
+  /* The three Trackers the controller firmware builds for (crates/st-polyend/src/model.rs has the same table). The
+     Original Tracker is the one in daily use; the Tracker+ and Tracker Mini firmware is tested in emulation only. */
+  const MODELS = { original: { name: 'Original Tracker', short: 'Original', suffix: '', deviceKeys: 'Shift + Config' },
+    plus: { name: 'Tracker+', short: 'Tracker+', suffix: '-plus', deviceKeys: 'Shift + Config' },
+    mini: { name: 'Tracker Mini', short: 'Mini', suffix: '-mini', deviceKeys: 'Shift + Menu' } };
+  /** The leading x.y.z of a firmware version text ("0.1.8", "0.1.8-plus", "0.1.10-mini") as numbers and what follows it; null: not a version. */
+  function fwVersionParts(text) {
+    const m = /^(\d+)\.(\d+)\.(\d+)(.*)$/.exec(String(text ?? '').trim());
+    return m ? { numbers: [Number(m[1]), Number(m[2]), Number(m[3])], suffix: m[4] } : null;
+  }
+  /** The model a HELLO_ACK.fwVersion names: no suffix = original, -plus, -mini; '' for anything else. */
+  function modelOfVersion(text) {
+    const parts = fwVersionParts(text);
+    return parts ? Object.keys(MODELS).find(key => MODELS[key].suffix === parts.suffix) || '' : '';
+  }
+  /** The keys that open the firmware's Device screen: Shift + Config; the Mini has no Config key: Shift + Menu. */
+  const deviceKeys = () => (MODELS[session.model] || MODELS.original).deviceKeys;
+  /* HELLO_ACK.caps: the Tracker Mini has neither PADS nor LEDS. No device, or one without a caps number: as the
+     Original Tracker (pads and LEDs). */
+  const hasCap = bit => { const caps = session.device?.caps; return !Number.isInteger(caps) || (caps & bit) !== 0; };
+  const deviceHasPads = () => hasCap(enums.Caps.PADS);
+  const deviceHasLeds = () => hasCap(enums.Caps.LEDS);
+  // The one empty PAD_MAP a device without pads gets went out since the device's caches were last empty.
+  let padlessSent = false;
   const device = { screen: enums.Screen.STANDBY, screenFlags: 0, cursor: null, cursorAt: -Infinity, editMode: false };
   const hooks = { session: [], end: [], tick: [], loaded: [], undo: [], screen: [], status: [] };
   function hook(name, fn) {
@@ -218,6 +244,12 @@
     session.error = payload.error ? String(payload.error) : '';
     session.device = payload.device && typeof payload.device === 'object' ? { ...payload.device } : null;
     session.state = payload.state ? String(payload.state) : '';
+    // The host names the model; a status without it (an older host) is read from the firmware version's suffix.
+    session.model = MODELS[payload.model] ? String(payload.model) : payload.model === undefined || payload.model === null ? modelOfVersion(session.device?.fwVersion) : '';
+    if (!session.device) session.model = '';
+    session.modelName = payload.modelName ? String(payload.modelName) : '';
+    session.usbModel = MODELS[payload.usbModel] ? String(payload.usbModel) : '';
+    session.modelNote = payload.modelNote ? String(payload.modelNote) : '';
     const fresh = session.connected && (!was || session.id !== oldId);
     if (fresh) startSession(was);
     if (!session.connected && was) endSession();
@@ -226,6 +258,7 @@
   }
   // The device's caches are empty: everything is sent again, in PROTOCOL.md section 3 order (resource order).
   function resetCaches() {
+    padlessSent = false;
     sentCache.clear();
     for (const entry of resources.values()) { entry.invalid = true; entry.lastStamp = undefined; }
     queue.length = 0;
@@ -236,7 +269,10 @@
     settleDialogs();
     runHooks('session', true);
     if (!fallbackTimer && typeof setInterval === 'function') fallbackTimer = setInterval(() => tick('fallback'), 1000);
-    if (!wasConnected) S()?.toast?.(`Polyend Tracker connected${session.device?.fwVersion ? ` (firmware ${session.device.fwVersion})` : ''}`);
+    if (!wasConnected) {
+      const what = [session.modelName, session.device?.fwVersion ? `firmware ${session.device.fwVersion}` : ''].filter(Boolean).join(', ');
+      S()?.toast?.(`Polyend Tracker connected${what ? ` (${what})` : ''}`);
+    }
   }
   function endSession() {
     resetCaches();
@@ -526,8 +562,18 @@
   // ---- Pads ----------------------------------------------------------------------------------------------
   /* 48 pads, pad 0 top left. Notes: the stock pad board: pad -> scale degree
      {36…47, 24…35, 12…23, 0…11}, so the bottom row is the lowest; the degree plays like keyboard pads:
-     the pads' own octave (prefs.padOctave) and the app's root, consecutive notes of its scale. A sliced current instrument: pad n = slice n. */
+     the pads' own octave (prefs.padOctave) and the app's root, consecutive notes of its scale. A sliced current instrument: pad n = slice n.
+     A device without pads (the Tracker Mini: HELLO_ACK.caps has no PADS) gets no notes, one without pad LEDs (no LEDS)
+     no LED levels. PAD_MAP itself still goes out, once per session (and again after a RESYNC), with that empty content:
+     the firmware leaves Standby only after every message of the first burst arrived, PAD_MAP among them. After that
+     one a device without pads gets no PAD_MAP, whatever changes the pads (scale, octave, a sliced instrument). */
   function padNotes() {
+    const map = padNotesFor();
+    if (!deviceHasPads()) return { mode: enums.PadMode.NOTES, notes: new Array(48).fill(NONE8), leds: new Array(48).fill(0) };
+    if (!deviceHasLeds()) map.leds.fill(0);
+    return map;
+  }
+  function padNotesFor() {
     const state = st(), p = P(), inst = p?.instruments[state.instrument];
     const notes = new Array(48).fill(NONE8), leds = new Array(48).fill(0);
     if (inst?.type === 'sample' && inst.mode === 'slice') {
@@ -554,6 +600,10 @@
   }
   let padRev = 0, padData = '';
   resource('PAD_MAP', () => {
+    if (!deviceHasPads()) {
+      if (padlessSent) return [];
+      padlessSent = true;
+    }
     const map = padNotes(), data = [...map.notes, ...map.leds], key = map.mode + ':' + data.join(',');
     if (key !== padData) { padData = key; padRev = (padRev + 1) & 0xff; }
     return [['PAD_MAP', { mode: map.mode, rev: padRev, data }, 'pads']];
@@ -952,9 +1002,10 @@
   hook('session', fresh => { if (fresh) endTrackerArm(); });
   /** Firmware that keeps writing edit-mode pads while the app is armed (0.1.2, protocol 1.2): no host write. */
   function fwAtLeast(major, minor, patch) {
-    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(session.device?.fwVersion || ''));
-    if (!m) return false;
-    const v = [Number(m[1]), Number(m[2]), Number(m[3])], want = [major, minor, patch];
+    // The leading x.y.z only: "0.1.8-plus" and "0.1.8-mini" are 0.1.8.
+    const parts = fwVersionParts(session.device?.fwVersion);
+    if (!parts) return false;
+    const v = parts.numbers, want = [major, minor, patch];
     for (let i = 0; i < 3; i++) if (v[i] !== want[i]) return v[i] > want[i];
     return true;
   }
@@ -1084,6 +1135,6 @@
     on, send, resource, invalidate, tick, soon, receive, status, projectLoaded, resync, hook, payloadLimit, chunks,
     edit, gesture, labelled, gestures, publishNow, publishStats: pub, refreshApp, toast, progress, hideToast, mirrorToast, unmirrored, dialog, closeDialog, textInput,
     activePattern, patternById, projectStamp, padNotes, instrumentKind, releasePads, auditionEdit, stopAudition, auditionOn,
-    followEditMode, recArmSetting, recArm, devicePadsWrite, deviceEditModeSet, deviceKeepsCursorSet, deviceOverview, deviceOverviewNotes, fwAtLeast, get editGeneration() { return editGeneration; }, GESTURE_MS
+    followEditMode, recArmSetting, recArm, devicePadsWrite, deviceEditModeSet, deviceKeepsCursorSet, deviceOverview, deviceOverviewNotes, fwAtLeast, fwVersionParts, modelOfVersion, MODELS, deviceKeys, deviceHasPads, deviceHasLeds, get editGeneration() { return editGeneration; }, GESTURE_MS
   });
 })();

@@ -37,6 +37,7 @@ async function settle() { for (let i = 0; i < 40; i++) await Promise.resolve(); 
     const answers = h.answers();
     assert.deepEqual(answers.map(answer => answer.state), ['deciding', 'proceed']);
     assert.equal(answers[1].project.name, 'Last session');
+    assert.equal(answers[1].dirty, false, 'the host is told that the final project has no unsaved changes');
     assert.equal(h.ST.state.modal, null, 'a saved session quits without a question');
     h.ask(); await settle();
     assert.equal(h.answers().length, 4, 'the next request is answered afresh');
@@ -59,9 +60,11 @@ async function settle() { for (let i = 0; i < 40; i++) await Promise.resolve(); 
     h.ask(); await settle(); h.element('#unsaved-discard').click(); await settle();
     const answers = h.answers();
     assert.deepEqual(answers.map(answer => answer.state), ['deciding', 'proceed']);
-    assert.equal(answers[1].project.name, 'Last session', 'discarded changes still reach the recovery copy');
+    // 0.2.1: Discard means discard. The project is not handed to the host; the host is told to drop the
+    // unsaved changes from its recovery copy too, so they are not back at the next launch.
+    assert.equal(answers[1].discard, true); assert.equal('project' in answers[1], false, 'discarded changes do not reach the recovery copy');
     assert.equal(h.calls.some(call => call.command === 'project.save'), false);
-    console.log('PASS Discard quits without saving, with the project handed to the host for its recovery copy');
+    console.log('PASS Discard quits without saving and tells the host to drop the changes from the recovery copy');
   }
   {
     const h = harness(); h.ST.state.dirty = true;

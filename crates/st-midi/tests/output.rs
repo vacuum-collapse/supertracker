@@ -8,6 +8,12 @@ use serde_json::json;
 use st_midi::memory::{MemoryPorts, Sent};
 use st_midi::{ClockSettings, InputRouting, MidiOptions, MidiService, ReturnCompensation};
 
+/// The settings of a profile that 0.2.0 wrote: clock goes to every output that was not unticked.
+/// (A new profile sends none and only to ticked outputs: `clock_is_off_until_it_is_turned_on`.)
+fn settings_of_0_2_0(enabled: bool) -> ClockSettings {
+    serde_json::from_value(json!({ "enabled": enabled, "devices": {} })).unwrap()
+}
+
 fn wait_for(what: &str, mut condition: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !condition() {
@@ -116,8 +122,8 @@ fn clock_follows_the_transport_position_stream() {
                 Ok(())
             }
         }),
-        // The user turned the clock off before (it is on when no choice was ever stored).
-        clock_settings: ClockSettings { enabled: false, ..ClockSettings::default() },
+        // The user turned the clock off before.
+        clock_settings: settings_of_0_2_0(false),
         ..MidiOptions::in_memory(&ports)
     })
     .unwrap();
@@ -194,7 +200,7 @@ fn clock_settings_survive_and_follow_hot_plug() {
     let ports = MemoryPorts::new();
     ports.add_output(500, "Synth A");
     let mut stored = ClockSettings { enabled: true, ..ClockSettings::default() };
-    stored.apply(&serde_json::from_value(json!({"devices": [{"id": 700, "transport": true}, {"id": 500, "clock": false}]})).unwrap());
+    stored.apply(&serde_json::from_value(json!({"devices": [{"id": 700, "clock": true, "transport": true}, {"id": 500, "clock": false}]})).unwrap());
     let service = MidiService::new(MidiOptions { clock_settings: stored, ..MidiOptions::in_memory(&ports) }).unwrap();
     assert!(!service.host().clock_active(), "the only output present does not want clock");
     // The device the stored choice names is plugged in later: it gets clock and transport.
@@ -215,18 +221,45 @@ fn clock_settings_survive_and_follow_hot_plug() {
     assert!(!failing.clock_status().enabled && !failing.host().clock_active());
 }
 
-/// Without a stored choice the clock is sent (to every output, without Start/Stop); a stored
-/// "off" is kept.
+/// A new profile sends no clock. Turned on, it goes only to the outputs that were ticked, also
+/// when another output is plugged in later. Settings from 0.2.0 keep sending to every output.
 #[test]
-fn clock_is_on_until_it_is_turned_off() {
+fn clock_is_off_until_it_is_turned_on_and_goes_only_to_ticked_outputs() {
     let ports = MemoryPorts::new();
     ports.add_output(500, "Synth A");
+    ports.add_output(600, "Synth B");
     let fresh = MidiService::new(MidiOptions::in_memory(&ports)).unwrap();
     let status = fresh.clock_status();
-    assert!(status.enabled && status.devices.len() == 1 && status.devices[0].clock && !status.devices[0].transport);
+    assert!(!status.enabled && status.devices.len() == 2 && status.devices.iter().all(|device| !device.clock && !device.transport));
+    assert!(!fresh.host().clock_active());
+    let pulses = |service: &MidiService| {
+        ports.clear_sent();
+        let mut midi = service.render_output();
+        midi.begin_block(service.clock().now(), 4800, 48_000.0);
+        midi.clock(0.0, false, 120.0);
+        std::thread::sleep(Duration::from_millis(150));
+        (ports.sent_messages(500).len(), ports.sent_messages(600).len())
+    };
+    assert_eq!(pulses(&fresh), (0, 0), "nothing while stopped, nothing at all");
+    // "Send MIDI clock" alone ticks no output: still nothing leaves.
+    let status = fresh.clock_command(serde_json::from_value(json!({"enabled": true})).unwrap()).unwrap();
+    assert!(status.enabled && status.devices.iter().all(|device| !device.clock));
+    assert!(!fresh.host().clock_active());
+    assert_eq!(pulses(&fresh), (0, 0));
+    // One output is ticked: it gets the clock, the other none.
+    fresh.clock_command(serde_json::from_value(json!({"devices": [{"id": 600, "clock": true}]})).unwrap()).unwrap();
     assert!(fresh.host().clock_active());
-    let stored: ClockSettings = serde_json::from_value(json!({"enabled": false})).unwrap();
-    let off = MidiService::new(MidiOptions { clock_settings: stored, ..MidiOptions::in_memory(&ports) }).unwrap();
+    let (a, b) = pulses(&fresh);
+    assert!(a == 0 && b >= 4, "Synth A {a}, Synth B {b}");
+    ports.add_output(700, "Plugged in later");
+    assert!(fresh.refresh_devices());
+    assert!(!fresh.clock_status().devices.iter().find(|device| device.id == 700).unwrap().clock);
+
+    // 0.2.0's settings: on, to every output; a stored "off" is kept.
+    let before = MidiService::new(MidiOptions { clock_settings: settings_of_0_2_0(true), ..MidiOptions::in_memory(&ports) }).unwrap();
+    assert!(before.clock_status().enabled && before.clock_status().devices.iter().all(|device| device.clock && !device.transport));
+    assert!(before.host().clock_active());
+    let off = MidiService::new(MidiOptions { clock_settings: settings_of_0_2_0(false), ..MidiOptions::in_memory(&ports) }).unwrap();
     assert!(!off.clock_status().enabled && !off.host().clock_active() && off.clock_status().devices[0].clock);
 }
 

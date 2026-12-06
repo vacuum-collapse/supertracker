@@ -1378,7 +1378,10 @@ impl Inputs {
             (Some(uid), _) => Some(uid.clone()),
             (None, Some(0)) => Some(NULL_DEVICE.to_string()),
             (None, Some(id)) if id == device_id(NULL_TONE_INPUT) && state.wanted.as_deref() == Some(NULL_TONE_INPUT) => Some(NULL_TONE_INPUT.to_string()),
-            (None, Some(id)) => Some(crate::device::system::list().inputs.into_iter().find(|device| device.id == id).ok_or("That audio input is not connected.")?.uid),
+            // The id is one the interface was shown: the last listing has it, unless the device came since.
+            (None, Some(id)) => Some(
+                crate::device::system::list_cached().inputs.into_iter().find(|device| device.id == id).or_else(|| crate::device::system::list().inputs.into_iter().find(|device| device.id == id)).ok_or("That audio input is not connected.")?.uid,
+            ),
             (None, None) => None,
         };
         if let Some(uid) = chosen {

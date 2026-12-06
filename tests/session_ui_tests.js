@@ -37,6 +37,10 @@ async function run(){
       assert.equal(h.ST.state.dirty,false);
       if(native){const sent=h.calls.filter(x=>x.command==='engine.project');assert.ok(sent.length>0);assertBlank(sent.at(-1).payload.project);}
       const blank=h.ST.state.project;
+      // 0.2.1: "Start empty with a simple synth": a blank session whose one instrument sounds at once (the wavetable synth on a saw wave).
+      await h.ST.projectAction('synth');assert.equal(h.ST.state.project.tracks.length,1);assert.equal(h.ST.state.project.instruments.length,1);
+      {const synth=h.ST.state.project.instruments[0];assert.equal(synth.name,'Synth 01');assert.equal(synth.type,'sample');assert.equal(synth.mode,'wavetable');assert.match(synth.samplePath,/^builtin:wavetables\/Basic\/Saw/);
+       assert.equal(h.ST.state.project.tracks[0].instrument,0);assert.equal(h.ST.state.dirty,false);assert.ok(h.ST.state.project.patterns[0].steps[0].every(step=>step===null));}
       await h.ST.projectAction('demo');assert.equal(h.ST.state.project.tracks.length,8);assert.equal(h.ST.state.project.patterns.length,2);
       assert.ok(h.ST.state.project.patterns.some(pattern=>pattern.steps.some(lane=>lane.some(step=>step?.note>=0))));
       h.ST.state.dirty=false;await h.ST.projectAction('new');assertBlank(h.ST.state.project);assert.notEqual(h.ST.state.project,blank);

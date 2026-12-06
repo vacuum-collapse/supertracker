@@ -2,6 +2,7 @@
 name = "stpc-container"
 description = "SuperTracker plug-in container: the supertracker-plugin-container executable and its plug-in format backends."
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

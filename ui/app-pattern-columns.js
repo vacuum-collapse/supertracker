@@ -33,6 +33,9 @@
   const SOURCE_TYPES = {
     sample: ['SMP', 'Sampler'],
     wavetable: ['WTB', 'Wavetable'],
+    // A plug-in instrument (type "plugin"; "au" in projects of early versions). Without its own entry the
+    // header fell back to the sampler's badge.
+    plugin: ['PLG', 'Plug-in'],
     au: ['PLG', 'Plug-in'],
     midi: ['MIDI', 'External MIDI']
   };
@@ -225,6 +228,7 @@
   }
 
   Object.assign(app, {
+    trackSource,
     trackSilenced, setPerfToolbarOpen, fxText, patternColumns, patternGroupHeaders, patternColumnHeader,
     patternColumnCell, columnFor, showsGroupRow
   });

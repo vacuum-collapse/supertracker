@@ -44,7 +44,7 @@
   // "+ Wavetable": a sampler in Wavetable mode on the built-in Saw table, ready to play.
   function addWavetableInstrument(table = 'Saw', group = 'Basic') {
     const id = state.project.instruments.length,
-      preset = app.wavetableInstrument(id, `Wavetable ${String(id).padStart(2, '0')}`, table, group);
+      preset = app.wavetableInstrument(id, `Wavetable ${String(id + 1).padStart(2, '0')}`, table, group);
     return addInstrument('sample', preset, 'add wavetable instrument');
   }
 

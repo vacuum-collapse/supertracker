@@ -1,6 +1,6 @@
 //! Standard MIDI File reader and conversion to a project.
 
-use super::{clamp, MAX_EVENTS, MAX_FILE_BYTES, MAX_IMPORT_ROWS};
+use super::{clamp, LINES_PER_BEAT_TAG, MAX_EVENTS, MAX_FILE_BYTES, MAX_IMPORT_ROWS};
 use crate::error::{Error, Result};
 use crate::model::instrument::builtin_wavetable;
 use crate::model::pattern::MAX_GATE;
@@ -80,6 +80,8 @@ struct FileContents {
     events: Vec<Event>,
     track_names: BTreeMap<usize, String>,
     end_tick: i64,
+    /// Rows per beat of the project a SuperTracker export was written from (its conductor's tag).
+    lines_per_beat: Option<i64>,
     warnings: Vec<String>,
 }
 
@@ -102,7 +104,9 @@ type PacketKey = (i64, usize, usize, i64, i64, i64, i64, i64);
 struct Tempo {
     tick: i64,
     micros: i64,
-    seconds: f64,
+    /// Elapsed time at `tick`, in ticks of the first tempo. Within the first tempo this is the tick
+    /// itself, so a file with one tempo keeps exact integer positions.
+    scaled: f64,
 }
 
 struct Lane {
@@ -141,6 +145,7 @@ fn parse(bytes: &[u8]) -> Result<FileContents> {
     let mut names = BTreeMap::new();
     let (mut track_index, mut end_tick, mut sysex_count) = (0usize, 0i64, 0usize);
     let mut warnings = Vec::new();
+    let mut lines_per_beat = None;
     while track_index < tracks {
         let id = reader.take(4)?;
         let size = reader.big(4)?;
@@ -211,6 +216,13 @@ fn parse(bytes: &[u8]) -> Result<FileContents> {
                         let name = String::from_utf8(data.to_vec()).unwrap_or_else(|_| data.iter().map(|byte| char::from(*byte)).collect());
                         names.insert(track_index, name);
                     }
+                    0x7f => {
+                        let data = track.take(length)?;
+                        let tagged = data.strip_prefix(LINES_PER_BEAT_TAG).and_then(|digits| std::str::from_utf8(digits).ok()).and_then(|digits| digits.parse::<i64>().ok());
+                        if let Some(value) = tagged.filter(|value| (1..=32).contains(value)) {
+                            lines_per_beat = Some(value);
+                        }
+                    }
                     _ => track.skip(length)?,
                 }
             } else if status == 0xf0 || status == 0xf7 {
@@ -236,16 +248,15 @@ fn parse(bytes: &[u8]) -> Result<FileContents> {
     }
     // Stable: events at one tick keep their file order.
     events.sort_by_key(|event| event.tick);
-    Ok(FileContents { format, division: division as i64, events, track_names: names, end_tick, warnings })
+    Ok(FileContents { format, division: division as i64, events, track_names: names, end_tick, lines_per_beat, warnings })
 }
 
-fn tempo_map(events: &[Event], division: i64) -> Vec<Tempo> {
-    let mut result = vec![Tempo { tick: 0, micros: 500_000, seconds: 0.0 }];
+fn tempo_map(events: &[Event]) -> Vec<Tempo> {
+    let mut result = vec![Tempo { tick: 0, micros: 500_000, scaled: 0.0 }];
     for event in events.iter().filter(|event| event.status == 0xff && event.a == 0x51) {
         let value = event.data.iter().fold(0i64, |value, byte| (value << 8) | i64::from(*byte));
         let last = &result[result.len() - 1];
-        let seconds = last.seconds + (event.tick - last.tick) as f64 * last.micros as f64 / 1_000_000.0 / division as f64;
-        let segment = Tempo { tick: event.tick, micros: value, seconds };
+        let segment = Tempo { tick: event.tick, micros: value, scaled: 0.0 };
         if event.tick == last.tick {
             let index = result.len() - 1;
             result[index] = segment;
@@ -253,7 +264,28 @@ fn tempo_map(events: &[Event], division: i64) -> Vec<Tempo> {
             result.push(segment);
         }
     }
+    let first = result[0].micros as f64;
+    for index in 1..result.len() {
+        let last = &result[index - 1];
+        result[index].scaled = last.scaled + (result[index].tick - last.tick) as f64 * (last.micros as f64 / first);
+    }
     result
+}
+
+/// The tempo of a MIDI tempo event (whole microseconds per quarter note).
+///
+/// The event rounds the tempo it was written from: 116 BPM is stored as 517241 µs, which reads
+/// back as 116.000085. The result is the tempo with the fewest decimals (up to three) that a
+/// writer would store as exactly this event, else the event's exact tempo.
+fn snap_bpm(micros: i64) -> f64 {
+    let exact = 60_000_000.0 / micros as f64;
+    for scale in [1.0, 10.0, 100.0, 1000.0] {
+        let candidate = (exact * scale).round() / scale;
+        if candidate > 0.0 && (60_000_000.0 / candidate).round() == micros as f64 {
+            return candidate;
+        }
+    }
+    exact
 }
 
 fn capitalized(target: &str) -> String {
@@ -326,20 +358,35 @@ pub fn import(bytes: &[u8], name: &str, source: &str) -> Result<Project> {
     let mut warnings = parsed.warnings.clone();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut warn = |message: &str, count: usize| *counts.entry(message.to_string()).or_insert(0) += count;
-    let tempos = tempo_map(&parsed.events, parsed.division);
+    let tempos = tempo_map(&parsed.events);
     let source_bpm = 60_000_000.0 / tempos[0].micros as f64;
-    let bpm = clamp(source_bpm, 20.0, 400.0);
-    if bpm != source_bpm {
+    let clamped_bpm = clamp(source_bpm, 20.0, 400.0);
+    // Exactly 1 unless the tempo is out of range, so that ticks map to rows without rounding.
+    let tempo_ratio = clamped_bpm / source_bpm;
+    let bpm = if clamped_bpm == source_bpm { clamp(snap_bpm(tempos[0].micros), 20.0, 400.0) } else { clamped_bpm };
+    if clamped_bpm != source_bpm {
         warnings.push(format!("The source tempo is outside 20–400 BPM; event timing was converted to {} BPM.", bpm as i64));
     }
     if tempos.len() > 1 {
         warnings.push("Tempo changes were converted to one tracker tempo while preserving event timing. The original tempo map remains in MIDI import metadata.".to_string());
     }
-    let rows_per_second = bpm / 60.0 * 4.0;
+    // A SuperTracker export names its rows per beat; any other file is laid out at four.
+    let lines_per_beat = parsed.lines_per_beat.unwrap_or(4);
+    let rows_per_tick = lines_per_beat as f64 / parsed.division as f64;
+    // An event within a tick of a row line (a writer's rounding), and no further than 1% of a row,
+    // is on that line: it must not become microtiming, nor fall into the row before.
+    let snap = rows_per_tick.min(0.01) + 1e-9;
     let row_at = |tick: i64| -> f64 {
         let index = tempos.partition_point(|tempo| tempo.tick <= tick).max(1) - 1;
         let segment = &tempos[index];
-        (segment.seconds + (tick - segment.tick) as f64 * segment.micros as f64 / 1_000_000.0 / parsed.division as f64) * rows_per_second
+        let scaled = if index == 0 { tick as f64 } else { segment.scaled + (tick - segment.tick) as f64 * (segment.micros as f64 / tempos[0].micros as f64) };
+        let position = scaled * lines_per_beat as f64 / parsed.division as f64 * tempo_ratio;
+        let line = position.round();
+        if (position - line).abs() <= snap {
+            line
+        } else {
+            position
+        }
     };
 
     let mut active: BTreeMap<(usize, usize, i64), Vec<Note>> = BTreeMap::new();
@@ -557,6 +604,9 @@ pub fn import(bytes: &[u8], name: &str, source: &str) -> Result<Project> {
     if lanes.is_empty() {
         return invalid("All MIDI notes fall outside the tracker import limits.");
     }
+    // Tracker tracks follow the file's track order, not the order of their first notes (stable:
+    // the channels and voices of one source track stay in the order they appeared).
+    lanes.sort_by_key(|lane| lane.source_track);
     let pattern_length: usize = if highest_row < 16384 { 64 } else { 256 };
     let pattern_count = ((highest_row + pattern_length) / pattern_length).clamp(1, 256);
     let colors = ["#76d7cb", "#e8b86f", "#ab99ed", "#ee8997"];
@@ -714,7 +764,7 @@ pub fn import(bytes: &[u8], name: &str, source: &str) -> Result<Project> {
         version: Some(crate::model::FORMAT_VERSION),
         name: Some(name.to_string()),
         bpm: Some(bpm),
-        lines_per_beat: Some(4),
+        lines_per_beat: Some(lines_per_beat),
         swing: Some(0.0),
         master_volume: Some(0.7),
         active_pattern: Some(0),
@@ -731,4 +781,21 @@ pub fn import(bytes: &[u8], name: &str, source: &str) -> Result<Project> {
         midi_import: Some(metadata),
         ..Project::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snap_bpm;
+
+    #[test]
+    fn tempo_events_read_back_as_the_tempo_they_were_written_from() {
+        for (bpm, micros) in [(116.0, 517_241), (120.0, 500_000), (97.5, 615_385), (133.333, 450_001), (20.0, 3_000_000), (400.0, 150_000), (89.99, 666_741)] {
+            assert_eq!((60_000_000.0_f64 / bpm).round() as i64, micros, "{bpm} BPM is written as {micros} µs");
+            assert_eq!(snap_bpm(micros), bpm, "{micros} µs reads back as {bpm} BPM");
+        }
+        // No tempo with up to three decimals is written as 517000 µs: the exact value stays.
+        let odd = snap_bpm(517_000);
+        assert_eq!(odd, 60_000_000.0 / 517_000.0);
+        assert!((odd - 116.054_158).abs() < 0.000_001, "{odd}");
+    }
 }

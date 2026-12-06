@@ -19,7 +19,8 @@
       + `<label class="row">Clock lead <input id="midi-clock-lead" type="number" min="0" max="500" step="1" style="width:70px" `
       + `value="${shown.leadMilliseconds ?? ''}" placeholder="${Number(shown.automaticLeadMilliseconds) || 0}"> ms `
       + `<span class="muted">(empty: automatic, ${Number(shown.automaticLeadMilliseconds) || 0} ms)</span></label>`
-      + '<div class="muted" style="font-size:11px">Clock lead sends the clock early, so a device heard through your audio interface plays in time. Raise it if a device sounds late, lower it if it sounds early. '
+      + '<div class="muted" style="font-size:11px">No clock is sent until Send MIDI clock is on, and then only to the outputs ticked under Clock. '
+      + 'Clock lead sends the clock early, so a device heard through your audio interface plays in time. Raise it if a device sounds late, lower it if it sounds early. '
       + 'Clock sets each device’s tempo (arpeggiators, synced LFOs, delays) without starting its '
       + 'sequencer, and keeps running while stopped. Turn on Start/Stop only for devices whose sequencer should play along.</div>';
   }

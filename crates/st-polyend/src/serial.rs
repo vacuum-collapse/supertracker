@@ -1,8 +1,9 @@
 //! The real port: a USB CDC-ACM serial device opened with raw termios (macOS and Linux), and the
 //! discovery of the controller among the system's serial ports.
 //!
-//! Discovery never opens a port. It identifies the controller by its USB ids (VID 0x16D0,
-//! PID 0x0E9F): on macOS from the I/O Registry as `ioreg` prints it, on Linux from
+//! Discovery never opens a port. It identifies the controller by its USB ids (VID 0x16D0; PID
+//! 0x0E9F Original Tracker, 0x1119 Tracker+, 0x1118 Tracker Mini: the table is
+//! [`crate::model`]): on macOS from the I/O Registry as `ioreg` prints it, on Linux from
 //! `/sys/class/tty/ttyACM*/device/../idVendor`. Only when the system offers no way to read the
 //! ids (no `ioreg`, no sysfs) are the USB modem ports returned as unidentified, for the session
 //! to probe with `HELLO`. A port that is not a USB modem port is never returned.
@@ -12,11 +13,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::model::Model;
 use crate::transport::{Connection, Discovery, PortReader, PortWriter, Transport};
 
-/// The controller firmware's USB vendor id.
-pub const USB_VENDOR_ID: u16 = 0x16D0;
-/// The controller firmware's USB product id.
+pub use crate::model::USB_VENDOR_ID;
+/// The controller firmware's USB product id on the Original Tracker (the Tracker+ and the Mini
+/// have their own: [`Model::usb_product_id`]).
 pub const USB_PRODUCT_ID: u16 = 0x0E9F;
 
 /// The system's serial ports.
@@ -44,10 +46,11 @@ fn discover_system() -> Discovery {
     match output {
         Ok(output) if output.status.success() => {
             let text = String::from_utf8_lossy(&output.stdout);
-            Discovery { identified: parse_ioreg(&text, USB_VENDOR_ID, USB_PRODUCT_ID), unidentified: Vec::new() }
+            let models = parse_ioreg_models(&text);
+            Discovery { identified: models.iter().map(|(path, _)| path.clone()).collect(), models, unidentified: Vec::new() }
         }
         // No registry to read: probe the USB modem ports.
-        _ => Discovery { identified: Vec::new(), unidentified: list_dev("cu.usbmodem") },
+        _ => Discovery { unidentified: list_dev("cu.usbmodem"), ..Discovery::default() },
     }
 }
 
@@ -55,20 +58,20 @@ fn discover_system() -> Discovery {
 fn discover_system() -> Discovery {
     let class = Path::new("/sys/class/tty");
     if !class.is_dir() {
-        return Discovery { identified: Vec::new(), unidentified: list_dev("ttyACM") };
+        return Discovery { unidentified: list_dev("ttyACM"), ..Discovery::default() };
     }
-    let mut identified = Vec::new();
+    let mut models = Vec::new();
     let mut entries: Vec<String> = std::fs::read_dir(class).into_iter().flatten().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.starts_with("ttyACM")).collect();
     entries.sort();
     for name in entries {
         // device -> the USB interface; its parent is the USB device with the ids.
         let device = class.join(&name).join("device");
         let read = |file: &str| std::fs::read_to_string(device.join("..").join(file)).ok().and_then(|text| u16::from_str_radix(text.trim(), 16).ok());
-        if read("idVendor") == Some(USB_VENDOR_ID) && read("idProduct") == Some(USB_PRODUCT_ID) {
-            identified.push(format!("/dev/{name}"));
+        if let Some(model) = read("idVendor").zip(read("idProduct")).and_then(|(vendor, product)| Model::from_usb(vendor, product)) {
+            models.push((format!("/dev/{name}"), model));
         }
     }
-    Discovery { identified, unidentified: Vec::new() }
+    Discovery { identified: models.iter().map(|(path, _)| path.clone()).collect(), models, unidentified: Vec::new() }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -96,6 +99,18 @@ fn list_dev(prefix: &str) -> Vec<String> {
 /// `ioreg -r -c IOUSBHostDevice -l -w0`. Each serial port is matched against its nearest
 /// enclosing `IOUSBHostDevice` (hubs list their children's devices inside their own tree).
 pub fn parse_ioreg(text: &str, vendor: u16, product: u16) -> Vec<String> {
+    parse_ioreg_with(text, |found_vendor, found_product| (found_vendor == vendor as u32 && found_product == product as u32).then_some(())).into_iter().map(|(path, ())| path).collect()
+}
+
+/// The callout devices under the controller firmware's USB devices, each with the model its USB
+/// ids name ([`Model::from_usb`]: Original Tracker, Tracker+, Tracker Mini), from the same text.
+pub fn parse_ioreg_models(text: &str) -> Vec<(String, Model)> {
+    parse_ioreg_with(text, |vendor, product| Model::from_usb(u16::try_from(vendor).ok()?, u16::try_from(product).ok()?))
+}
+
+/// The callout devices whose nearest enclosing `IOUSBHostDevice` has ids `accept` takes, with
+/// what it returned.
+fn parse_ioreg_with<T>(text: &str, accept: impl Fn(u32, u32) -> Option<T>) -> Vec<(String, T)> {
     struct Node {
         column: usize,
         usb_device: bool,
@@ -103,7 +118,7 @@ pub fn parse_ioreg(text: &str, vendor: u16, product: u16) -> Vec<String> {
         product: Option<u32>,
     }
     let mut stack: Vec<Node> = Vec::new();
-    let mut found: Vec<String> = Vec::new();
+    let mut found: Vec<(String, T)> = Vec::new();
     for line in text.lines() {
         if let Some(column) = line.find("+-o ") {
             while stack.last().is_some_and(|node| node.column >= column) {
@@ -120,9 +135,11 @@ pub fn parse_ioreg(text: &str, vendor: u16, product: u16) -> Vec<String> {
             "IOCalloutDevice" => {
                 let path = value.trim_matches('"').to_string();
                 let device = stack.iter().rev().find(|node| node.usb_device);
-                let matches = device.is_some_and(|device| device.vendor == Some(vendor as u32) && device.product == Some(product as u32));
-                if matches && is_usb_modem(&path) && !found.contains(&path) {
-                    found.push(path);
+                let accepted = device.and_then(|device| accept(device.vendor?, device.product?));
+                if let Some(accepted) = accepted {
+                    if is_usb_modem(&path) && !found.iter().any(|(known, _)| *known == path) {
+                        found.push((path, accepted));
+                    }
                 }
             }
             _ => {}
@@ -365,6 +382,33 @@ mod tests {
         assert_eq!(parse_ioreg(SAMPLE, 9025, 67), vec!["/dev/cu.usbmodem14301".to_string()]);
         assert!(parse_ioreg(SAMPLE, 1, 2).is_empty());
         assert!(parse_ioreg("", USB_VENDOR_ID, USB_PRODUCT_ID).is_empty());
+    }
+
+    /// One port per model, a device of the same vendor that is not a Tracker, and another vendor
+    /// with a Tracker's product id.
+    #[test]
+    fn ioreg_text_names_all_three_models_and_no_other_device() {
+        let device = |name: &str, vendor: u32, product: u32, port: &str| {
+            format!(
+                "+-o {name}@00150000  <class IOUSBHostDevice, id 0x10000bf17>\n  | {{\n  |   \"idProduct\" = {product}\n  |   \"idVendor\" = {vendor}\n  | }}\n  +-o IOSerialBSDClient  <class IOSerialBSDClient, id 0x10000bf30>\n      {{\n        \"IOCalloutDevice\" = \"/dev/cu.usbmodem{port}\"\n      }}\n"
+            )
+        };
+        let text = [
+            device("Tracker Mini STC", 0x16D0, 0x1118, "3"),
+            device("Some MCS device", 0x16D0, 0x0E9E, "4"),
+            device("Polyend Tracker STC", 0x16D0, 0x0E9F, "1"),
+            device("Other vendor", 0x2341, 0x1119, "5"),
+            device("Tracker+ STC", 0x16D0, 0x1119, "2"),
+        ]
+        .concat();
+        assert_eq!(
+            parse_ioreg_models(&text),
+            vec![("/dev/cu.usbmodem3".to_string(), Model::Mini), ("/dev/cu.usbmodem1".to_string(), Model::Original), ("/dev/cu.usbmodem2".to_string(), Model::Plus)]
+        );
+        assert_eq!(parse_ioreg_models(SAMPLE), vec![("/dev/cu.usbmodem14201".to_string(), Model::Original)]);
+        assert!(parse_ioreg_models("").is_empty());
+        let found = Discovery { identified: vec!["/dev/cu.usbmodem2".into()], models: vec![("/dev/cu.usbmodem2".into(), Model::Plus)], unidentified: Vec::new() };
+        assert_eq!((found.model_of("/dev/cu.usbmodem2"), found.model_of("/dev/cu.usbmodem9")), (Some(Model::Plus), None));
     }
 
     #[test]

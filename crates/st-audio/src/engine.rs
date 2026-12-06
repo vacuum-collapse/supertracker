@@ -889,9 +889,35 @@ impl AudioEngine {
         Self::devices_locked(&state)
     }
 
+    /// As [`AudioEngine::devices`], from the last device listing however old it is (no
+    /// enumeration when there is one): what the interface was shown last, with the current
+    /// state of the engine.
+    pub fn devices_cached(&self) -> DevicesStatus {
+        let state = self.lock();
+        Self::devices_listed(&state, true)
+    }
+
+    /// The engine's format without asking the system for its devices: sample rate, block size
+    /// and the `uid` of the output in use.
+    pub fn format(&self) -> (f64, u32, String) {
+        let state = self.lock();
+        let uid = state.stream.as_ref().map_or(NULL_DEVICE.to_string(), |stream| stream.uid().to_string());
+        (state.core.compiler.sample_rate(), state.stream.as_ref().map_or(state.buffer_size, |stream| stream.buffer_size()), uid)
+    }
+
     fn devices_locked(state: &State) -> DevicesStatus {
+        Self::devices_listed(state, false)
+    }
+
+    fn devices_listed(state: &State, cached: bool) -> DevicesStatus {
         let rate = state.core.compiler.sample_rate();
-        let listed = if state.wanted == DeviceChoice::None { system::SystemDevices::default() } else { system::list() };
+        let listed = if state.wanted == DeviceChoice::None {
+            system::SystemDevices::default()
+        } else if cached {
+            system::list_cached()
+        } else {
+            system::list()
+        };
         let mut outputs = listed.outputs.clone();
         outputs.push(device::null_device_info(rate, state.buffer_size));
         let mut devices = outputs.clone();
@@ -968,8 +994,11 @@ impl AudioEngine {
             // The line inputs are resolved against the new device ([`AudioEngine::refresh_inputs`],
             // or the next tick).
             self.lines_stale.store(true, std::sync::atomic::Ordering::Release);
+            return Ok(Self::devices_locked(&state));
         }
-        Ok(Self::devices_locked(&state))
+        // Nothing about the output changed (the request was about the input, or repeated what
+        // is in effect): the devices are as they were listed last.
+        Ok(Self::devices_listed(&state, true))
     }
 
     /// The device choice in effect (for the settings file).

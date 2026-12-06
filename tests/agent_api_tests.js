@@ -263,6 +263,14 @@ test('calls run one at a time in arrival order', async () => {
   assert.deepEqual(copy(h.state.undo.slice(-3).map(x => x.label)), ['AI: n1', 'AI: n2', 'AI: n3']);
 });
 
+test('addTrack says which instrument the new track plays, and that it is shared when none was given', async () => {
+  const h = harness();
+  const shared = await h.ok('addTrack', { name: 'Extra' });
+  assert.equal(shared.instrument.index, 0); assert.equal(shared.instrument.name, h.state.project.instruments[0].name);
+  assert.match(shared.note, /No instrument was given, so this track plays instrument 0/); assert.match(shared.note, /shared with/); assert.match(shared.note, new RegExp(`track ${shared.track}\\b`));
+  const own = await h.ok('addTrack', { name: 'Own', instrument: 1 });
+  assert.equal(own.instrument.index, 1); assert.equal(own.note, undefined);
+});
 test('addTrack has no fixed track limit; only the 1024-track sanity bound rejects', async () => {
   const h = harness();
   assert.doesNotMatch(h.agent.describe ? JSON.stringify(h.agent.describe()) : '', /up to 16/);

@@ -25,11 +25,23 @@
     document.querySelectorAll('[data-plugin-recovery-key], [data-plugin-recovery-enable]').forEach(input => { input.disabled = session.busy; });
     document.getElementById('plugin-recovery-list')?.setAttribute('aria-busy', String(session.busy));
   }
+  /* Why the plug-ins are listed. A plug-in whose process stopped while this session runs (it crashed, hung or
+     was closed) is not "the previous session ended unexpectedly": only a load that an earlier run did not
+     survive, or that failed repeatedly, is. */
+  function intro(suspects) {
+    const lost = suspects.filter(item => Number(item.lostInstances) > 0), earlier = suspects.filter(item => !(Number(item.lostInstances) > 0));
+    const parts = [];
+    if (lost.length) parts.push(`${lost.length === 1 ? 'A plug-in' : 'Some plug-ins'} stopped working during this session: ${lost.length === 1 ? 'its' : 'their'} plug-in process crashed, `
+        + `stopped answering or was closed. The song plays on without ${lost.length === 1 ? 'it' : 'them'}; Retry loads ${lost.length === 1 ? 'it' : 'them'} again with ${lost.length === 1 ? 'its' : 'their'} settings.`);
+    if (earlier.length) parts.push(`${lost.length ? 'Other plug-ins' : 'These plug-ins'} did not finish loading: they crashed while loading, or an earlier session ended while `
+        + `they were being loaded. Involvement is suspected, not proven; they are not loaded until you retry them.`);
+    return parts.join(' ');
+  }
   function render(session, focusID = 'plugin-recovery-keep') {
     if (!active(session)) return;
     const suspects = pending(session.report), warnings = notes(session.report?.warnings), errors = session.retryErrors || [];
     const body = `<div class="plugin-recovery-content">
-      <p class="plugin-recovery-intro">${session.loading ? 'Checking the previous session…' : !session.report ? 'The recovery report is unavailable.' : suspects.length ? 'The previous session ended unexpectedly. These plug-ins did not finish loading or releasing. Involvement is suspected, not proven.' : 'No plug-ins are waiting for review.'}</p>
+      <p class="plugin-recovery-intro">${session.loading ? 'Checking the previous session…' : !session.report ? 'The recovery report is unavailable.' : suspects.length ? intro(suspects) : 'No plug-ins are waiting for review.'}</p>
       ${suspects.length ? `<p class="plugin-recovery-preserved">Skipped plug-ins remain in your project with their settings.</p><fieldset class="plugin-recovery-list" id="plugin-recovery-list" aria-busy="${session.busy}"><legend>Select plug-ins to retry</legend>${suspects.map((item, index) => `<div class="plugin-recovery-row"><label for="plugin-recovery-choice-${index}"><input type="checkbox" id="plugin-recovery-choice-${index}" data-plugin-recovery-key="${esc(item.identity.key)}" ${session.selected.has(item.identity.key) ? 'checked' : ''} ${session.busy ? 'disabled' : ''}><span class="plugin-recovery-name">${esc(name(item))}</span><span class="plugin-recovery-format">${esc(item.identity.format || 'Plug-in')}</span></label><button id="plugin-recovery-enable-${index}" data-plugin-recovery-enable="${esc(item.identity.key)}" ${session.busy ? 'disabled' : ''}>Enable / Retry</button>${notes(item.reasons).length || item.identity.bundlePath ? `<details><summary>Why listed</summary>${notes(item.reasons).map(reason => `<p>${esc(reason)}</p>`).join('')}${item.identity.bundlePath ? `<p class="plugin-recovery-path">${esc(item.identity.bundlePath)}</p>` : ''}</details>` : ''}</div>`).join('')}</fieldset><p class="plugin-recovery-keys">↑ ↓ move · Space select · ⌘ Return retry selected</p>` : ''}
       <div id="plugin-recovery-status" class="plugin-recovery-status ${session.error ? 'is-error' : ''}" role="status" aria-live="polite">${esc(session.message || '')}</div>
       ${errors.length ? `<div class="plugin-recovery-errors">${errors.map(error => `<p><strong>${esc(error.name || 'Plug-in')}</strong> ${esc(error.message || 'Could not be restored.')}</p>`).join('')}</div>` : ''}

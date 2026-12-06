@@ -10,6 +10,8 @@
     PARAM_ARROWS, endParamBurst, moveSequence, removeSequence, closeModal, showHelp, openPalette, perform,
     showExport, automate, queueStoppedGridKey, automateValue
   } = app;
+  // Keys matched by their place on the keyboard (util.js): the piano rows, the digit row and the brackets.
+  const { physicalKey } = window.STUtil;
 
   function isTextInput(el) {
     return !!el?.closest('input:not([type=range]):not([type=checkbox]):not([type=button]),textarea,select,[contenteditable=true]');
@@ -136,6 +138,8 @@
     }
     const cmd = e.metaKey || e.ctrlKey,
       key = e.key.toLowerCase(),
+      // The same key by position, as a US keyboard names it: equal to `key` on a US layout.
+      pos = physicalKey(e),
       input = isTextInput(e.target);
     if (cmd && e.shiftKey && key === 'r' && (!state.modal || state.modal === 'recording')) {
       e.preventDefault();
@@ -181,11 +185,11 @@
         && !input
         && !cmd
         && !e.altKey
-        && keyNotes[key] !== undefined) {
+        && keyNotes[pos] !== undefined) {
       e.preventDefault();
       if (!e.repeat && $('#record-keyboard')?.checked) {
         const target = window.STRecording.keyboardTarget?.();
-        if (!target?.blocked) noteOn(keyboardNote(keyNotes[key]), e.code, false,
+        if (!target?.blocked) noteOn(keyboardNote(keyNotes[pos]), e.code, false,
             target?.instrument ?? state.instrument, target?.track ?? state.track, true);
       }
       return;
@@ -197,12 +201,12 @@
           && !cmd
           && !e.altKey
           && $('#record-keyboard')?.checked
-          && keyNotes[key] !== undefined) {
+          && keyNotes[pos] !== undefined) {
         e.preventDefault();
         if (!e.repeat) {
           const target = window.STRecording?.keyboardTarget?.();
           if (target?.blocked) return;
-          noteOn(keyboardNote(keyNotes[key]), e.code, false, target?.instrument ?? state.instrument,
+          noteOn(keyboardNote(keyNotes[pos]), e.code, false, target?.instrument ?? state.instrument,
               target?.track ?? state.track, true);
         }
         return;
@@ -252,14 +256,16 @@
         return;
       }
       // ⌘0: back to the pattern grid's cursor cell from anywhere (pane-navigation.js).
-      if (key === '0' && !e.shiftKey && !e.altKey) {
+      if (pos === '0' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         perform('focusGrid');
         return;
       }
-      if (/^[1-7]$/.test(key)) {
+      // ⌘1…⌘7 by position; a layout that types the digit some other way (⇧ on AZERTY) may use that too.
+      const viewDigit = /^[1-7]$/.test(pos) ? pos : /^[1-7]$/.test(key) ? key : '';
+      if (viewDigit) {
         e.preventDefault();
-        setView(views[Number(key) - 1][0]);
+        setView(views[Number(viewDigit) - 1][0]);
         return;
       }
       // ⌘⌫ deletes the selected tracks (pattern grid) or the selected strip's track or group (mixer strips).
@@ -393,10 +399,10 @@
         return;
       }
     }
-    if (state.keyboardPlay && !cmd && !e.altKey && keyNotes[key] !== undefined) {
+    if (state.keyboardPlay && !cmd && !e.altKey && keyNotes[pos] !== undefined) {
       e.preventDefault();
       if (!e.repeat) {
-        const note = keyboardNote(keyNotes[key]);
+        const note = keyboardNote(keyNotes[pos]);
         if (!app.padKeyNote(note, e.code, true)) noteOn(note, e.code, !app.blocksRecording());
       }
       return;
@@ -418,9 +424,9 @@
       showHelp();
       return;
     }
-    if ((key === '[' || key === ']') && !cmd) {
+    if ((pos === '[' || pos === ']') && !cmd) {
       e.preventDefault();
-      state.octave = clamp(state.octave + (key === '[' ? -1 : 1), 0, 8);
+      state.octave = clamp(state.octave + (pos === '[' ? -1 : 1), 0, 8);
       refresh();
       return;
     }
@@ -502,7 +508,7 @@
         }
         return;
       }
-      if ((key === '1' || key === '!') && state.column === 0 && !cmd && !e.altKey) {
+      if ((pos === '1' || pos === '!') && state.column === 0 && !cmd && !e.altKey) {
         e.preventDefault();
         app.insertNoteOff(e.shiftKey);
         return;

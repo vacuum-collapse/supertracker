@@ -1,6 +1,6 @@
 //! Standard MIDI File writer.
 
-use super::{clamp, EXPORT_PPQN, MAX_FILE_BYTES};
+use super::{clamp, EXPORT_PPQN, LINES_PER_BEAT_TAG, MAX_FILE_BYTES};
 use crate::error::{Error, Result};
 use crate::files::write_atomic;
 use crate::model::pattern::{MAX_GATE, MAX_NOTE_DELAY, NOTE_CUT, NOTE_NONE, NOTE_OFF};
@@ -179,9 +179,14 @@ pub fn export(project: &Project) -> Result<MidiExport> {
     let (numerator, denominator) = project.meter();
     let power = [1, 2, 4, 8, 16, 32, 64, 128].iter().position(|value| *value == denominator).unwrap_or(2);
     let micros = (60_000_000.0 / bpm).round() as usize;
+    let mut grid = LINES_PER_BEAT_TAG.to_vec();
+    grid.extend(project.lines_per_beat().to_string().bytes());
+    let mut grid_event = vec![0xff, 0x7f, grid.len() as u8];
+    grid_event.extend(grid);
     let mut conductor = vec![
         WriteEvent { tick: 0, priority: 0, order: 0, bytes: vec![0xff, 0x51, 3, (micros >> 16) as u8, (micros >> 8) as u8, micros as u8] },
         WriteEvent { tick: 0, priority: 0, order: 1, bytes: vec![0xff, 0x58, 4, numerator.clamp(1, 127) as u8, power as u8, 24, 8] },
+        WriteEvent { tick: 0, priority: 0, order: 2, bytes: grid_event },
     ];
     let any_solo = tracks.iter().any(|track| track.solo());
     let mut output_tracks: Vec<Vec<u8>> = Vec::new();
@@ -463,7 +468,7 @@ pub fn export(project: &Project) -> Result<MidiExport> {
     if output_tracks.is_empty() {
         warnings.insert("All tracks were muted; the MIDI file contains only tempo and meter.");
     }
-    conductor.push(WriteEvent { tick: total_ticks, priority: 3, order: 2, bytes: vec![0xff, 0x2f, 0] });
+    conductor.push(WriteEvent { tick: total_ticks, priority: 3, order: 3, bytes: vec![0xff, 0x2f, 0] });
     let conductor_bytes = encode_track(conductor, project.name.as_deref().unwrap_or("SuperTracker"), total_ticks, true)?;
     let mut bytes = b"MThd".to_vec();
     bytes.extend(big_endian(6, 4));

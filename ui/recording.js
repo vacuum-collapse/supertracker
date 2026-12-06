@@ -23,6 +23,69 @@
       : channels?.length === 2
       ? `Inputs ${channels[0] + 1} / ${channels[1] + 1} · stereo`
       : 'Choose input channels';
+  // The choices of the last setup (source, destination, playback options, input), kept for the next take
+  // of this run: recording several takes in a row must not mean choosing them again each time.
+  let remembered = null;
+  const CANCELLED = new Error('Recording was cancelled before it started. Nothing was recorded.');
+  /* "Kick take", then "Kick take 2": the word is added once however often a take of a take is recorded,
+     and the number is the first one no instrument, track or clip of the project uses. */
+  function takeName(project, source) {
+    const base = String(source || 'Synth').replace(/(\s+take(\s+\d+)?)+\s*$/i, '').trim() || 'Synth';
+    const used = new Set([...(project.instruments || []), ...(project.tracks || []), ...(project.audioClips || [])]
+        .map(item => String(item?.name || '').toLowerCase()));
+    for (let number = 1; number < 1000; number++) {
+      const name = number === 1 ? `${base} take` : `${base} take ${number}`;
+      if (!used.has(name.toLowerCase())) return name.slice(0, 100);
+    }
+    return `${base} take`.slice(0, 100);
+  }
+  /* What the setup says, by what happens to the recording. */
+  function texts(session) {
+    const trackName = session.trackObject?.name || `Track ${session.track + 1}`, instrumentName = session.instrumentObject?.name || 'the instrument';
+    if (session.destination === 'take') return {
+      idle: 'Record an alternative for the selected region. Play the song while you record and the take is lined up with it.',
+      recording: 'Recording. Stop & load adds the take to the region; the other takes are kept.',
+      title: 'A take for the selected region.', note: 'The other takes are kept.', badge: 'New take',
+      after: '<strong>Stop &amp; load</strong> adds the recording as the region’s active take, lined up with the song when it played while you recorded.' };
+    if (session.destination === 'clip') return {
+      idle: `The recording becomes an audio clip on ${trackName}, at the song position where the take begins.`,
+      recording: 'Recording. Stop & load puts the take on the song timeline.',
+      title: 'An audio clip in the song.', note: `On ${trackName}, where the song was when the take began.`, badge: 'New audio clip',
+      after: '<strong>Stop &amp; load</strong> puts the recording on the song timeline, at the position the song had when the take began. It does not change the length of the song.' };
+    if (session.destination === 'current') return {
+      idle: `Choose the note you will play as the root note. The recording replaces the sound of ${instrumentName}.`,
+      recording: 'Recording. Play your note, then choose Stop & load.',
+      title: `Replaces ${instrumentName}.`, note: 'Undo brings the previous sound back.', badge: 'Replace sample',
+      after: `<strong>Stop &amp; load</strong> replaces the sound of ${esc(instrumentName)} with the recording and opens it, ready to trim and play.` };
+    return {
+      idle: 'Choose the note you will play as the root note.',
+      recording: 'Recording. Play your note, then choose Stop & load.',
+      title: 'A new sampler + track.', note: 'Your existing sounds stay intact.', badge: 'New sample',
+      after: '<strong>Stop &amp; load</strong> opens your new sampler, ready to trim and play. Choose the named replacement destination only when you want to overwrite a sound.' };
+  }
+  /* Where a finished take belongs in the song. The host says which transport frame the file's first frame
+     belongs to when the song played as the take began (songStartFrame), or where playback first began
+     inside a take that started while the song was stopped (playbackStart). Returns { startBeat, offset }:
+     the beat at which the audio that begins `offset` seconds into the file belongs; null when the song
+     never played during the take. */
+  function songPlacement(session, file) {
+    const rate = Number(file?.sampleRate), project = session.project;
+    const frame = file?.songStartFrame != null ? Number(file.songStartFrame) : file?.playbackStart ? Number(file.playbackStart.songFrame) : NaN;
+    if (!(rate > 0) || !Number.isFinite(frame) || frame < 0) return null;
+    let beat = window.STProjectTiming.create(project).beatAtSeconds(frame / rate);
+    if (file.songMode === false) {
+      // Pattern mode: the transport counts on through the pattern's repeats; the take belongs to the
+      // pattern's place in the song.
+      const id = app().state.status?.pattern ?? session.pattern, pattern = project.patterns.find(item => item.id === id);
+      const lines = project.linesPerBeat || 4, length = (pattern?.length || 0) / lines;
+      const at = project.sequence[session.sequence] === id ? session.sequence : Math.max(0, project.sequence.indexOf(id));
+      const before = project.sequence.slice(0, at).reduce((sum, item) => sum + (project.patterns.find(x => x.id === item)?.length || 0) / lines, 0);
+      beat = before + (length > 0 ? beat % length : beat);
+    }
+    const offset = file.songStartFrame != null ? 0 : Math.max(0, Number(file.playbackStart.fileFrame) || 0) / rate;
+    return { startBeat: beat, offset };
+  }
+  const sequenceBeats = project => project.sequence.reduce((sum, id) => sum + (project.patterns.find(item => item.id === id)?.length || 0) / (project.linesPerBeat || 4), 0);
   function studioInputChannels(audio) {
     const channels = audio.inputChannels || [0, 1];
     const device = (audio.inputs || []).find(item => Number(item.id) === Number(audio.inputDevice || audio.defaultInput));
@@ -97,7 +160,8 @@
     session.startPlayback = !!get('record-start-playback')?.checked;
   }
   function controls(session) {
-    if (!active(session)) return;
+    // The page can be repainted (a new session, a refresh) before this session's form is mounted again.
+    if (!active(session) || !get('record-name') || !get('record-start')) return;
     const locked = session.loading || session.busy || session.recording || !!session.saved;
     for (const id of ['record-name', 'record-root-note', 'record-source', 'record-destination', 'record-input-device', 'record-input-left',
         'record-input-right', 'record-monitor', 'record-start-playback', 'record-play-mode']) if (get(id)) get(id).disabled = locked;
@@ -112,8 +176,12 @@
     get('record-meter-enable').hidden = session.source !== 'input';
     get('record-meter-enable').disabled = session.busy || session.recording || session.loading || !app().state.native;
     get('record-meter-enable').textContent = session.metering ? 'Stop input check' : 'Check input levels';
-    get('record-start').disabled = session.busy || session.loading || !app().state.native;
-    get('record-start').textContent = session.busy
+    // While a take is being started the button stays live: pressing it again cancels the start.
+    get('record-start').disabled = session.busy && !(session.starting && !session.cancelStart) || session.loading || !app().state.native;
+    get('record-start').classList?.toggle?.('is-starting', !!session.starting);
+    get('record-start').textContent = session.starting
+        ? session.cancelStart ? 'Cancelling…' : '◌ Getting ready… · press again to cancel'
+        : session.busy
         ? session.recording ? 'Finishing…' : 'Please wait…'
         : session.recording
         ? '■ Stop & load · ⌘⇧R'
@@ -129,6 +197,17 @@
     get('record-playback').textContent = app().state.playing ? 'Pause playback' : 'Play selection';
     if(get('record-advanced-summary'))get('record-advanced-summary').textContent=session.monitor&&session.source==='input'?'Monitor on':'Monitor off';
     get('record-meter-label').textContent = session.source === 'master' ? 'Master output' : 'Audio input';
+    // The wording follows the destination: a clip in the song is not "a new sampler".
+    const text = texts(session);
+    if (!session.message || session.message === session.idleText) {
+      session.message = session.idleText = app().state.native ? text.idle : 'Recording requires the SuperTracker app.';
+      if (get('record-status')) { get('record-status').textContent = session.message; get('record-status').classList.toggle('is-error', false); }
+    }
+    if (session.inline) {
+      for (const [id, value] of [['recording-destination-title', text.title], ['recording-destination-note', text.note],
+          ['recording-session-badge-text', text.badge]]) if (get(id)) get(id).textContent = value;
+      if (get('recording-after-note')) get('recording-after-note').innerHTML = text.after;
+    }
     if (get('record-saved')) {
       get('record-saved').hidden = !(session.saved || session.emptyFile)?.path;
       get('record-saved-path').value = (session.saved || session.emptyFile)?.path || '';
@@ -172,7 +251,8 @@
   async function configureInput(session, metering = session.metering) {
     requireInput(session);
     if(session.inline&&(!session.configured||session.restored)){
-      const value=await app().request('audio.devices',{});if(!active(session))throw new Error('The recording workspace changed.');
+      // The state to restore afterwards. The device list is the one already shown: asking the system again takes several hundred milliseconds.
+      const value=await app().request('audio.devices',{cached:true});if(!active(session))throw new Error('The recording workspace changed.');
       if (value) {
         session.initialMetering = !!value.inputMetering;
         session.initialMonitor = !!value.monitoring;
@@ -259,23 +339,48 @@
     }
     const captureWarning = session.captureWarning || (file?.partial ? file.error || 'The recording was interrupted.' : '');
     if (!file?.path) throw new Error('No capture file was returned by the audio host.');
+    const placed = songPlacement(session, file);
+    let alignment = '';
     if (session.destination === 'take') {
-      await window.STClipTakes.addFile(file.path, session.takeTarget, session.name);
+      // The region starts `wanted` seconds into the take when the take is lined up with the song.
+      const timing = window.STProjectTiming.create(session.project), clip = session.takeTarget.clip;
+      const wanted = placed ? timing.secondsAtBeat(Number(clip.startBeat || 0)) - (timing.secondsAtBeat(placed.startBeat) - placed.offset) : null;
+      let aligned = false;
+      if (wanted != null && wanted >= 0) {
+        try { await window.STClipTakes.addFile(file.path, session.takeTarget, session.name, wanted); aligned = true; }
+        catch (error) { requireDestination(session); alignment = `The take does not cover the region from its place in the song (${error.message || error}) and was added from its beginning.`; }
+      } else alignment = wanted == null
+          ? 'The song did not play during the take, so it was added from its beginning: line it up with Manage takes → Source offset.'
+          : 'The take began after the region’s start, so it was added from its beginning: line it up with Manage takes → Source offset.';
+      if (!aligned) await window.STClipTakes.addFile(file.path, session.takeTarget, session.name);
       app().state.view = 'song';
     } else if (session.destination === 'clip') {
       const metadata = await app().request('audio.clipInfo', { path: file.path }); requireDestination(session);
-      const duration = Number(metadata?.duration || file.duration);
-      if (!(duration > 0)) throw new Error('The recording contains no audio frames.');
-      const durationBeats = window.STProjectTiming.endingBeat(session.project, session.startBeat, duration) - session.startBeat;
+      const whole = Number(metadata?.duration || file.duration);
+      if (!(whole > 0)) throw new Error('The recording contains no audio frames.');
+      // The clip sits where the song was when its audio was recorded: at the take's first frame when the
+      // song already played, else where playback began inside the take (what came before is trimmed off,
+      // not deleted). A take made while the song never played goes to the cursor's position.
+      const usable = placed && whole - placed.offset > .001;
+      const startBeat = usable ? placed.startBeat : session.startBeat, sourceOffset = usable ? placed.offset : 0;
+      let duration = whole - sourceOffset;
+      let durationBeats = window.STProjectTiming.endingBeat(session.project, startBeat, duration) - startBeat;
+      // A take never changes the length of the song: the part that runs past the song's last row is
+      // trimmed from the clip (the file keeps it; lengthen the clip to get it back).
+      const songEnd = sequenceBeats(session.project);
+      if (startBeat < songEnd - .001 && startBeat + durationBeats > songEnd) {
+        durationBeats = songEnd - startBeat;
+        alignment = 'The take ran past the end of the song: the clip ends with the song, and the file keeps the rest.';
+      }
       const clip = {
         id: app().uid(),
         name: session.name,
         track: session.track,
         path: file.path,
-        startBeat: session.startBeat,
+        startBeat,
         durationBeats,
-        sourceDuration: duration,
-        sourceOffset: 0,
+        sourceDuration: whole,
+        sourceOffset,
         gain: 1,
         fadeIn: 0,
         fadeOut: 0,
@@ -369,10 +474,18 @@
         ? 'Recording added to the song timeline.'
         : `${session.name} loaded${createsTrack(session) ? ' on a new sampler track' : ''} · root ${noteName(session.rootNote)}.`,
         'success');
+    if (alignment) app().toast(alignment);
     if (captureWarning) app().toast(`Partial recording loaded; the captured audio was preserved. ${captureWarning}`, 'error');
   }
   async function record(session) {
-    if (!active(session) || session.busy || session.loading || !app().state.native) return;
+    if (!active(session) || !app().state.native) return;
+    if (session.busy) {
+      // A press while the take is being started (the input is being opened) cancels it: nothing is recorded.
+      if (session.starting && !session.cancelStart) { session.cancelStart = true; status(session, 'Cancelling…'); controls(session); }
+      return;
+    }
+    // The device list is still being read: the press counts once it is there.
+    if (session.loading) { await session.ready; if (!active(session) || session.busy || session.loading) return; }
     if (!session.saved && !session.recording) {
       readForm(session);
       if (!session.name) { status(session, 'Give this recording a name.', true); get('record-name').focus(); return; }
@@ -384,20 +497,33 @@
         requireDestination(session);
         if (session.source === 'input') requireInput(session);
         rememberHardwareInput(session);
-        await prepareProject(session);
+        session.starting = true; session.cancelStart = false;
+        status(session, session.source === 'input' ? 'Opening the input… recording has not started yet.' : 'Getting ready… recording has not started yet.');
+        controls(session);
+        const cancelled = () => { if (session.cancelStart) throw CANCELLED; };
+        await prepareProject(session); cancelled();
+        // Where the take goes when the song does not play during it; a take made while the song plays is
+        // placed by the song position of its first recorded frame, which the host reports when it ends.
         session.startBeat = app().songBeat();
-        if (session.source === 'input') await configureInput(session);
+        if (session.source === 'input') { await configureInput(session); cancelled(); }
         requireDestination(session);
         const result = await app().request('audio.record',
             { source: session.source, name: session.name, monitor: session.source === 'input'
                 && session.monitor, monitorVolume: session.audio.monitorVolume ?? .7 });
         if (!result?.recording) throw new Error('The audio host did not start recording.');
         session.recording = true; session.captureWarning=''; session.capturePath = result.path || '';
+        if (session.cancelStart) {
+          // Cancelled while the host was opening the input: the take that just began is ended and not loaded.
+          try { await app().request('audio.stopRecord', {}); } catch {}
+          session.recording = false; session.capturePath = ''; session.saved = null;
+          throw CANCELLED;
+        }
+        session.starting = false;
         if (!active(session) || !sameProject(session)) {
           const saved = await app().request('audio.stopRecord', {}); session.recording = false; session.saved = saved;
           throw new Error(`The session changed before recording started. Capture preserved at ${saved.path || session.capturePath}`);
         }
-        status(session, 'Recording. Play your note, then choose Stop & load.');
+        status(session, texts(session).recording);
         if (session.startPlayback && !app().state.playing) await playSelection(session, true);
       } else {
         app().stopHeld();
@@ -429,9 +555,9 @@
         const restoreError = await restoreInput(session);
         if (restoreError) message += ` ${restoreError}`;
       }
-      status(session, message, true);
+      status(session, message, error !== CANCELLED);
     }
-    finally { session.busy = false; controls(session); }
+    finally { session.starting = false; session.cancelStart = false; session.busy = false; controls(session); }
   }
   async function restoreInput(session) {
     if (!session.configured || session.restored) return null;
@@ -500,7 +626,14 @@
   async function show(options = {}) {
     if (current?.busy || current?.recording) return false;
     if (pendingInputRestore) { await pendingInputRestore; if (current?.busy || current?.recording) return false; }
-    if (current) { const previous = current; previous.busy = true; controls(previous); await restoreInput(previous); previous.busy = false; current = null; }
+    if (current) {
+      // The previous setup is retired whatever happens: a failed repaint or restore must never leave it
+      // marked busy, which would refuse every edit until relaunch.
+      const previous = current; previous.busy = true;
+      try { controls(previous); await restoreInput(previous); }
+      catch (error) { console.warn('Recording setup could not be retired cleanly', error); }
+      finally { previous.busy = false; if (current === previous) current = null; }
+    }
     const state = app().state, project = state.project;
     const instrument = project.instruments[state.instrument];
     const takeTarget = options.takeTarget || null;
@@ -513,6 +646,9 @@
         ? window.STUtil.clone(project.tracks[targetTrack].audioInput)
         : null;
     const audio = state.audio || {}, channels = studioInputChannels(audio);
+    // The last setup's choices carry over to an ordinary capture (not to a take of a region or to sampling hardware).
+    const kept = !takeTarget && !hardwareSample ? remembered : null;
+    let ready;
     const session = {
       inline: options.inline === true,
       project,
@@ -528,11 +664,10 @@
       sequence: state.sequence || 0,
       row: state.row || 0,
       audio,
-      source: options.source === 'master' && !hardwareSample ? 'master' : 'input',
-      destination: takeTarget ? 'take' : hardwareSample ? 'new' : 'newTrack',
-      name: takeTarget
-          ? `${takeTarget.clip.name || 'Audio'} take ${window.STClipTakesProject.read(takeTarget.clip).takes.length + 1}`
-          : `${instrument?.name || 'Synth'} take`,
+      source: hardwareSample ? 'input' : options.source === 'master' ? 'master' : options.source ? 'input' : kept?.source || 'input',
+      destination: takeTarget ? 'take' : hardwareSample ? 'new' : ['newTrack', 'current', 'clip'].includes(kept?.destination) ? kept.destination : 'newTrack',
+      name: takeName(project, takeTarget ? takeTarget.clip.name || 'Audio' : instrument?.name),
+      ready: new Promise(resolve => { ready = resolve; }),
       rootNote: instrument?.rootNote ?? 60,
       inputDevice: audio.inputDevice || audio.defaultInput,
       inputChannels: channels,
@@ -552,14 +687,23 @@
     };
     resolveSavedInput(session);
     current = session;
+    const keptInput = () => {
+      // The input of the last setup, while that device is still there and nothing saved names another.
+      if (!kept?.inputDevice || savedInput(session) || !(session.audio.inputs || []).some(device => Number(device.id) === kept.inputDevice)) return;
+      session.inputDevice = kept.inputDevice; session.inputChannels = [...kept.inputChannels]; session.missingSavedInput = false;
+    };
+    keptInput();
+    if (kept) session.monitor = !!kept.monitor;
+    const startPlayback = kept && session.source === kept.source ? !!kept.startPlayback : session.source === 'master' && !state.playing;
+    const playMode = kept?.playMode || (state.view === 'song' ? 'song' : 'pattern');
     const body = `<div class="recording-content"><div class="recording-grid"><label class="field"><span>Recording name</span>`
         + `<input id="record-name" maxlength="100" value="${esc(session.name)}" autocomplete="off"></label><label class="field">`
         + `<span>Root note</span><select id="record-root-note">${Array.from({ length: 128 },
             (_, note) => `<option value="${note}" ${note === session.rootNote ? 'selected' : ''}>${noteName(note)} · MIDI ${note}</option>`).join('')}</select>`
         + `</label><label class="field"><span>Source</span><select id="record-source"><option value="input" ${session.source === 'input' ? 'selected' : ''}>Audio `
         + `interface input</option><option value="master" ${session.source === 'master' ? 'selected' : ''}>Master output / resample</option>`
-        + `</select></label><label class="field"><span>After recording</span><select id="record-destination">${takeTarget ? '<option value="take" selected>Alternative for selected audio region</option>' : ''}<option value="${hardwareSample ? 'new' : 'newTrack'}" selected>New sampler instrument + track</option>`
-            + `<option value="current">Replace instrument · ${esc(instrument?.name || 'Instrument')} (${state.instrument + 1})</option>`
+        + `</select></label><label class="field"><span>After recording</span><select id="record-destination">${takeTarget ? '<option value="take" selected>Alternative for selected audio region</option>' : ''}<option value="${hardwareSample ? 'new' : 'newTrack'}" ${['new', 'newTrack'].includes(session.destination) ? 'selected' : ''}>New sampler instrument + track</option>`
+            + `<option value="current" ${session.destination === 'current' ? 'selected' : ''}>Replace instrument · ${esc(instrument?.name || 'Instrument')} (${state.instrument + 1})</option>`
             + `<option value="clip" ${session.destination === 'clip' ? 'selected' : ''}>Audio clip in song</option></select></label></div>
       <div class="recording-options recording-keys"><label title="Same as Keys on/off in the toolbar · ⌘P"><input id="record-keyboard"`
           + ` type="checkbox" ${state.keyboardPlay ? 'checked' : ''}>Play notes with computer keys</label></div>
@@ -572,20 +716,18 @@
           + `</i></div><output id="record-level-${side}">−∞ dB</output></div>`).join('')}</div>
       <details class="recording-advanced" id="record-advanced" ${session.inline ? '' : 'open'}><summary>Playback &amp; monitoring <span id="record-advanced-summary">Monitor `
           + `off</span></summary><div class="recording-advanced-body"><div class="recording-playback"><label class="field">`
-          + `<span>Playback selection</span><select id="record-play-mode"><option value="pattern" ${state.view !== 'song' ? 'selected' : ''}>Pattern `
-          + `from cursor</option><option value="song" ${state.view === 'song' ? 'selected' : ''}>Song from selected position</option>`
+          + `<span>Playback selection</span><select id="record-play-mode"><option value="pattern" ${playMode !== 'song' ? 'selected' : ''}>Pattern `
+          + `from cursor</option><option value="song" ${playMode === 'song' ? 'selected' : ''}>Song from selected position</option>`
           + `</select></label><button id="record-playback">${state.playing ? 'Pause playback' : 'Play selection'}</button>`
-          + `</div><div class="recording-options"><label><input id="record-start-playback" type="checkbox" ${session.source === 'master' && !state.playing ? 'checked' : ''}>Start `
+          + `</div><div class="recording-options"><label><input id="record-start-playback" type="checkbox" ${startPlayback ? 'checked' : ''}>Start `
           + `playback with recording</label><label><input id="record-monitor" type="checkbox" ${session.monitor ? 'checked' : ''}>Monitor input while `
           + `recording</label></div></div></details>
       <div id="record-saved" class="recording-saved" hidden><label class="field"><span>Capture file</span><input id="record-saved-path"`
           + ` readonly></label><button id="record-reveal">Show in Finder</button></div></div>`;
     const hint = takeTarget ? `Record at least ${window.STClipTakes.timing(project)(takeTarget.clip.startBeat || 0, takeTarget.clip.durationBeats).toFixed(2)} seconds `
-        + `for this region. Stop & load retains the previous take. Use Manage takes → Source offset to align the recording; capture is started `
-        + `and stopped manually.` : hardwareSample ? 'The hardware instrument and its track stay intact. Stop & load creates a new sampler track, ready to trim and chop.' : 'Stop & load opens the recorded sample or timeline clip.';
-    const footer = `<div class="recording-status-row"><div id="record-status" role="status">${state.native
-        ? 'Choose the note you will play as the root note.'
-        : 'Recording requires the SuperTracker app.'}</div>`
+        + `for this region. Stop & load retains the previous take. Play the song while you record (or tick Start playback with recording) and `
+        + `the take is lined up with it; otherwise use Manage takes → Source offset.` : hardwareSample ? 'The hardware instrument and its track stay intact. Stop & load creates a new sampler track, ready to trim and chop.' : 'Stop & load opens the recorded sample or timeline clip.';
+    const footer = `<div class="recording-status-row"><div id="record-status" role="status">${esc(state.native ? texts(session).idle : 'Recording requires the SuperTracker app.')}</div>`
         + `<output id="record-duration" aria-label="Recorded duration">0.0 s</output></div><button id="record-close">Close</button>`
         + `<button id="record-start" class="primary">● Start recording · ⌘⇧R</button>`;
     session.markup = body + `<div class="recording-inline-foot">${footer}</div>`;
@@ -595,9 +737,9 @@
         { kind: 'recording', className: 'recording-modal' });
     bindSession(session);
     setTimeout(() => { if (active(session) && !session.inline) { get('record-name')?.focus(); get('record-name')?.select(); } }, 0);
-    try { const value = await app().request('audio.devices', {}); if (active(session) && value) { session.audio = value; session.initialMetering = session.metering = !!value.inputMetering; session.initialMonitor = !!value.monitoring; session.initialMonitorVolume = value.monitorVolume ?? .7; session.initialInputDevice = value.inputDevice || value.defaultInput; session.initialInputChannels = studioInputChannels(value); app().state.audio = value; resolveSavedInput(session); fillDevices(session); window.STLineInputs?.updateRecordingSummary?.(); } }
+    try { const value = await app().request('audio.devices', {}); if (active(session) && value) { session.audio = value; session.initialMetering = session.metering = !!value.inputMetering; session.initialMonitor = !!value.monitoring; session.initialMonitorVolume = value.monitorVolume ?? .7; session.initialInputDevice = value.inputDevice || value.defaultInput; session.initialInputChannels = studioInputChannels(value); app().state.audio = value; resolveSavedInput(session); keptInput(); fillDevices(session); window.STLineInputs?.updateRecordingSummary?.(); } }
     catch (error) { status(session, error.message || String(error), true); }
-    finally { session.loading = false; controls(session); }
+    finally { session.loading = false; controls(session); ready(); }
     return true;
   }
   function bindSession(session){
@@ -695,6 +837,10 @@
       if (field) session.form[id] = ['record-monitor', 'record-start-playback'].includes(id) ? !!field.checked : field.value;
     }
     readForm(session);controls(session);
+    if (!session.takeTarget && !session.hardwareSample) remembered = {
+      source: session.source, destination: session.destination, monitor: session.monitor, startPlayback: session.startPlayback,
+      playMode: session.playMode, inputDevice: session.inputDevice, inputChannels: [...session.inputChannels]
+    };
   }
   function mountInline(){
     if(current?.inline&&sameProject(current)){
@@ -702,6 +848,20 @@
       host.innerHTML=current.markup;bindSession(current);return true;
     }
     return show({inline:true});
+  }
+  /* The session was replaced (New, Open, demo, recovery, MIDI import): the setup of the previous project is
+     dropped. A capture that is somehow still running is stopped and its file kept. */
+  function sessionReplaced() {
+    const session = current; if (!session || sameProject(session)) return;
+    current = null;
+    if (session.recording) {
+      session.recording = false;
+      app().request('audio.stopRecord', {})
+          .then(saved => app().toast(`Recording stopped: the session changed. Capture kept at ${saved?.path || session.capturePath || 'the Recordings folder'}`))
+          .catch(() => {})
+          .finally(() => restoreInput(session));
+    } else restoreInput(session);
+    session.busy = false;
   }
   function leaveInline(){
     if(!current?.inline)return true;
@@ -722,6 +882,7 @@
   }
   window.STRecording = {
     mountInline,
+    sessionReplaced,
     leaveInline,
     rememberInline: () => {
       if (current?.inline) rememberForm(current);

@@ -107,7 +107,9 @@ fn a_session_starts_with_hello_and_reports_the_device() {
     assert_eq!(
         json!(status),
         json!({"enabled": true, "connected": true, "session": 1, "port": "/dev/cu.usbmodem1", "error": null,
-               "device": {"fwVersion": "fake-1.0", "buildId": "test", "protoMajor": PROTO_MAJOR, "protoMinor": PROTO_MINOR, "serial": 4242, "caps": 63, "maxPayload": 2048}})
+               "device": {"fwVersion": "0.1.0", "buildId": "test", "protoMajor": PROTO_MAJOR, "protoMinor": PROTO_MINOR, "serial": 4242, "caps": 63, "maxPayload": 2048},
+               // The fake port has no USB ids (no usbModel); the firmware version names the model.
+               "model": "original", "modelName": "Original Tracker"})
     );
     // The first bytes: a lone zero, then HELLO with seq 0.
     let raw = device.raw();
@@ -173,7 +175,7 @@ fn unidentified_ports_are_probed_and_the_one_that_answers_is_kept() {
 fn no_controller_is_an_error_and_discovery_repeats() {
     let rig = rig(FakeTransport::new(), enabled(), |_| {});
     wait_for("the error", || rig.service.status_now().error.is_some());
-    assert_eq!(rig.service.status_now().error.unwrap(), "No Polyend Tracker found (USB 16d0:0e9f). Connect it and start the controller firmware.");
+    assert_eq!(rig.service.status_now().error.unwrap(), "No Polyend Tracker found (USB 16d0:0e9f, 16d0:1119 or 16d0:1118). Connect it and start the controller firmware.");
     wait_for("discovery to repeat", || rig.transport.discoveries() >= 3);
     // Plugged in later: found.
     let device = FakeDevice::new();
@@ -439,4 +441,43 @@ fn configure_takes_null_or_empty_port_as_discovery() {
     assert_eq!(parse(json!({"enabled": true, "port": "/dev/ttys001"})), Configure { enabled: Some(true), port: Some(Some("/dev/ttys001".into())), firmware_dir: None });
     assert_eq!(parse(json!({"firmwareDir": "/Volumes/Firmware"})), Configure { enabled: None, port: None, firmware_dir: Some(Some("/Volumes/Firmware".into())) });
     assert_eq!(parse(json!({"firmwareDir": ""})), Configure { enabled: None, port: None, firmware_dir: Some(None) });
+}
+
+/// The status names the model: by the firmware version's suffix, with the USB ids beside it; when
+/// the two disagree the firmware's answer is the model and the status says so; a suffix the host
+/// does not know gives no model and a note.
+#[test]
+fn the_status_names_the_model_of_the_device() {
+    use st_polyend::fake::default_info;
+    use st_polyend::{DeviceInfo, Model};
+    let start = |fw_version: &str, caps: u32, usb: Option<Model>| {
+        let transport = FakeTransport::new();
+        let device = FakeDevice::new();
+        device.set_hello_ack(Some(DeviceInfo { fw_version: fw_version.into(), caps, ..default_info() }));
+        transport.add("/dev/cu.usbmodem1", &device, Some(true));
+        if let Some(model) = usb {
+            transport.set_usb_model("/dev/cu.usbmodem1", model);
+        }
+        let rig = rig(transport, enabled(), |_| {});
+        rig.wait_session(1);
+        let status = json!(rig.service.status_now());
+        drop(rig);
+        status
+    };
+    let original = start("0.1.8", 0x1F, Some(Model::Original));
+    assert_eq!((&original["model"], &original["modelName"], &original["usbModel"], original.get("modelNote")), (&json!("original"), &json!("Original Tracker"), &json!("original"), None));
+    let plus = start("0.1.8-plus", 0x1F, Some(Model::Plus));
+    assert_eq!((&plus["model"], &plus["modelName"], &plus["usbModel"], plus.get("modelNote")), (&json!("plus"), &json!("Tracker+"), &json!("plus"), None));
+    assert_eq!(plus["device"]["fwVersion"], "0.1.8-plus", "the version text is passed on as the device sent it");
+    // The Mini: no PADS (1), no LEDS (2).
+    let mini = start("0.1.10-mini", 0x1C, Some(Model::Mini));
+    assert_eq!((&mini["model"], &mini["modelName"], &mini["usbModel"], &mini["device"]["caps"]), (&json!("mini"), &json!("Tracker Mini"), &json!("mini"), &json!(0x1C)));
+    // USB ids of the Tracker+, firmware of the Mini: the firmware decides, the status says so.
+    let mixed = start("0.1.8-mini", 0x1C, Some(Model::Plus));
+    assert_eq!((&mixed["model"], &mixed["usbModel"]), (&json!("mini"), &json!("plus")));
+    assert_eq!(mixed["modelNote"], "The USB ids (16d0:1119) say Tracker+, the firmware version \"0.1.8-mini\" says Tracker Mini. The firmware's answer is used.");
+    // A suffix this host does not know: connected, but no model.
+    let unknown = start("0.1.8-pro", 0x1F, Some(Model::Plus));
+    assert_eq!((unknown["connected"].clone(), unknown.get("model"), unknown.get("modelName"), &unknown["usbModel"]), (json!(true), None, None, &json!("plus")));
+    assert!(unknown["modelNote"].as_str().unwrap().contains("cannot tell the model from"), "{unknown}");
 }

@@ -475,6 +475,11 @@ pub trait Processor: Send {
         sidechain_right: Option<&[f32]>,
     );
     fn reset(&mut self);
+    /// The parameters apply at once from the next frame on, without the smoothing that keeps
+    /// a turned knob from clicking: called when playback starts or moves, so that a value
+    /// automated on the first row holds from the first frame instead of gliding in from what
+    /// the parameter was before. The signal history is kept.
+    fn settle(&mut self) {}
     fn latency(&self) -> u32 {
         0
     }
@@ -823,6 +828,11 @@ pub struct Smoother {
 impl Smoother {
     pub fn reset(&mut self) {
         self.value = 0.0;
+        self.initialized = false;
+    }
+
+    /// The next `tick` takes its target at once ([`Processor::settle`]).
+    pub fn settle(&mut self) {
         self.initialized = false;
     }
 

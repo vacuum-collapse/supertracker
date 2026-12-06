@@ -32,7 +32,7 @@
     if (session.state === 'updating') return 'The Polyend Tracker is updating its firmware';
     if (!session.connected) return session.error ? `Polyend Tracker not connected: ${session.error}` : 'No Polyend Tracker connected';
     const fw = session.device?.fwVersion ? ` · firmware ${session.device.fwVersion}${session.device.buildId ? ` (${session.device.buildId})` : ''}` : '';
-    return `Polyend Tracker connected${session.port ? ` on ${session.port}` : ''}${fw}`;
+    return `Polyend Tracker connected${session.port ? ` on ${session.port}` : ''}${session.modelName ? ` · ${session.modelName}` : ''}${fw}${session.modelNote ? ` · ${session.modelNote}` : ''}`;
   }
   function command(name) {
     const fail = error => { S().toast(`Polyend Tracker: ${error?.message || error}`, 'error'); return false; };
@@ -93,8 +93,9 @@
     }
     paintSettings();
   }
-  /** Sends a firmware file (or the newest PolyendTracker_STC_*.ptf of a folder; no path: the polyend.firmwareDir setting)
-      to the Tracker. Resolves when the file is stored (flash false) or the Tracker reported that it starts its update,
+  /** Sends a firmware file (or the newest controller firmware for the connected model in a folder: PolyendTracker_STC_*.ptf,
+      TrackerPlus_STC_*.ptf or TrackerMini_STC_*.ptf; no path: the polyend.firmwareDir setting) to the Tracker. The host
+      refuses a file named for another Tracker than the connected one. Resolves when the file is stored (flash false) or the Tracker reported that it starts its update,
       or the update was cancelled: { started, name, size, path, state, sent, total, percent, reason?, device? }; rejects
       with the reason when it fails. */
   async function updateFirmware({ path, flash } = {}) {
@@ -136,7 +137,8 @@
     if (!session.connected) { S().toast('Connect the Polyend Tracker with USB first (it needs controller firmware 0.1.1 or later).', 'error'); return; }
     if (firmware.active) { S().toast('A firmware update is already running.', 'error'); return; }
     // The host has no open panel for .ptf files (only dialog.openSample for audio), so the path is typed.
-    const path = await S().askText('Firmware file (.ptf) or a folder with PolyendTracker_STC_*.ptf', prefs.firmwarePath || '', 'Update');
+    const image = { plus: 'TrackerPlus_STC_', mini: 'TrackerMini_STC_' }[session.model] || 'PolyendTracker_STC_';
+    const path = await S().askText(`Firmware file (.ptf) or a folder with ${image}*.ptf`, prefs.firmwarePath || '', 'Update');
     if (!path) return;
     prefs.firmwarePath = path; savePrefs();
     updateFirmware({ path }).catch(error => { if (!error?.reported) S().toast(`Polyend Tracker: ${error?.message || error}`, 'error'); });
@@ -145,18 +147,25 @@
   // ---- Settings -------------------------------------------------------------------------------------------
   // Where the controller firmware is published (a fork of polyend/tracker-ce): the .ptf is under Releases.
   const FIRMWARE_URL = 'github.com/vacuum-collapse/supertracker-polyend-firmware';
+  // Which Trackers: the Original is the one in daily use; the other two builds never ran on real hardware.
+  const TESTED = 'Original Tracker: used daily. Tracker+ and Tracker Mini: firmware tested in emulation only, untested on real hardware.';
   function noteText() {
-    if (!session.enabled) return `Off. Needs an Original Polyend Tracker that runs the SuperTracker controller firmware, connected with USB. `
+    if (!session.enabled) return `Off. Needs a Polyend Tracker that runs the SuperTracker controller firmware, connected with USB. ${TESTED} `
         + `The firmware and how to install it: <code>${FIRMWARE_URL}</code>. Flash it from the SD card once; later updates go over USB from here.`;
     const d = session.device;
     if (session.state === 'updating') return 'The Tracker is updating its firmware; it reconnects when it has restarted.';
-    if (!session.connected) return `${session.error ? S().escapeHTML(session.error) + ' · ' : ''}No Polyend Tracker connected. Connect an Original Polyend Tracker that runs the SuperTracker controller firmware with USB; it is found by itself. Firmware: <code>${FIRMWARE_URL}</code>.`;
+    if (!session.connected) return `${session.error ? S().escapeHTML(session.error) + ' · ' : ''}No Polyend Tracker connected. Connect a Polyend Tracker that runs the SuperTracker controller firmware with USB; it is found by itself. ${TESTED} Firmware: <code>${FIRMWARE_URL}</code>.`;
+    const mini = session.model === 'mini', untested = session.model === 'plus' || mini;
     return `Connected${session.port ? ` on <code>${S().escapeHTML(session.port)}</code>` : ''}.`
+        + (session.modelName ? ` Model: ${S().escapeHTML(session.modelName)}.` : '')
+        + (session.modelNote ? ` ${S().escapeHTML(session.modelNote)}` : '')
+        + (untested ? ` The ${S().escapeHTML(session.modelName || PT.MODELS[session.model].name)} firmware is tested in emulation only, not on real hardware.` : '')
+        + (mini ? ' The Mini has no pads; its Device screen is on Shift + Menu.' : '')
         + (d ? ` Firmware ${S().escapeHTML(String(d.fwVersion || '?'))}${d.buildId ? ` (${S().escapeHTML(String(d.buildId))})` : ''}, protocol ${d.protoMajor ?? '?'}.${d.protoMinor ?? '?'}.` : '');
   }
   function settingsNote() {
     return `<div id="polyend-settings"><div class="eyebrow">Polyend Tracker controller</div>`
-        + `<label class="row"><input type="checkbox" id="polyend-enabled" ${session.enabled ? 'checked' : ''}> Use an Original Polyend Tracker as controller</label>`
+        + `<label class="row"><input type="checkbox" id="polyend-enabled" ${session.enabled ? 'checked' : ''}> Use a Polyend Tracker as controller</label>`
         + `<label class="row"><input type="checkbox" id="polyend-follow" ${prefs.followDevice ? 'checked' : ''}> Show the screen the device shows (Pattern, Song, Instrument, Mixer)</label>`
         + `<div class="notice info" id="polyend-settings-note">${noteText()}</div>`
         + `<div class="row"><button type="button" id="polyend-firmware" ${session.connected && !firmware.active ? '' : 'disabled'}>Update firmware…</button>`

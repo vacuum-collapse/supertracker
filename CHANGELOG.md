@@ -1,5 +1,85 @@
 # Release notes
 
+## 0.2.1 — December 2026
+
+Fixes from the first test of the published release, and a first minute that makes a sound. The project format
+is unchanged.
+
+### Fixed
+
+- **New, Open or Load demo while the Recording page was open left the session unusable** until the application
+  was restarted (every edit refused, "Preparing capture controls…" forever). The recorder is now retired with
+  the session it belonged to, and a failed repaint can no longer leave "a recording is running" set.
+- **A clip recorded while the song plays is placed where it was recorded.** The engine notes the song position
+  of the take's first frame; until now the interface's own position from before the input was opened was used,
+  which put the clip up to half a second early. A master resample lands on the sample. A take started with
+  **Start playback with recording** is placed where playback began, with what came before trimmed from the
+  clip (not from the file), and a take for a region is lined up with the song. A take that runs past the end of
+  the song no longer lengthens the song.
+- **Recording starts and stops at once**: about 0.25 s to start and 0.1 s to stop on the test machine, from
+  2.3–5 s and 2 s. The time went into asking the system for its audio devices again and again. Pressing the
+  button again while a take is being started cancels it; the button says so.
+- **Discard when quitting discards.** The unsaved changes are no longer back at the next launch: a session with
+  a file reopens as saved, an untitled one is not restored. A saved project no longer comes back as "edited"
+  after a clean quit. After Save As, a session that had no name takes its file's name.
+- **A Quit event from the system can no longer end a plug-in container instead of the application** (`tell
+  application … to quit`, logging out). The container is now a helper application of its own inside the bundle
+  (`Contents/Helpers/SuperTracker Plug-in Host.app`) and leaves quitting to the application. The plug-in
+  recovery dialog says "a plug-in stopped working during this session" when that is what happened, instead of
+  "the previous session ended unexpectedly".
+- **MIDI file export and import round-trip**: 116 BPM comes back as 116, notes come back on their rows (they
+  were one row early with 95 % microtiming), tracks keep their order, and a song that is not at four rows per
+  beat keeps its rows (exports carry the rows per beat). Files exported by 0.2.0 import correctly too.
+- **Basic Drive** settles a parameter step in about 20 ms (it took 100 ms), and for all six Basic effects an
+  automation value on the first row holds from the first sample of playback.
+- **Missing media**: one notice names a missing instrument sample together with missing clip files; the clip
+  files used to hide it.
+- **Keyboard layouts**: the note keys, the digit keys (`1` for OFF, ⌘1–⌘7) and `[ ] { }` work by key position,
+  so they sit in the same place on QWERTZ, AZERTY and other layouts. Typed values and letter shortcuts
+  (⌘S, ⌘K, `?`) still go by the character. Nothing moves on a US or US International keyboard.
+- The application no longer stops answering when the system is slow to list its audio devices (the audio output
+  of a display that is asleep): it goes on with the last list after four seconds.
+- Recorder: the texts follow the chosen destination (an audio clip in the song is no longer described as a new
+  sampler), source and destination are kept for the next take, takes are named "Kick take", "Kick take 2"
+  instead of "Kick take take 2", and recordings that nothing refers to any more (undone, cancelled) are removed
+  from the `Recordings` folder when the project is saved or closed. A file that a saved project or the recovery
+  copy names is never removed.
+- A plug-in track's header shows **PLG**, not the sampler's **SMP**; the third instrument is "Wavetable 03", not
+  "Wavetable 02"; the hint of an empty insert chain names the effect categories the build really has.
+
+### Changed
+
+- **MIDI clock is off until you turn it on**, and then goes only to the outputs you tick, so opening the
+  application no longer changes the tempo of connected hardware. A profile whose settings were written by 0.2.0
+  keeps sending clock as it did (to every output that was not unticked).
+- **A new profile starts with a welcome panel**: Load the demo song, Start empty with a simple synth (a new
+  session whose instrument sounds at once), Open a project. It is shown until it is closed or used, per profile.
+  A note played on a sampler that has no sample says once why nothing sounds.
+- **File → Open Recent…**, and in the **Help** menu: Load Demo Song, New Session with a Simple Synth, User
+  Guide, Report a Problem.
+- **Polyend Tracker+ and Tracker Mini** are recognised as controllers (USB ids 16D0:1119 and 16D0:1118), with
+  the matching firmware image (`TrackerPlus_STC_*`, `TrackerMini_STC_*`); an image for another model is refused.
+  Settings and the status name the model. The firmware for these two has been tested in emulation only, not on
+  real hardware; the original Tracker is the one in daily use. The 16-track pattern view of firmware 0.1.5–0.1.7
+  is gone (8 tracks, all tracks).
+- After a crash or a forced quit, the restored session says that it was recovered. Unsaved edits reach the
+  recovery copy one second after the last edit (1.8 s before).
+- An idle application sends its unchanged status to the interface twice a second instead of twenty times: the
+  interface's idle load fell from about 23 % of a processor core to about 4 % on the test machine.
+- AI control: `addTrack` without an instrument says in its result that the new track shares instrument 0.
+- The minimum Rust version (1.92, set by the locked dependencies) is declared in the manifests and the README.
+- Documentation: the status pages say what is used daily (one Apple Silicon Mac, a Behringer UMC1820, hardware
+  synths, third-party VST3 and Audio Unit plug-ins) and what is not (the Linux build compiles and has never been
+  run; Windows is not supported).
+
+### Known gaps
+
+- The alignment of a recording from an audio input rests on the latency the devices report (the output's buffer,
+  the input's latency and the feed between them are left out of the start of the take). It has not been
+  measured with a loopback cable.
+- A quit that the system sends (logging out, `tell application … to quit`) does not ask about unsaved changes:
+  the session is kept in the recovery copy and comes back at the next launch.
+
 ## 0.2.0 — December 2026
 
 The first release of the Rust host that has been used on a Mac. Since the preview below was published, the

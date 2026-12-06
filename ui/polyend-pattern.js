@@ -486,10 +486,13 @@
   PT.hook('session', () => { view.requested = null; view.begun = false; view.rows = []; cursor.known = null; registry.byKey.clear(); registry.byType.clear(); instrumentMemory.sample = null; });
   PT.hook('loaded', () => { view.begun = false; cursor.known = null; });
 
-  // ---- The overview (protocol 1.5 / 1.6, firmware 0.1.6 / 0.1.7; PROTOCOL.md section 5) ---------------------------
-  /* The Pattern screen's overview shows up to 32 tracks at once, more than the 16-track cell window holds.
+  // ---- The overview (protocol 1.5 / 1.6, firmware 0.1.6 / 0.1.7 and later; PROTOCOL.md section 5) ----------------
+  /* The Pattern screen's overview shows up to 32 tracks at once, more than the cell window of at most 16 tracks holds.
+     The device's Pattern view cycle is 8 tracks -> all tracks (this overview) -> 8 tracks since firmware 0.1.8; the
+     16-track view that firmware 0.1.5 to 0.1.7 had between the two no longer exists. The host has no part in that
+     cycle: it answers the VIEW_PATTERN and VIEW_OVERVIEW the device sends.
      VIEW_OVERVIEW names the tracks (trackCount 0: the overview closed). The answer depends on the device's protocol:
-     - 1.6 (firmware 0.1.7, the 16-track look with the notes as text): PATTERN_NOTES for the whole pattern in chunks of
+     - 1.6 (firmware 0.1.7 and later, the notes as text): PATTERN_NOTES for the whole pattern in chunks of
        32 rows, one OverviewNote byte per track and row: the note 0..127, 128 + note for a step with a chord or more
        note columns (notes 0..123), OTHER for a step with an instrument / effect / extra note column but no note, CUT,
        OFF, NONE.

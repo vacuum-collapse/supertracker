@@ -46,8 +46,91 @@ fn describe(device: &cpal::Device, output: bool) -> Option<DeviceInfo> {
     })
 }
 
-/// Lists the system's devices. A host without audio gives empty lists.
+/// How long a listing is good for. Listing asks every device for its formats, which takes
+/// several hundred milliseconds on a machine with a few interfaces, and one user action
+/// (starting a recording) asks for the devices several times.
+const LIST_AGE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// How long a caller waits for a listing. Core Audio can keep the question about one device
+/// waiting for as long as that device sleeps (the audio output of a display that is off):
+/// the callers hold the engine's lock, and the handshake with the interface is one of them,
+/// so they go on with the last listing instead of standing still with the display.
+const LIST_PATIENCE: std::time::Duration = std::time::Duration::from_secs(4);
+
+#[derive(Default)]
+struct Listing {
+    /// The last listing and when it was finished.
+    last: Option<(std::time::Instant, SystemDevices)>,
+    /// When the listing that is running now was started.
+    running: Option<std::time::Instant>,
+    /// Finished listings so far.
+    finished: u64,
+}
+
+static LISTING: std::sync::Mutex<Listing> = std::sync::Mutex::new(Listing { last: None, running: None, finished: 0 });
+static LISTED: std::sync::Condvar = std::sync::Condvar::new();
+
+/// The system's devices: the last listing when it is younger than three seconds, else a new
+/// one. A host without audio gives empty lists.
 pub fn list() -> SystemDevices {
+    listed(Some(LIST_AGE))
+}
+
+/// The last listing, however old (a new one when there is none): for a caller that only
+/// needs what the interface was shown last.
+pub fn list_cached() -> SystemDevices {
+    listed(None)
+}
+
+fn listed(age: Option<std::time::Duration>) -> SystemDevices {
+    let mut listing = LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((at, devices)) = &listing.last {
+        if age.is_none_or(|age| at.elapsed() < age) {
+            return devices.clone();
+        }
+    }
+    let stale = |listing: &Listing| listing.last.as_ref().map(|(_, devices)| devices.clone()).unwrap_or_default();
+    match listing.running {
+        // A listing that has been running for longer than anyone waits is stuck on a device:
+        // what was known before it is the answer until it comes back.
+        Some(since) if since.elapsed() >= LIST_PATIENCE => return stale(&listing),
+        Some(_) => {}
+        None => {
+            listing.running = Some(std::time::Instant::now());
+            let spawned = std::thread::Builder::new().name("audio-devices".to_string()).spawn(|| {
+                let devices = list_now();
+                let mut listing = LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                listing.last = Some((std::time::Instant::now(), devices));
+                listing.running = None;
+                listing.finished += 1;
+                LISTED.notify_all();
+            });
+            if spawned.is_err() {
+                // No thread to be had: list here, as before.
+                listing.running = None;
+                drop(listing);
+                let devices = list_now();
+                let mut listing = LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                listing.last = Some((std::time::Instant::now(), devices.clone()));
+                return devices;
+            }
+        }
+    }
+    // Wait for the listing that runs (this caller's, or one that another caller started).
+    let (seen, deadline) = (listing.finished, std::time::Instant::now() + LIST_PATIENCE);
+    while listing.finished == seen {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            eprintln!("supertracker: the system has not listed its audio devices within {} s (a device that sleeps?); going on with the last listing", LIST_PATIENCE.as_secs());
+            break;
+        }
+        listing = LISTED.wait_timeout(listing, left).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+    }
+    stale(&listing)
+}
+
+/// Asks the system for its devices now.
+fn list_now() -> SystemDevices {
     let host = cpal::default_host();
     let mut devices = SystemDevices::default();
     if let Ok(outputs) = host.output_devices() {

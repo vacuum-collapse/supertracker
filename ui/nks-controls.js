@@ -636,8 +636,9 @@
               {coarse:event.shiftKey||event.key.startsWith('Page'),fine:event.altKey}); return;
         }
         if (knob && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-          if (/^[1-8]$/.test(event.key) && !S().state.keyboardPlay) {
-            const target = root.querySelector(`[data-nks-slot="${Number(event.key) - 1}"] input[type=range]`);
+          const digit = window.STUtil.physicalKey(event);  // the digit row by position
+          if (/^[1-8]$/.test(digit) && !S().state.keyboardPlay) {
+            const target = root.querySelector(`[data-nks-slot="${Number(digit) - 1}"] input[type=range]`);
             if (target && !target.disabled) { event.preventDefault(); event.stopPropagation(); finishAdjust(); target.focus(); }
             return;
           }

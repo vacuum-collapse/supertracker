@@ -582,3 +582,157 @@ fn files_on_disk() {
     assert_eq!((imported.display_name(), imported.midi_import.as_ref().unwrap().source.as_deref()), ("Song name", Some(&*path.to_string_lossy())));
     assert!(st_project::midi::import_file(&folder.join("absent.mid")).unwrap_err().to_string().starts_with("Could not open absent.mid"));
 }
+
+/// A sounding note of a project's song: its track, its row counted from the song start, and when
+/// in the row it starts (microtiming plus the note's own delay, as a fraction of the row).
+#[derive(Debug, Clone, PartialEq)]
+struct Hit {
+    track: usize,
+    row: usize,
+    pitch: i64,
+    velocity: i64,
+    late: f64,
+}
+
+/// Every note of the song sequence, chords and note columns spelled out, by track, row and pitch.
+fn hits(project: &Project) -> Vec<Hit> {
+    let patterns = project.pattern_list();
+    let mut result = Vec::new();
+    let mut offset = 0;
+    for number in project.song_sequence() {
+        let pattern = patterns.iter().enumerate().find(|(position, pattern)| pattern.number(*position) == number).expect("a pattern of the sequence").1;
+        let length = pattern.length() as usize;
+        for track in 0..project.track_list().len() {
+            for row in 0..length {
+                let Some(step) = pattern.step(track, row) else { continue };
+                let micro = step.effects().find(|effect| effect.kind == Some(StepEffectKind::Microtiming)).map_or(0.0, |effect| effect.value());
+                if step.note() >= 0 && step.velocity() > 0 {
+                    for interval in step.chord.clone().filter(|chord| !chord.is_empty()).unwrap_or_else(|| vec![0]) {
+                        result.push(Hit { track, row: offset + row, pitch: step.note() + interval, velocity: step.velocity(), late: micro + step.delay() });
+                    }
+                }
+                for cell in step.columns.iter().flatten().flatten().filter(|cell| cell.note() >= 0) {
+                    result.push(Hit { track, row: offset + row, pitch: cell.note(), velocity: cell.velocity(), late: micro + cell.delay() });
+                }
+            }
+        }
+        offset += length;
+    }
+    result.sort_by_key(|hit| (hit.track, hit.row, hit.pitch));
+    result
+}
+
+fn track_names(project: &Project) -> Vec<String> {
+    project.track_list().iter().enumerate().map(|(index, track)| track.display_name(index)).collect()
+}
+
+/// Exports `song`, imports the file and checks what a round trip keeps: the tempo exactly, the
+/// rows per beat, the tracks in order with their names, and every note on its row with its pitch
+/// and velocity. `late` is where in its row each note of the source is expected to start.
+///
+/// Not part of a round trip by design, and not checked: instruments, samples and plug-ins (an
+/// import has placeholder instruments), step effects other than timing, automation without a
+/// controller mapping, mixer and routing, muted tracks and tracks without notes (they are not in
+/// the file), pattern boundaries and names (an import has 64-row patterns), ratchets and
+/// probability (written as plain notes), and the way a late note is stored: swing, microtiming and
+/// a note's delay all come back as microtiming of the same amount.
+fn assert_round_trip(song: &Project, late: impl Fn(&Hit) -> f64, context: &str) -> Project {
+    let exported = export(song).unwrap();
+    let imported = load(&exported.bytes);
+    assert_eq!(imported.bpm(), song.bpm(), "{context}: tempo");
+    assert_eq!(imported.lines_per_beat(), song.lines_per_beat(), "{context}: rows per beat");
+    assert_eq!(track_names(&imported), track_names(song), "{context}: track order and names");
+    let (expected, actual) = (hits(song), hits(&imported));
+    assert_eq!(actual.len(), expected.len(), "{context}: note count");
+    let tick = song.lines_per_beat() as f64 / f64::from(EXPORT_PPQN);
+    for (expected, actual) in expected.iter().zip(&actual) {
+        assert_eq!((actual.track, actual.row, actual.pitch, actual.velocity), (expected.track, expected.row, expected.pitch, expected.velocity), "{context}: {expected:?} came back as {actual:?}");
+        let wanted = late(expected);
+        if wanted == 0.0 {
+            assert_eq!(actual.late, 0.0, "{context}: a note on its row line has no microtiming: {actual:?}");
+        } else {
+            assert!((actual.late - wanted).abs() <= tick + 1e-9, "{context}: {actual:?} should start {wanted} of a row late (to the tick)");
+        }
+    }
+    imported
+}
+
+#[test]
+fn demo_song_round_trips() {
+    let mut value: Value = serde_json::from_str(&common::fixture("demo.json")).unwrap();
+    let swing = value["swing"].as_f64().unwrap();
+    assert!(swing > 0.0, "the demo song swings");
+    // Swing is timing, not a MIDI event: the odd rows come back late by the swing amount.
+    let swung = Project::from_value(value.clone()).unwrap();
+    assert_eq!(swung.bpm(), 116.0);
+    let imported = assert_round_trip(&swung, |hit| if hit.row % 2 == 1 { swing } else { 0.0 }, "demo");
+    assert_eq!(imported.swing(), 0.0);
+    value["swing"] = json!(0.0);
+    assert_round_trip(&Project::from_value(value).unwrap(), |_| 0.0, "demo without swing");
+}
+
+#[test]
+fn tempo_rows_and_track_order_round_trip() {
+    for lines_per_beat in [4, 3, 6, 7, 8] {
+        for bpm in [116.0, 120.0, 97.5, 133.333] {
+            let every_row = |from: usize| (from..64).map(|row| (row, json!({ "note": 36 + row % 48, "velocity": 1 + (row * 5) % 127, "gate": 0.5 }))).collect::<Vec<_>>();
+            // The tracks' first notes are on rows 12, 0, 9 and 3: not the track order, nor are the names.
+            let steps = [
+                rows(64, &every_row(12)),
+                rows(64, &every_row(0)),
+                rows(64, &[(9, json!({ "note": 60, "velocity": 90, "gate": 0.5, "fx1": { "type": "microtiming", "value": 0.25 } })), (20, json!({ "note": 62, "velocity": 91, "gate": 0.5 }))]),
+                rows(64, &[(3, json!({ "note": 64, "velocity": 70, "gate": 0.5, "delay": 0.25 })), (63, json!({ "note": 65, "velocity": 71, "gate": 0.5 }))]),
+            ];
+            let tracks: Vec<Value> = ["Zebra", "alpha", "Mid", "Beta"].iter().enumerate().map(|(id, name)| json!({ "id": id, "name": name, "instrument": 0 })).collect();
+            let song = project(json!({ "name": "Round trip", "bpm": bpm, "linesPerBeat": lines_per_beat, "tracks": tracks,
+                "instruments": [{ "id": 0, "name": "Keys", "type": "sample" }],
+                "patterns": [{ "id": 0, "name": "A", "length": 64, "steps": steps, "automation": [] }], "sequence": [0, 0] }));
+            let context = format!("{bpm} BPM, {lines_per_beat} rows per beat");
+            // Real microtiming survives; the note delay comes back as microtiming of the same amount.
+            let imported = assert_round_trip(&song, |hit| if matches!(hit.pitch, 60 | 64) && hit.track >= 2 { 0.25 } else { 0.0 }, &context);
+            let micro = imported.pattern_list()[0].step(2, 9).unwrap().fx1.clone().unwrap();
+            assert!(micro.kind == Some(StepEffectKind::Microtiming) && (micro.value() - 0.25).abs() <= f64::from(lines_per_beat) / f64::from(EXPORT_PPQN), "{context}: to the tick");
+        }
+    }
+}
+
+/// A file exported by 0.2.0 from the demo song (116 BPM, swing 0.06), without the rows-per-beat tag.
+/// It came back at 116.000085 BPM, with notes one row early at 95 % microtiming and the tracks
+/// in the order of their first notes.
+#[test]
+fn file_exported_by_0_2_0_imports_on_its_rows() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/demo-export-0.2.0.mid");
+    let imported = load(&std::fs::read(path).unwrap());
+    assert_eq!((imported.bpm(), imported.lines_per_beat()), (116.0, 4));
+    assert_eq!(track_names(&imported), ["Velvet bass", "Glass keys", "Warm pad", "Kick", "Snare", "Closed hat", "Open hat", "Pulse"]);
+    let all = hits(&imported);
+    assert_eq!(all.len(), 416);
+    let first_rows: Vec<usize> = (0..8).map(|track| all.iter().find(|hit| hit.track == track).unwrap().row).collect();
+    assert_eq!(first_rows, [0, 0, 0, 0, 4, 0, 10, 7]);
+    for hit in &all {
+        // Only the swing of the odd rows is off the row lines: 14 of a row's 240 ticks.
+        let expected = if hit.row % 2 == 1 { 14.0 / 240.0 } else { 0.0 };
+        assert!(near(hit.late, expected), "{hit:?}");
+    }
+    let source = Project::from_value(serde_json::from_str(&common::fixture("demo.json")).unwrap()).unwrap();
+    let rows_of = |project: &Project| hits(project).into_iter().map(|hit| (hit.track, hit.row, hit.pitch, hit.velocity)).collect::<Vec<_>>();
+    assert_eq!(rows_of(&imported), rows_of(&source), "every note is on the row it was exported from");
+}
+
+/// An onset a tick before or after a row line is on that line when a tick is at most 1 % of a row;
+/// at a coarse resolution a tick is real timing.
+#[test]
+fn onsets_within_a_tick_of_a_row_line_have_no_microtiming() {
+    let note = |delta: usize, pitch: u8| [variable(delta), vec![0x90, pitch, 100], variable(60), vec![0x80, pitch, 0]].concat();
+    // Ticks 239, 481 and 720 at 240 ticks per row; the tempo event is 116 BPM.
+    let fine = [vec![0x00, 0xff, 0x51, 0x03, 0x07, 0xe4, 0x79], note(239, 60), note(182, 62), note(179, 64), END.to_vec()].concat();
+    let imported = load(&file_with(0, 960, &[fine]));
+    assert_eq!(imported.bpm(), 116.0);
+    assert_eq!(hits(&imported).iter().map(|hit| (hit.row, hit.pitch, hit.late)).collect::<Vec<_>>(), [(1, 60, 0.0), (2, 62, 0.0), (3, 64, 0.0)]);
+    // 24 ticks per row: tick 25 is 1/24 of a row after row 1, tick 95 is 1/24 before row 4.
+    let coarse = [note(25, 60), note(10, 62), END.to_vec()].concat();
+    let imported = load(&file_with(0, 96, &[coarse]));
+    let found = hits(&imported);
+    assert!(found[0].row == 1 && near(found[0].late, 1.0 / 24.0), "{found:?}");
+    assert!(found[1].row == 3 && near(found[1].late, 0.95), "microtiming ends at 95 % of a row: {found:?}");
+}

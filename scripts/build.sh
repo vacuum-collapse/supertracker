@@ -2,8 +2,9 @@
 # Build SuperTracker.
 #   scripts/build.sh            release build
 #   scripts/build.sh debug      debug build
-# macOS: build/SuperTracker.app (ad-hoc signed). Elsewhere: build/supertracker/ with the executable,
-# the plug-in container and the interface folder side by side.
+# macOS: build/SuperTracker.app (ad-hoc signed; the plug-in container is its helper application in
+# Contents/Helpers). Elsewhere: build/supertracker/ with the executable, the plug-in container and the
+# interface folder side by side.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIGURATION="${1:-release}"
@@ -26,8 +27,14 @@ if [[ "$(uname)" == Darwin ]]; then
   APP="$PWD/build/SuperTracker.app"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp "$OUT/supertracker" "$APP/Contents/MacOS/SuperTracker"
-  # The host looks for the container next to its own executable.
-  cp "$OUT/supertracker-plugin-container" "$APP/Contents/MacOS/supertracker-plugin-container"
+  # The plug-in container is a helper application of its own inside the bundle (its own bundle id,
+  # no Dock icon): next to the host's executable it would be one more process of the application's
+  # bundle id, and a Quit event sent to the application could reach it instead.
+  HELPER="$APP/Contents/Helpers/SuperTracker Plug-in Host.app"
+  rm -f "$APP/Contents/MacOS/supertracker-plugin-container"
+  mkdir -p "$HELPER/Contents/MacOS"
+  cp "$OUT/supertracker-plugin-container" "$HELPER/Contents/MacOS/supertracker-plugin-container"
+  cp packaging/macos/PluginHost-Info.plist "$HELPER/Contents/Info.plist"
   cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
   rsync -a --delete ui/ "$APP/Contents/Resources/ui/"
   codesign --force --deep --sign - "$APP"

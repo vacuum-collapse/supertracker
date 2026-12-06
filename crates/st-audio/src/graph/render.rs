@@ -58,8 +58,9 @@ pub trait ExternalEvents: Send {
 /// call: no allocation, no locks, no frees.
 pub trait OutputStage: Send {
     /// `time` is the graph time of the first frame of `left`/`right`, `clock_ns` the device's
-    /// time for it ([`Renderer::render_at`]).
-    fn process(&mut self, time: u64, clock_ns: u64, left: &mut [f32], right: &mut [f32]);
+    /// time for it ([`Renderer::render_at`]). `playing` is the first frame of this call at
+    /// which the transport played, as `(graph time, song frame)`: `None` when it did not play.
+    fn process(&mut self, time: u64, clock_ns: u64, playing: Option<(u64, i64)>, left: &mut [f32], right: &mut [f32]);
 }
 
 /// What the control side and the render side of one engine share.
@@ -355,6 +356,8 @@ impl Renderer {
         // Plug-ins in containers get the time left in this call as their deadline.
         let cycle_end_ns = super::insert::monotonic_ns() + (frames as f64 / self.sample_rate * 1e9) as u64;
         let stage_time = self.time;
+        // Where the song is at the first frame of this call that plays: for a recording's place in the song.
+        let mut playing: Option<(u64, i64)> = None;
         let mut at = 0;
         while at < frames {
             self.adopt_pending();
@@ -387,6 +390,9 @@ impl Renderer {
                 self.seen_transport = transport;
             }
             self.plan.set_block(info);
+            if playing.is_none() && self.output_stage.is_some() {
+                playing = self.engine.block_song_frame().map(|song| (self.time, song));
+            }
             if self.plan.wants_song_frame() {
                 // Where in the song the engine was at the block's first frame, exactly.
                 let song_frame = self.engine.block_song_frame().unwrap_or(NOT_PLAYING);
@@ -411,7 +417,7 @@ impl Renderer {
             at += count;
         }
         if let Some(stage) = self.output_stage.as_mut() {
-            stage.process(stage_time, clock_ns, &mut left[..frames], &mut right[..frames]);
+            stage.process(stage_time, clock_ns, playing, &mut left[..frames], &mut right[..frames]);
         }
         self.shared.frames.store(self.time, Ordering::Relaxed);
         let spent = started.elapsed().as_secs_f64() * self.sample_rate / frames as f64;

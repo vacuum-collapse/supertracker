@@ -347,13 +347,17 @@ fn a_key_on_a_midi_keyboard_sounds_is_reported_and_is_acknowledged_for_recording
     ports.feed(KEYS, &[0x80, 62, 0]);
     host.request("transport.recordArm", json!({ "armed": false })).unwrap();
 
-    // MIDI clock is sent unless the user turned it off: nothing is stored yet and it reads as on.
-    // While it is sent, Start from a device is not followed (a device echoing our own Start would
-    // restart the transport), so the clock is turned off here; that choice is stored as off.
+    // 0.2.1: a new profile sends no MIDI clock (nothing is stored and it reads as off, with no
+    // output ticked), so nothing leaves for the synth until the user asks for it. Turning it on
+    // and off again is stored as the user's choice.
     assert!(fixture.services.settings.get_raw("midi.clock").is_none());
-    assert_eq!(host.request("midi.clock", json!({})).unwrap()["enabled"], true);
+    let fresh = host.request("midi.clock", json!({})).unwrap();
+    assert_eq!(fresh["enabled"], false);
+    assert!(fresh["devices"].as_array().unwrap().iter().all(|device| device["clock"] == false && device["transport"] == false), "{fresh}");
+    assert!(!ports.sent_messages(SYNTH).iter().any(|message| message[0] >= 0xF8), "no clock or transport message was ever sent");
+    assert!(host.request("midi.clock", json!({ "enabled": true })).unwrap()["devices"].as_array().unwrap().iter().all(|device| device["clock"] == false), "on, but no output is ticked");
     assert_eq!(host.request("midi.clock", json!({ "enabled": false })).unwrap()["enabled"], false);
-    assert_eq!(fixture.services.settings.get_raw("midi.clock").unwrap()["enabled"], false);
+    assert_eq!(fixture.services.settings.get_raw("midi.clock").unwrap(), json!({ "enabled": false, "allOutputs": false, "devices": {}, "leadMilliseconds": null }));
     assert!(!fixture.services.settings.get::<st_midi::ClockSettings>("midi.clock").enabled, "a stored off is read back as off");
 
     // Transport from the keyboard: Start plays the song, Stop stops it.

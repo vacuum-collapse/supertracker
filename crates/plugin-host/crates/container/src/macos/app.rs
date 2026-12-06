@@ -36,8 +36,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use objc2::rc::{autoreleasepool, Retained};
-use objc2::runtime::Sel;
-use objc2::{sel, MainThreadMarker};
+use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, Sel};
+use objc2::{class, define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem,
 };
@@ -57,6 +57,53 @@ pub const IDLE_INTERVAL: Duration = Duration::from_millis(200);
 /// How often the loop looks at the runtime without having been woken.
 const TICK_SECONDS: f64 = 0.05;
 
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements; the class does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "STPCQuitHandler"]
+    struct QuitHandler;
+
+    unsafe impl NSObjectProtocol for QuitHandler {}
+
+    impl QuitHandler {
+        /// The Quit Apple event (`aevt`/`quit`): "tell application … to quit", logging out,
+        /// restarting. The container is not an application of its own: only its host ends
+        /// it (a shutdown request, or the host's exit, which closes the channel). The event
+        /// is answered as handled and nothing happens, so a quit that was meant for the
+        /// application cannot take the plug-ins away from under it, and a logout is not
+        /// held up (the host quits and takes its containers with it).
+        #[unsafe(method(handleQuit:withReplyEvent:))]
+        fn handle_quit(&self, _event: &AnyObject, _reply: &AnyObject) {
+            eprintln!("supertracker-plugin-container: a Quit event was addressed to the plug-in container; it is the host's to quit");
+        }
+    }
+);
+
+/// Takes the Quit Apple event away from AppKit's default handler (which terminates the
+/// process). Called before the event loop starts and again from inside it, because AppKit
+/// installs its own handlers while the application finishes launching.
+fn refuse_quit_events(mtm: MainThreadMarker) {
+    thread_local! {
+        static HANDLER: std::cell::OnceCell<Retained<QuitHandler>> = const { std::cell::OnceCell::new() };
+    }
+    HANDLER.with(|cell| {
+        // SAFETY: plain `alloc`/`init` of an NSObject subclass without instance variables.
+        let handler = cell.get_or_init(|| unsafe { msg_send![QuitHandler::alloc(mtm), init] });
+        // 'aevt' / 'quit': kCoreEventClass / kAEQuitApplication.
+        let (class_code, quit): (u32, u32) = (u32::from_be_bytes(*b"aevt"), u32::from_be_bytes(*b"quit"));
+        // SAFETY: `sharedAppleEventManager` returns the process's manager; the handler is
+        // kept alive for the life of the thread and its method has the signature
+        // `-(void)handle:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply`.
+        unsafe {
+            let manager: *mut AnyObject = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            if !manager.is_null() {
+                let _: () = msg_send![manager, setEventHandler: &**handler, andSelector: sel!(handleQuit:withReplyEvent:), forEventClass: class_code, andEventID: quit];
+            }
+        }
+    });
+}
+
 struct Loop {
     runtime: *mut Runtime,
     app: Retained<NSApplication>,
@@ -66,6 +113,8 @@ struct Loop {
     /// A wake-up arrived while busy.
     again: Cell<bool>,
     exiting: Cell<bool>,
+    /// The Quit event was taken over from inside the running loop.
+    quit_refused: Cell<bool>,
 }
 
 /// What the waker needs; these Core Foundation calls are thread-safe.
@@ -92,6 +141,12 @@ impl Loop {
         if self.exiting.get() {
             self.leave();
             return;
+        }
+        if !self.quit_refused.replace(true) {
+            // The application has finished launching by now: AppKit's own Quit handler is in place and is replaced.
+            if let Some(mtm) = MainThreadMarker::new() {
+                refuse_quit_events(mtm);
+            }
         }
         if self.busy.replace(true) {
             self.again.set(true);
@@ -169,6 +224,7 @@ pub fn run(runtime: &mut Runtime) {
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     install_main_menu(&app, mtm);
+    refuse_quit_events(mtm);
     // A background application without visible windows is a candidate for App Nap (timer
     // throttling, lowered priority). This process renders audio for the host: declare a
     // latency-critical activity for as long as it lives. Idle system sleep stays allowed;
@@ -217,6 +273,7 @@ pub fn run(runtime: &mut Runtime) {
             busy: Cell::new(false),
             again: Cell::new(false),
             exiting: Cell::new(false),
+            quit_refused: Cell::new(false),
         });
     }
     run_loop.add_source(Some(&source), Some(common_modes));

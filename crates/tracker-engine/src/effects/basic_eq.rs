@@ -121,6 +121,14 @@ impl Processor for BasicEq {
         }
     }
 
+    fn settle(&mut self) {
+        for smoother in &mut self.smooth {
+            smoother.settle();
+        }
+        self.output.settle();
+        self.countdown = 0;
+    }
+
     fn reset(&mut self) {
         for channel in &mut self.filters {
             for section in channel {
