@@ -1,9 +1,8 @@
 # Contributing
 
-SuperTracker is at an early stage. It should work reasonably well: we make music with it every day on an
-Apple Silicon Mac, with hardware synths, third-party plug-ins and a Polyend Tracker as controller. Other
-setups have had less testing, and the interface design still has room for improvement. Reports and changes
-are welcome.
+SuperTracker is at an early stage. The app has been developed on macOS, so it is most likely to work well
+there. Other setups have had less testing, and the interface can still be improved. Reports and changes are
+welcome.
 
 This is a spare-time project, so answers can take a while.
 
@@ -17,13 +16,12 @@ Open an issue and say:
 
 A small project file that shows the problem helps a lot.
 
-Especially useful right now:
+What we would most like to hear about right now:
 
-- **Linux.** The Linux build has had little testing so far. Does it start, show its window, make sound,
+- Linux. The Linux build has had little testing so far. Does it start, show its window, make sound,
   host a plug-in?
-- **Other audio interfaces and plug-ins** than the ones named above.
-- **First impressions.** Where the interface was confusing, what you could not find, which keys felt
-  wrong.
+- Audio interfaces and plug-ins: which ones work and which do not.
+- First impressions: where the interface was confusing, what you could not find, which keys felt wrong.
 
 ## Changing the code
 
@@ -40,15 +38,15 @@ how the parts fit together, and [docs/HOST.md](docs/HOST.md) lists every host co
 
 - Keep a pull request to one change, and say what it does and how you checked it.
 - Add or update a test where there is one for the area you touch.
-- Interface changes: a screenshot before and after helps.
+- For interface changes, a screenshot before and after helps.
 - By sending a pull request you agree that your change is licensed under the project's licence,
   GPL-3.0-or-later.
 
-Pull requests are reviewed here and then applied by the maintainer, so a merged change may appear as a
-commit of its own rather than through the pull request's merge button.
+We review pull requests here and then apply them ourselves, so your change may show up as a separate commit
+instead of through the pull request's merge button.
 
 ## The Polyend Tracker firmware
 
 The controller firmware lives in its own repository,
 [supertracker-polyend-firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware), under
-Polyend's licence. Problems with the Tracker as controller can be reported in either place.
+Polyend's licence. You can report problems with the Tracker as controller in either place.

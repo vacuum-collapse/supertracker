@@ -1,6 +1,6 @@
 # SuperTracker
 
-A keyboard-first tracker DAW with the things a modern studio needs: plug-ins, a mixer, automation, a song arranger and audio recording. Write patterns in a tracker grid without touching the mouse, or put a Polyend Tracker on your desk and use that as the controller.
+SuperTracker is a tracker DAW. You write patterns in a tracker grid from the keyboard, without touching the mouse, and it also has plug-ins, a mixer, automation, a song arranger and audio recording. If you have a Polyend Tracker, you can put it on your desk and use it as the controller.
 
 ![A song in the Pattern view](docs/images/pattern.png)
 
@@ -8,83 +8,85 @@ A keyboard-first tracker DAW with the things a modern studio needs: plug-ins, a 
 
 ## What it does
 
-**A tracker, from the keyboard.** Notes, chords and scales from the computer keyboard, step effects (probability, ratchet, glide, parameter locks), and every action has a key. `Cmd+K` finds any command, `?` shows every key.
+You enter notes, chords and scales from the computer keyboard. Steps can have effects such as probability, ratchet, glide and parameter locks. Almost everything has a key. `Cmd+K` finds any command and `?` lists the keys.
 
-**Your plug-ins.** VST3, Audio Unit and CLAP instruments and effects, each in its own process, so a plug-in that crashes does not take the song down. A built-in sampler (one-shots, loops, slices, wavetable, granular), a synth and six basic effects are there too.
+It loads your VST3, Audio Unit and CLAP instruments and effects. Each plug-in runs in its own process, so one that crashes does not take the song down. There is also a built-in sampler (one-shots, loops, slices, wavetable, granular), a synth and six basic effects.
 
-**Mix, automate, arrange.** A mixer with groups, sends and sidechains, automation you draw across patterns, and a song arranger with audio clips.
+There is a mixer with groups, sends and sidechains. You draw automation across patterns, and the song arranger takes audio clips too.
 
 ![Mixer](docs/images/mixer.png)
 
 ![Song arranger](docs/images/song-arranger.png)
 
-**A Polyend Tracker as controller.** With the [controller firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware) the Tracker's screen, pads and jog wheel edit the song that is open in the app: patterns, song, instruments, mixer, and a browser for samples, plug-ins and presets. It also has a new view with every track on one screen.
+With the [controller firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware), a Polyend Tracker's screen, pads and jog wheel edit the song that is open in the app. You get patterns, song, instruments and mixer on the device, and a browser for samples, plug-ins and presets. It also has a new view with every track on one screen.
 
 ![A Polyend Tracker showing every track of the song](docs/images/polyend-tracker.jpg)
 
-**Browse your sounds.** Samples, kits, plug-ins and NKS presets in one browser, with preview.
+One browser holds your samples, kits, plug-ins and NKS presets, with preview.
 
-**Ask an AI to edit the song.** SuperTracker has an MCP server, so an AI client such as Claude or Codex can read the open song and change it: write a pattern, add a track, load a sound, set up the mix. Every edit shows up in the app at once and is one undo step. Setup: [docs/MCP.md](docs/MCP.md).
+SuperTracker has an MCP server, so an AI client such as Claude or Codex can read the open song and change it: write a pattern, add a track, load a sound, set up the mix. Each edit shows up in the app straight away and is one undo step. Setup is in [docs/MCP.md](docs/MCP.md).
 
 ![An AI assistant writes a pattern through MCP](docs/images/ai-edit.gif)
 
-<sub>The pattern edits in this animation are real `write_steps` calls on the demo song; the chat panel is drawn for the illustration.</sub>
+<sub>The pattern edits in this animation are real `write_steps` calls on the demo song. The chat panel was drawn for the picture.</sub>
 
-**Hardware.** Live line inputs on tracks, external MIDI synths with MIDI clock, and recording of audio into the song.
+You can put live line inputs on tracks, play external MIDI synths with MIDI clock, and record audio into the song.
 
-**Mac and Linux.** We use it daily on an Apple Silicon Mac. There is a Linux build too; it has not been tested as thoroughly yet, so tell us how it goes. Windows is not supported.
+It runs on Mac and Linux. Windows is not supported.
 
 ## Get it
 
-Builds are attached to the [Releases](https://github.com/vacuum-collapse/supertracker/releases).
+Downloads are on the [Releases](https://github.com/vacuum-collapse/supertracker/releases) page.
 
-- **macOS (Apple Silicon)** is the build the app is used and tested with. It is not signed with an Apple developer certificate, so macOS refuses to open it the first time: unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
-- **Linux (x86_64)**: unpack the archive and run `supertracker`. This build has had much less testing than the Mac one; please report what you find.
-- **Windows** is not supported: the plug-in host talks to its container process over Unix sockets, which has no Windows counterpart yet.
+- **macOS (Apple Silicon).** The app is not signed with an Apple developer certificate, so macOS refuses to open it the first time. Unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
+- **Linux (x86_64).** Unpack the archive and run `supertracker`. This build has had much less testing than the Mac one, so tell us what you find.
+- **Windows** is not supported. The plug-in host talks to its container process over Unix sockets, and there is no Windows version of that yet.
 
 ## First sound
 
-1. Open SuperTracker. On a new installation a welcome panel offers **Load the demo song** and **Start empty with a simple synth**; later both are in the **Help** menu.
-2. Press **Space** to play the demo, or, in the empty synth session, click **Keys off** (top right) so it reads **Keys on** and play notes on the computer keyboard (Z–M and Q–I).
-3. A new, empty session has one sampler without a sample, so it is silent: load a sound in the Browser (⌘3) or with **File → Load Sample…**, or add a synth with ⌘K → *Add wavetable synth*.
+1. Open SuperTracker. The first time, a welcome panel offers **Load the demo song** and **Start empty with a simple synth**. Later you find both in the **Help** menu.
+2. Press **Space** to play the demo. In the empty synth session, click **Keys off** (top right) so it reads **Keys on**, and play notes on the computer keyboard (Z–M and Q–I).
+3. A new, empty session is silent, because its one sampler has no sample yet. Load a sound in the Browser (⌘3) or with **File → Load Sample…**, or add a synth with ⌘K → *Add wavetable synth*.
 4. ⌘K finds every command, **?** lists the keyboard shortcuts, and **Help → User Guide** opens [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
-5. Nothing is sent to your MIDI gear until you ask: MIDI clock is off until you turn it on in Settings (⌘,).
+5. MIDI clock is off until you turn it on in Settings (⌘,), so nothing is sent to your MIDI gear before that.
 
 ---
 
 # Details
 
-The rest of this page is reference: how far along things are, the Polyend Tracker setup, building from source, and the licence.
+The rest of this page is reference: status, the Polyend Tracker setup, building from source, and the licence.
 
 ## Status
 
-Version 0.2 runs on a Rust host that replaced the Swift application and the C++ engine of 0.1. What that means today:
+Version 0.2 has a new host written in Rust. It replaced the Swift application and the C++ engine of 0.1.
 
-- **macOS (Apple Silicon)** is what we use it on every day, with an audio interface, hardware synths on line inputs, third-party VST3 and Audio Unit plug-ins and a Polyend Tracker as controller. Intel Macs are untested.
-- **Linux** (x86-64): we have a Linux build and run the automated tests there (engine, mixer, plug-in containers, files, library, and the interface against the real host). The app itself has not been tested thoroughly on Linux yet. It should work; tell us if something does not.
+- **macOS (Apple Silicon).** The app has been developed on macOS, so it is most likely to work well there. Intel Macs are untested.
+- **Linux (x86-64).** The app has been designed with Linux in mind, but it has not been tested thoroughly on Linux yet. It should work; tell us if something does not. The automated tests do run on Linux (engine, mixer, plug-in containers, files, library, and the interface against the real host).
 - **Windows** is not supported.
-- **Projects and kits saved by 0.1 or by earlier builds of 0.2 do not open.** There is one project format and no migration.
-- This is a locally built, ad-hoc signed application; there is no notarized download.
+- Projects and kits saved by 0.1 or by earlier builds of 0.2 do not open. There is one project format and no migration.
+- The app is built locally and ad-hoc signed. There is no notarized download.
 
 ## Polyend Tracker as a controller
 
-A Polyend Tracker can be the control surface for SuperTracker: its screen, pads, jog wheel and buttons edit the song that is open in the app, with Pattern, Song, Instrument, Mixer and sample screens on the device. The Original Polyend Tracker (the first hardware model) is the one used daily; for the Tracker+ and the Tracker Mini the controller firmware is tested in emulation only and untested on real hardware. The Tracker needs the SuperTracker controller firmware, a separate project derived from Polyend's Tracker Community Edition firmware, whose source Polyend makes available under the PolyForm Noncommercial licence with additional permissions (it is source-available, not open source; the controller firmware is under that same licence, not the GPL):
+A Polyend Tracker can be the control surface for SuperTracker. Its screen, pads, jog wheel and buttons edit the song that is open in the app, and the device has Pattern, Song, Instrument, Mixer and sample screens. We use it every day with the Original Polyend Tracker (the first hardware model). For the Tracker+ and the Tracker Mini the controller firmware has only been tested in an emulator, never on real hardware.
 
-1. Get the `.ptf` file from the Releases of [supertracker-polyend-firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware) and flash it from the Tracker's SD card once, as that repository describes. Keep a stock firmware file on the card to go back.
+The Tracker needs the SuperTracker controller firmware, which is a separate project. It is derived from Polyend's Tracker Community Edition firmware. Polyend makes that source available under the PolyForm Noncommercial licence with additional permissions, which is source-available, not open source. The controller firmware is under that same licence, not the GPL.
+
+1. Get the `.ptf` file from the Releases of [supertracker-polyend-firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware) and flash it from the Tracker's SD card once, as that repository describes. Keep a stock firmware file on the card so you can go back.
 2. Connect the Tracker with USB.
-3. In SuperTracker, open Settings and tick **Use a Polyend Tracker as controller**. The app finds the Tracker by itself and shows which model it is; later firmware updates can be sent over USB with **Update firmware…**.
+3. In SuperTracker, open Settings and tick **Use a Polyend Tracker as controller**. The app finds the Tracker by itself and shows which model it is. Later firmware updates can be sent over USB with **Update firmware…**.
 
 [docs/POLYEND_TRACKER.md](docs/POLYEND_TRACKER.md) describes every screen and key.
 
 ## Hardware synth editors (examples)
 
-[Examples/hardware-editors](Examples/hardware-editors/README.md) holds three editor plug-ins we wrote for our own synths (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit). They are examples of how a custom editor for a hardware synth can work with SuperTracker, to adapt to your own synths. They are not part of the application: nothing builds or installs them by default, and they need JUCE. [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md) describes the optional support in the app (a base patch kept apart from automation, and a project template).
+[Examples/hardware-editors](Examples/hardware-editors/README.md) has three editor plug-ins we wrote for hardware synths (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit). They show how a custom editor for a hardware synth can work with SuperTracker, and you can adapt them to your own synths. They are not part of the app. Nothing builds or installs them by default, and they need JUCE. [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md) describes the optional support in the app (a base patch kept apart from automation, and a project template).
 
-[docs/HOST.md](docs/HOST.md) lists every host command with its state and what has been exercised; the [release notes](CHANGELOG.md) list what changed.
+[docs/HOST.md](docs/HOST.md) lists every host command with its state and what has been exercised. The [release notes](CHANGELOG.md) list what changed.
 
 ## Build
 
-You need [Rust](https://rustup.rs) 1.92 or newer (the locked dependencies need it: `rfd` 0.18 sets the floor; `rust-version` in `Cargo.toml` says so too). On macOS also Apple's command-line tools (`xcode-select --install`); on Linux the packages `libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config`.
+You need [Rust](https://rustup.rs) 1.92 or newer, because the locked dependencies do (`rfd` 0.18 sets the floor, and `rust-version` in `Cargo.toml` says the same). On macOS you also need Apple's command-line tools (`xcode-select --install`). On Linux you need the packages `libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config`.
 
 ```sh
 git clone https://github.com/vacuum-collapse/supertracker.git && cd supertracker
@@ -95,14 +97,14 @@ git clone https://github.com/vacuum-collapse/supertracker.git && cd supertracker
 ./scripts/install.sh          # macOS: build a release app and install it as /Applications/SuperTracker.app
 ```
 
-`scripts/build.sh` signs the app ad hoc, so macOS treats every rebuild as a new app and forgets its microphone permission: it asks again when an input is first used, or you grant it again in System Settings → Privacy & Security → Microphone.
+`scripts/build.sh` signs the app ad hoc, so macOS treats every rebuild as a new app and forgets its microphone permission. It asks again when an input is first used, or you can grant it again in System Settings → Privacy & Security → Microphone.
 
-In the app, `Cmd+K` → **Load Midnight transmission demo** opens a demo song; `?` shows every key.
+In the app, `Cmd+K` → **Load Midnight transmission demo** opens a demo song, and `?` shows every key.
 
 ## Documentation
 
 - [User guide](docs/USER_GUIDE.md): every workspace and its keys.
-- [Contributing](CONTRIBUTING.md): the project is at an early stage; how to report problems and send changes.
+- [Contributing](CONTRIBUTING.md): how to report problems and send changes.
 - [Feature status](docs/FEATURE_STATUS.md): what is built and how it was verified.
 - [Polyend Tracker controller](docs/POLYEND_TRACKER.md),
   [hardware inputs and outputs](docs/HARDWARE_INPUT_OUTPUT.md), [AI control (MCP)](docs/MCP.md).
