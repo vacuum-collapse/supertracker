@@ -1,0 +1,12 @@
+[package]
+name = "tracker-engine"
+version.workspace = true
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "SuperTracker's audio engine: sequencer, sampler voices and built-in effects."
+publish = false
+
+[features]
+default = ["effects", "engine"]
+effects = []
+engine = []

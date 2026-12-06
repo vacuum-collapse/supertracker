@@ -1,0 +1,26 @@
+{
+  "first_pages": [
+    [
+      "cutoff",
+      "resonance",
+      "drive",
+      "keytrack",
+      "egIntensity",
+      "egTarget",
+      "lfoRate",
+      "lfoIntensity"
+    ],
+    [
+      "vco1Level",
+      "vco2Level",
+      "multiLevel",
+      "ampAttack",
+      "ampDecay",
+      "ampSustain",
+      "ampRelease",
+      "voiceMode"
+    ]
+  ],
+  "excluded": [],
+  "note": "Host parameter order; stable string IDs retained"
+}

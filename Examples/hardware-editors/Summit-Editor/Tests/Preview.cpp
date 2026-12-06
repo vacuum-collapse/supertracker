@@ -1,0 +1,2 @@
+#include "PluginEditor.h"
+int main(int argc,char** argv){juce::ScopedJuceInitialiser_GUI gui;SummitProcessor p;if(argc>1&&!p.importPatch(juce::File(argv[1])))return 2;SummitEditor editor(p);editor.setVisible(true);juce::Image img(juce::Image::ARGB,editor.getWidth(),editor.getHeight(),true);juce::Graphics g(img);editor.paintEntireComponent(g,true);juce::File out(argv[2]);out.deleteFile();juce::FileOutputStream stream(out);return juce::PNGImageFormat().writeImageToStream(img,stream)?0:3;}

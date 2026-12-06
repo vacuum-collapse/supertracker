@@ -1,0 +1,446 @@
+[
+  {
+    "id": "envTrigger",
+    "name": "Envelope Trigger",
+    "section": "Envelope",
+    "vstId": 473427979
+  },
+  {
+    "id": "osc1Octave",
+    "name": "Keyboard Octave",
+    "section": "Oscillator 1",
+    "vstId": 1597227362
+  },
+  {
+    "id": "osc1Wave",
+    "name": "Waveform",
+    "section": "Oscillator 1",
+    "vstId": 2044354347
+  },
+  {
+    "id": "osc1PW",
+    "name": "Pulse Width",
+    "section": "Oscillator 1",
+    "vstId": 1139555993
+  },
+  {
+    "id": "osc1Coarse",
+    "name": "Coarse Tune",
+    "section": "Oscillator 1",
+    "vstId": 1264210017
+  },
+  {
+    "id": "osc1Fine",
+    "name": "Fine Tune",
+    "section": "Oscillator 1",
+    "vstId": 2043855340
+  },
+  {
+    "id": "osc1Range",
+    "name": "Range",
+    "section": "Oscillator 1",
+    "vstId": 1093333835
+  },
+  {
+    "id": "osc1Glide",
+    "name": "Glide",
+    "section": "Oscillator 1",
+    "vstId": 1083497907
+  },
+  {
+    "id": "osc2Octave",
+    "name": "Keyboard Octave",
+    "section": "Oscillator 2",
+    "vstId": 337247395
+  },
+  {
+    "id": "osc2Wave",
+    "name": "Waveform",
+    "section": "Oscillator 2",
+    "vstId": 2045277868
+  },
+  {
+    "id": "osc2PW",
+    "name": "Pulse Width",
+    "section": "Oscillator 2",
+    "vstId": 1139556954
+  },
+  {
+    "id": "osc2Coarse",
+    "name": "Coarse Tune",
+    "section": "Oscillator 2",
+    "vstId": 4230050
+  },
+  {
+    "id": "osc2Fine",
+    "name": "Fine Tune",
+    "section": "Oscillator 2",
+    "vstId": 2044778861
+  },
+  {
+    "id": "osc2Range",
+    "name": "Range",
+    "section": "Oscillator 2",
+    "vstId": 1121962986
+  },
+  {
+    "id": "osc2Glide",
+    "name": "Glide",
+    "section": "Oscillator 2",
+    "vstId": 1112127058
+  },
+  {
+    "id": "oscSync",
+    "name": "Oscillator Sync",
+    "section": "Oscillators",
+    "vstId": 967550522
+  },
+  {
+    "id": "master",
+    "name": "Master",
+    "section": "Mixer",
+    "vstId": 1066216034
+  },
+  {
+    "id": "osc1Level",
+    "name": "Oscillator 1",
+    "section": "Mixer",
+    "vstId": 1087919506
+  },
+  {
+    "id": "osc2Level",
+    "name": "Oscillator 2",
+    "section": "Mixer",
+    "vstId": 1116548657
+  },
+  {
+    "id": "subLevel",
+    "name": "Sub",
+    "section": "Mixer",
+    "vstId": 49927460
+  },
+  {
+    "id": "noiseLevel",
+    "name": "Noise",
+    "section": "Mixer",
+    "vstId": 1354425482
+  },
+  {
+    "id": "inputLevel",
+    "name": "Audio In",
+    "section": "Mixer",
+    "vstId": 1368695258
+  },
+  {
+    "id": "ringLevel",
+    "name": "Ring Mod",
+    "section": "Mixer",
+    "vstId": 283385652
+  },
+  {
+    "id": "overdrive",
+    "name": "Overdrive",
+    "section": "Filter",
+    "vstId": 1384857910
+  },
+  {
+    "id": "resonance",
+    "name": "Resonance",
+    "section": "Filter",
+    "vstId": 157452366
+  },
+  {
+    "id": "cutoff",
+    "name": "Cutoff",
+    "section": "Filter",
+    "vstId": 798419949
+  },
+  {
+    "id": "filterShape",
+    "name": "Shape",
+    "section": "Filter",
+    "vstId": 1246101257
+  },
+  {
+    "id": "filterSlope",
+    "name": "Slope",
+    "section": "Filter",
+    "vstId": 1246233875
+  },
+  {
+    "id": "filterBypass",
+    "name": "Bypass",
+    "section": "Filter",
+    "vstId": 1651354240
+  },
+  {
+    "id": "keyTracking",
+    "name": "Key Tracking",
+    "section": "Filter",
+    "vstId": 8213046
+  },
+  {
+    "id": "attack",
+    "name": "Attack",
+    "section": "Envelope",
+    "vstId": 740224584
+  },
+  {
+    "id": "decay",
+    "name": "Decay",
+    "section": "Envelope",
+    "vstId": 95459258
+  },
+  {
+    "id": "sustain",
+    "name": "Sustain",
+    "section": "Envelope",
+    "vstId": 295592483
+  },
+  {
+    "id": "release",
+    "name": "Release",
+    "section": "Envelope",
+    "vstId": 1090594823
+  },
+  {
+    "id": "lfoWave",
+    "name": "Waveform",
+    "section": "LFO",
+    "vstId": 91522766
+  },
+  {
+    "id": "lfoRate",
+    "name": "Rate",
+    "section": "LFO",
+    "vstId": 91373749
+  },
+  {
+    "id": "lfoSyncRate",
+    "name": "Sync Rate",
+    "section": "LFO",
+    "vstId": 1603082096
+  },
+  {
+    "id": "lfoClockSync",
+    "name": "Clock Sync",
+    "section": "LFO",
+    "vstId": 1033886996
+  },
+  {
+    "id": "lfoKeySync",
+    "name": "Key Sync",
+    "section": "LFO",
+    "vstId": 1602217381
+  },
+  {
+    "id": "distortion",
+    "name": "Amount",
+    "section": "Distortion",
+    "vstId": 589459613
+  },
+  {
+    "id": "distortionType",
+    "name": "Type",
+    "section": "Distortion",
+    "vstId": 1966529911
+  },
+  {
+    "id": "envOsc1Pitch",
+    "name": "Osc1Pitch",
+    "section": "Modulation Env",
+    "vstId": 1438240481
+  },
+  {
+    "id": "envOsc1PW",
+    "name": "Osc1PW",
+    "section": "Modulation Env",
+    "vstId": 288460262
+  },
+  {
+    "id": "envOsc2Pitch",
+    "name": "Osc2Pitch",
+    "section": "Modulation Env",
+    "vstId": 1466869632
+  },
+  {
+    "id": "envOsc2PW",
+    "name": "Osc2PW",
+    "section": "Modulation Env",
+    "vstId": 288461223
+  },
+  {
+    "id": "envAmp",
+    "name": "Amp",
+    "section": "Modulation Env",
+    "vstId": 849229207
+  },
+  {
+    "id": "envCutoff",
+    "name": "Cutoff",
+    "section": "Modulation Env",
+    "vstId": 2094807866
+  },
+  {
+    "id": "envDistortion",
+    "name": "Distortion",
+    "section": "Modulation Env",
+    "vstId": 593842538
+  },
+  {
+    "id": "envAuxCV",
+    "name": "AuxCV",
+    "section": "Modulation Env",
+    "vstId": 65729866
+  },
+  {
+    "id": "lfoOsc1Pitch",
+    "name": "Osc1Pitch",
+    "section": "Modulation Lfo",
+    "vstId": 913155737
+  },
+  {
+    "id": "lfoOsc1PW",
+    "name": "Osc1PW",
+    "section": "Modulation Lfo",
+    "vstId": 1841008942
+  },
+  {
+    "id": "lfoOsc2Pitch",
+    "name": "Osc2Pitch",
+    "section": "Modulation Lfo",
+    "vstId": 941784888
+  },
+  {
+    "id": "lfoOsc2PW",
+    "name": "Osc2PW",
+    "section": "Modulation Lfo",
+    "vstId": 1841009903
+  },
+  {
+    "id": "lfoAmp",
+    "name": "Amp",
+    "section": "Modulation Lfo",
+    "vstId": 1042036559
+  },
+  {
+    "id": "lfoCutoff",
+    "name": "Cutoff",
+    "section": "Modulation Lfo",
+    "vstId": 1499872898
+  },
+  {
+    "id": "lfoDistortion",
+    "name": "Distortion",
+    "section": "Modulation Lfo",
+    "vstId": 1496084658
+  },
+  {
+    "id": "lfoAuxCV",
+    "name": "AuxCV",
+    "section": "Modulation Lfo",
+    "vstId": 670001410
+  },
+  {
+    "id": "seqOsc1Pitch",
+    "name": "Osc1Pitch",
+    "section": "Modulation Seq",
+    "vstId": 1073175471
+  },
+  {
+    "id": "seqOsc1PW",
+    "name": "Osc1PW",
+    "section": "Modulation Seq",
+    "vstId": 2105926616
+  },
+  {
+    "id": "seqOsc2Pitch",
+    "name": "Osc2Pitch",
+    "section": "Modulation Seq",
+    "vstId": 1101804622
+  },
+  {
+    "id": "seqOsc2PW",
+    "name": "Osc2PW",
+    "section": "Modulation Seq",
+    "vstId": 2105927577
+  },
+  {
+    "id": "seqAmp",
+    "name": "Amp",
+    "section": "Modulation Seq",
+    "vstId": 1241576677
+  },
+  {
+    "id": "seqCutoff",
+    "name": "Cutoff",
+    "section": "Modulation Seq",
+    "vstId": 1764790572
+  },
+  {
+    "id": "seqDistortion",
+    "name": "Distortion",
+    "section": "Modulation Seq",
+    "vstId": 14245468
+  },
+  {
+    "id": "seqAuxCV",
+    "name": "AuxCV",
+    "section": "Modulation Seq",
+    "vstId": 1302010136
+  },
+  {
+    "id": "velocityOsc1Pitch",
+    "name": "Osc1Pitch",
+    "section": "Modulation Velocity",
+    "vstId": 267946225
+  },
+  {
+    "id": "velocityOsc1PW",
+    "name": "Osc1PW",
+    "section": "Modulation Velocity",
+    "vstId": 1823182294
+  },
+  {
+    "id": "velocityOsc2Pitch",
+    "name": "Osc2Pitch",
+    "section": "Modulation Velocity",
+    "vstId": 296575376
+  },
+  {
+    "id": "velocityOsc2PW",
+    "name": "Osc2PW",
+    "section": "Modulation Velocity",
+    "vstId": 1823183255
+  },
+  {
+    "id": "velocityAmp",
+    "name": "Amp",
+    "section": "Modulation Velocity",
+    "vstId": 1219869607
+  },
+  {
+    "id": "velocityCutoff",
+    "name": "Cutoff",
+    "section": "Modulation Velocity",
+    "vstId": 1482046250
+  },
+  {
+    "id": "velocityDistortion",
+    "name": "Distortion",
+    "section": "Modulation Velocity",
+    "vstId": 821942618
+  },
+  {
+    "id": "velocityAuxCV",
+    "name": "AuxCV",
+    "section": "Modulation Velocity",
+    "vstId": 1916352346
+  },
+  {
+    "id": "selectedRouting",
+    "name": "Selected Routing",
+    "section": "Modulation",
+    "vstId": 820769195
+  }
+]

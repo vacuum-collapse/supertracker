@@ -1,0 +1,3518 @@
+[
+  {
+    "id": "a_cc29",
+    "name": "A Filter Frequency",
+    "section": "FILTER",
+    "vstId": 720324549
+  },
+  {
+    "id": "a_cc79",
+    "name": "A Filter Resonance",
+    "section": "FILTER",
+    "vstId": 720324704
+  },
+  {
+    "id": "a_n0.46",
+    "name": "A Filter Shape",
+    "section": "FILTER",
+    "vstId": 863859984
+  },
+  {
+    "id": "a_n0.45",
+    "name": "A Filter Slope",
+    "section": "FILTER",
+    "vstId": 863859983
+  },
+  {
+    "id": "a_cc80",
+    "name": "A Filter Overdrive",
+    "section": "FILTER",
+    "vstId": 720324726
+  },
+  {
+    "id": "a_cc75",
+    "name": "A Filter Key Tracking",
+    "section": "FILTER",
+    "vstId": 720324700
+  },
+  {
+    "id": "a_cc78",
+    "name": "A Filter ModEnv1 > Filter",
+    "section": "FILTER",
+    "vstId": 720324703
+  },
+  {
+    "id": "a_cc28",
+    "name": "A Filter LFO1 > Filter",
+    "section": "FILTER",
+    "vstId": 720324548
+  },
+  {
+    "id": "a_cc23",
+    "name": "A Mixer Osc1",
+    "section": "MIXER",
+    "vstId": 720324543
+  },
+  {
+    "id": "a_cc24",
+    "name": "A Mixer Osc2",
+    "section": "MIXER",
+    "vstId": 720324544
+  },
+  {
+    "id": "a_cc25",
+    "name": "A Mixer Osc3",
+    "section": "MIXER",
+    "vstId": 720324545
+  },
+  {
+    "id": "a_cc27",
+    "name": "A Noise Level",
+    "section": "MIXER",
+    "vstId": 720324547
+  },
+  {
+    "id": "a_cc86",
+    "name": "A Amp Envelope Attack",
+    "section": "AMPENV",
+    "vstId": 720324732
+  },
+  {
+    "id": "a_cc87",
+    "name": "A Amp Envelope Decay",
+    "section": "AMPENV",
+    "vstId": 720324733
+  },
+  {
+    "id": "a_cc88",
+    "name": "A Amp Envelope Sustain",
+    "section": "AMPENV",
+    "vstId": 720324734
+  },
+  {
+    "id": "a_cc89",
+    "name": "A Amp Envelope Release",
+    "section": "AMPENV",
+    "vstId": 720324735
+  },
+  {
+    "id": "a_n0.2",
+    "name": "A Voice Mode",
+    "section": "VOICE",
+    "vstId": 720603108
+  },
+  {
+    "id": "a_n0.3",
+    "name": "A Voice Unison",
+    "section": "VOICE",
+    "vstId": 720603109
+  },
+  {
+    "id": "a_n0.4",
+    "name": "A Voice Unison Detune",
+    "section": "VOICE",
+    "vstId": 720603110
+  },
+  {
+    "id": "a_n0.5",
+    "name": "A Voice Spread",
+    "section": "VOICE",
+    "vstId": 720603111
+  },
+  {
+    "id": "a_n0.51",
+    "name": "A Pan Posn",
+    "section": "VOICE",
+    "vstId": 863860010
+  },
+  {
+    "id": "a_n0.52",
+    "name": "A Pan Type",
+    "section": "VOICE",
+    "vstId": 863860011
+  },
+  {
+    "id": "a_n0.6",
+    "name": "A Voice Keyboard Octave",
+    "section": "VOICE",
+    "vstId": 720603112
+  },
+  {
+    "id": "a_cc5",
+    "name": "A Glide Time",
+    "section": "VOICE",
+    "vstId": 92509943
+  },
+  {
+    "id": "a_n0.7",
+    "name": "A Voice Pre-Glide",
+    "section": "VOICE",
+    "vstId": 720603113
+  },
+  {
+    "id": "a_cc35",
+    "name": "A Glide On",
+    "section": "VOICE",
+    "vstId": 720324576
+  },
+  {
+    "id": "a_n0.9",
+    "name": "A Osc Common Diverge",
+    "section": "OSC_COMMON",
+    "vstId": 720603115
+  },
+  {
+    "id": "a_n0.10",
+    "name": "A Osc Common Drift",
+    "section": "OSC_COMMON",
+    "vstId": 863859885
+  },
+  {
+    "id": "a_n0.11",
+    "name": "A Osc Common Noise LPF",
+    "section": "OSC_COMMON",
+    "vstId": 863859886
+  },
+  {
+    "id": "a_cc3",
+    "name": "A Oscillator 1 Range",
+    "section": "OSC1",
+    "vstId": 92509941
+  },
+  {
+    "id": "a_cc14",
+    "name": "A Oscillator 1 Coarse",
+    "section": "OSC1",
+    "vstId": 720324513
+  },
+  {
+    "id": "a_cc15",
+    "name": "A Oscillator 1 Fine",
+    "section": "OSC1",
+    "vstId": 720324514
+  },
+  {
+    "id": "a_cc9",
+    "name": "A Oscillator 1 ModEnv2 > Pitch",
+    "section": "OSC1",
+    "vstId": 92509947
+  },
+  {
+    "id": "a_cc16",
+    "name": "A Oscillator 1 LFO2 > Pitch",
+    "section": "OSC1",
+    "vstId": 720324515
+  },
+  {
+    "id": "a_n0.14",
+    "name": "A Oscillator 1 Wave",
+    "section": "OSC1",
+    "vstId": 863859889
+  },
+  {
+    "id": "a_n0.15",
+    "name": "A Oscillator 1 Wave More",
+    "section": "OSC1",
+    "vstId": 863859890
+  },
+  {
+    "id": "a_n0.16",
+    "name": "A Oscillator 1 Shape Source",
+    "section": "OSC1",
+    "vstId": 863859891
+  },
+  {
+    "id": "a_cc12",
+    "name": "A Oscillator 1 Manual Shape",
+    "section": "OSC1",
+    "vstId": 720324511
+  },
+  {
+    "id": "a_cc119",
+    "name": "A Oscillator 1 ModEnv1 > Shape",
+    "section": "OSC1",
+    "vstId": 855223387
+  },
+  {
+    "id": "a_cc33",
+    "name": "A Oscillator 1 LFO1 > Shape",
+    "section": "OSC1",
+    "vstId": 720324574
+  },
+  {
+    "id": "a_cc34",
+    "name": "A Oscillator 1 Vsync",
+    "section": "OSC1",
+    "vstId": 720324575
+  },
+  {
+    "id": "a_n0.17",
+    "name": "A Oscillator 1 Saw Density",
+    "section": "OSC1",
+    "vstId": 863859892
+  },
+  {
+    "id": "a_n0.18",
+    "name": "A Oscillator 1 Saw Density Detune",
+    "section": "OSC1",
+    "vstId": 863859893
+  },
+  {
+    "id": "a_n0.19",
+    "name": "A Oscillator 1 Fixed Note",
+    "section": "OSC1",
+    "vstId": 863859894
+  },
+  {
+    "id": "a_n0.20",
+    "name": "A Oscillator 1 Bend Range",
+    "section": "OSC1",
+    "vstId": 863859916
+  },
+  {
+    "id": "a_cc37",
+    "name": "A Oscillator 2 Range",
+    "section": "OSC2",
+    "vstId": 720324578
+  },
+  {
+    "id": "a_cc17",
+    "name": "A Oscillator 2 Coarse",
+    "section": "OSC2",
+    "vstId": 720324516
+  },
+  {
+    "id": "a_cc18",
+    "name": "A Oscillator 2 Fine",
+    "section": "OSC2",
+    "vstId": 720324517
+  },
+  {
+    "id": "a_cc38",
+    "name": "A Oscillator 2 ModEnv2 > Pitch",
+    "section": "OSC2",
+    "vstId": 720324579
+  },
+  {
+    "id": "a_cc19",
+    "name": "A Oscillator 2 LFO2 > Pitch",
+    "section": "OSC2",
+    "vstId": 720324518
+  },
+  {
+    "id": "a_n0.23",
+    "name": "A Oscillator 2 Wave",
+    "section": "OSC2",
+    "vstId": 863859919
+  },
+  {
+    "id": "a_n0.24",
+    "name": "A Oscillator 2 Wave More",
+    "section": "OSC2",
+    "vstId": 863859920
+  },
+  {
+    "id": "a_n0.25",
+    "name": "A Oscillator 2 Shape Source",
+    "section": "OSC2",
+    "vstId": 863859921
+  },
+  {
+    "id": "a_cc39",
+    "name": "A Oscillator 2 Manual Shape",
+    "section": "OSC2",
+    "vstId": 720324580
+  },
+  {
+    "id": "a_cc40",
+    "name": "A Oscillator 2 ModEnv1 > Shape",
+    "section": "OSC2",
+    "vstId": 720324602
+  },
+  {
+    "id": "a_cc41",
+    "name": "A Oscillator 2 LFO1 > Shape",
+    "section": "OSC2",
+    "vstId": 720324603
+  },
+  {
+    "id": "a_cc42",
+    "name": "A Oscillator 2 Vsync",
+    "section": "OSC2",
+    "vstId": 720324604
+  },
+  {
+    "id": "a_n0.26",
+    "name": "A Oscillator 2 Saw Density",
+    "section": "OSC2",
+    "vstId": 863859922
+  },
+  {
+    "id": "a_n0.27",
+    "name": "A Oscillator 2 Saw Density Detune",
+    "section": "OSC2",
+    "vstId": 863859923
+  },
+  {
+    "id": "a_n0.28",
+    "name": "A Oscillator 2 Fixed Note",
+    "section": "OSC2",
+    "vstId": 863859924
+  },
+  {
+    "id": "a_n0.29",
+    "name": "A Oscillator 2 Bend Range",
+    "section": "OSC2",
+    "vstId": 863859925
+  },
+  {
+    "id": "a_cc65",
+    "name": "A Oscillator 3 Range",
+    "section": "OSC3",
+    "vstId": 720324669
+  },
+  {
+    "id": "a_cc20",
+    "name": "A Oscillator 3 Coarse",
+    "section": "OSC3",
+    "vstId": 720324540
+  },
+  {
+    "id": "a_cc21",
+    "name": "A Oscillator 3 Fine",
+    "section": "OSC3",
+    "vstId": 720324541
+  },
+  {
+    "id": "a_cc43",
+    "name": "A Oscillator 3 ModEnv2 > Pitch",
+    "section": "OSC3",
+    "vstId": 720324605
+  },
+  {
+    "id": "a_cc22",
+    "name": "A Oscillator 3 LFO2 > Pitch",
+    "section": "OSC3",
+    "vstId": 720324542
+  },
+  {
+    "id": "a_n0.32",
+    "name": "A Oscillator 3 Wave",
+    "section": "OSC3",
+    "vstId": 863859949
+  },
+  {
+    "id": "a_n0.33",
+    "name": "A Oscillator 3 Wave More",
+    "section": "OSC3",
+    "vstId": 863859950
+  },
+  {
+    "id": "a_cc71",
+    "name": "A Oscillator 3 Manual Shape",
+    "section": "OSC3",
+    "vstId": 720324696
+  },
+  {
+    "id": "a_cc72",
+    "name": "A Oscillator 3 ModEnv1 > Shape",
+    "section": "OSC3",
+    "vstId": 720324697
+  },
+  {
+    "id": "a_cc73",
+    "name": "A Oscillator 3 LFO1 > Shape",
+    "section": "OSC3",
+    "vstId": 720324698
+  },
+  {
+    "id": "a_cc44",
+    "name": "A Oscillator 3 Vsync",
+    "section": "OSC3",
+    "vstId": 720324606
+  },
+  {
+    "id": "a_n0.35",
+    "name": "A Oscillator 3 Saw Density",
+    "section": "OSC3",
+    "vstId": 863859952
+  },
+  {
+    "id": "a_n0.36",
+    "name": "A Oscillator 3 Saw Density Detune",
+    "section": "OSC3",
+    "vstId": 863859953
+  },
+  {
+    "id": "a_n0.37",
+    "name": "A Oscillator 3 Fixed Note",
+    "section": "OSC3",
+    "vstId": 863859954
+  },
+  {
+    "id": "a_n0.38",
+    "name": "A Oscillator 3 Bend Range",
+    "section": "OSC3",
+    "vstId": 863859955
+  },
+  {
+    "id": "a_cc26",
+    "name": "A Ring 1*2 Level",
+    "section": "MIXER",
+    "vstId": 720324546
+  },
+  {
+    "id": "a_n0.41",
+    "name": "A Mixer Patch Level",
+    "section": "VOICE",
+    "vstId": 863859979
+  },
+  {
+    "id": "a_n0.42",
+    "name": "A Mixer VCA gain",
+    "section": "MIXER",
+    "vstId": 863859980
+  },
+  {
+    "id": "a_n0.43",
+    "name": "A Mixer Dry Level",
+    "section": "FX_COMMON",
+    "vstId": 863859981
+  },
+  {
+    "id": "a_n0.44",
+    "name": "A Mixer Wet Level",
+    "section": "FX_COMMON",
+    "vstId": 863859982
+  },
+  {
+    "id": "a_cc36",
+    "name": "A Filter Post Drive",
+    "section": "VOICE",
+    "vstId": 720324577
+  },
+  {
+    "id": "a_cc76",
+    "name": "A Filter Osc3 > Filter",
+    "section": "FILTER",
+    "vstId": 720324701
+  },
+  {
+    "id": "a_cc77",
+    "name": "A Filter AmpEnv > Filter",
+    "section": "FILTER",
+    "vstId": 720324702
+  },
+  {
+    "id": "a_n0.48",
+    "name": "A Filter Divergence",
+    "section": "VOICE",
+    "vstId": 863859986
+  },
+  {
+    "id": "a_n0.55",
+    "name": "A Amp Envelope Velocity",
+    "section": "AMPENV",
+    "vstId": 863860014
+  },
+  {
+    "id": "a_n0.56",
+    "name": "A Amp Envelope Trigger",
+    "section": "AMPENV",
+    "vstId": 863860015
+  },
+  {
+    "id": "a_cc90",
+    "name": "A Mod Envelope 1 Attack",
+    "section": "MODENV1",
+    "vstId": 720324757
+  },
+  {
+    "id": "a_cc91",
+    "name": "A Mod Envelope 1 Decay",
+    "section": "MODENV1",
+    "vstId": 720324758
+  },
+  {
+    "id": "a_cc92",
+    "name": "A Mod Envelope 1 Sustain",
+    "section": "MODENV1",
+    "vstId": 720324759
+  },
+  {
+    "id": "a_cc93",
+    "name": "A Mod Envelope 1 Release",
+    "section": "MODENV1",
+    "vstId": 720324760
+  },
+  {
+    "id": "a_n0.60",
+    "name": "A Mod Envelope 1 Velocity",
+    "section": "MODENV1",
+    "vstId": 863860040
+  },
+  {
+    "id": "a_n0.61",
+    "name": "A Mod Envelope 1 Trigger",
+    "section": "MODENV1",
+    "vstId": 863860041
+  },
+  {
+    "id": "a_cc94",
+    "name": "A Mod Envelope 2 Attack",
+    "section": "MODENV2",
+    "vstId": 720324761
+  },
+  {
+    "id": "a_cc95",
+    "name": "A Mod Envelope 2 Decay",
+    "section": "MODENV2",
+    "vstId": 720324762
+  },
+  {
+    "id": "a_cc117",
+    "name": "A Mod Envelope 2 Sustain",
+    "section": "MODENV2",
+    "vstId": 855223385
+  },
+  {
+    "id": "a_cc103",
+    "name": "A Mod Envelope 2 Release",
+    "section": "MODENV2",
+    "vstId": 855223350
+  },
+  {
+    "id": "a_n0.64",
+    "name": "A Mod Envelope 2 Velocity",
+    "section": "MODENV2",
+    "vstId": 863860044
+  },
+  {
+    "id": "a_n0.65",
+    "name": "A Mod Envelope 2 Trigger",
+    "section": "MODENV2",
+    "vstId": 863860045
+  },
+  {
+    "id": "a_n0.68",
+    "name": "A LFO 1 Range",
+    "section": "LFO1",
+    "vstId": 863860048
+  },
+  {
+    "id": "a_cc30",
+    "name": "A LFO 1 Rate",
+    "section": "LFO1",
+    "vstId": 720324571
+  },
+  {
+    "id": "a_cc81",
+    "name": "A LFO 1 Sync Rate",
+    "section": "LFO1",
+    "vstId": 720324727
+  },
+  {
+    "id": "a_n0.69",
+    "name": "A LFO 1 Wave",
+    "section": "LFO1",
+    "vstId": 863860049
+  },
+  {
+    "id": "a_n0.70",
+    "name": "A LFO 1 Phase",
+    "section": "LFO1",
+    "vstId": 863860071
+  },
+  {
+    "id": "a_n0.71",
+    "name": "A LFO 1 Slew",
+    "section": "LFO1",
+    "vstId": 863860072
+  },
+  {
+    "id": "a_cc82",
+    "name": "A LFO 1 Fade Time",
+    "section": "LFO1",
+    "vstId": 720324728
+  },
+  {
+    "id": "a_n0.72",
+    "name": "A LFO 1 Fade In/Out",
+    "section": "LFO1",
+    "vstId": 863860073
+  },
+  {
+    "id": "a_n0.75",
+    "name": "A LFO 1 One Shot",
+    "section": "LFO1",
+    "vstId": 863860076
+  },
+  {
+    "id": "a_n0.76",
+    "name": "A LFO 1 Common",
+    "section": "LFO1",
+    "vstId": 863860077
+  },
+  {
+    "id": "a_cc83",
+    "name": "A LFO 2 Range",
+    "section": "LFO2",
+    "vstId": 720324729
+  },
+  {
+    "id": "a_cc31",
+    "name": "A LFO 2 Rate",
+    "section": "LFO2",
+    "vstId": 720324572
+  },
+  {
+    "id": "a_cc84",
+    "name": "A LFO 2 Sync Rate",
+    "section": "LFO2",
+    "vstId": 720324730
+  },
+  {
+    "id": "a_n0.78",
+    "name": "A LFO 2 Wave",
+    "section": "LFO2",
+    "vstId": 863860079
+  },
+  {
+    "id": "a_n0.79",
+    "name": "A LFO 2 Phase",
+    "section": "LFO2",
+    "vstId": 863860080
+  },
+  {
+    "id": "a_n0.80",
+    "name": "A LFO 2 Slew",
+    "section": "LFO2",
+    "vstId": 863860102
+  },
+  {
+    "id": "a_cc85",
+    "name": "A LFO 2 Fade Time",
+    "section": "LFO2",
+    "vstId": 720324731
+  },
+  {
+    "id": "a_n0.81",
+    "name": "A LFO 2 Fade In/Out",
+    "section": "LFO2",
+    "vstId": 863860103
+  },
+  {
+    "id": "a_n0.84",
+    "name": "A LFO 2 One Shot",
+    "section": "LFO2",
+    "vstId": 863860106
+  },
+  {
+    "id": "a_n0.85",
+    "name": "A LFO 2 Common",
+    "section": "LFO2",
+    "vstId": 863860107
+  },
+  {
+    "id": "a_n25.38",
+    "name": "A LFO 3 Phase",
+    "section": "LFO3",
+    "vstId": 1011905504
+  },
+  {
+    "id": "a_n25.39",
+    "name": "A LFO 3 Slew",
+    "section": "LFO3",
+    "vstId": 1011905505
+  },
+  {
+    "id": "a_n25.40",
+    "name": "A LFO 3 Fade Time",
+    "section": "LFO3",
+    "vstId": 1011905527
+  },
+  {
+    "id": "a_n25.41",
+    "name": "A LFO 4 Phase",
+    "section": "LFO4",
+    "vstId": 1011905528
+  },
+  {
+    "id": "a_n25.42",
+    "name": "A LFO 4 Slew",
+    "section": "LFO4",
+    "vstId": 1011905529
+  },
+  {
+    "id": "a_n25.43",
+    "name": "A LFO 4 Fade Time",
+    "section": "LFO4",
+    "vstId": 1011905530
+  },
+  {
+    "id": "a_cc104",
+    "name": "A Distortion level",
+    "section": "FX_COMMON",
+    "vstId": 855223351
+  },
+  {
+    "id": "a_n0.88",
+    "name": "A Effects Master Bypass",
+    "section": "FX_COMMON",
+    "vstId": 863860110
+  },
+  {
+    "id": "a_cc108",
+    "name": "A Delay Level",
+    "section": "FX_DELAY",
+    "vstId": 855223355
+  },
+  {
+    "id": "a_cc109",
+    "name": "A Delay Time",
+    "section": "FX_DELAY",
+    "vstId": 855223356
+  },
+  {
+    "id": "a_n0.92",
+    "name": "A Delay Width",
+    "section": "FX_DELAY",
+    "vstId": 863860135
+  },
+  {
+    "id": "a_n0.93",
+    "name": "A Delay Sync",
+    "section": "FX_DELAY",
+    "vstId": 863860136
+  },
+  {
+    "id": "a_n0.94",
+    "name": "A Delay Sync Time",
+    "section": "FX_DELAY",
+    "vstId": 863860137
+  },
+  {
+    "id": "a_cc110",
+    "name": "A Delay Feedback",
+    "section": "FX_DELAY",
+    "vstId": 855223378
+  },
+  {
+    "id": "a_n0.95",
+    "name": "A Delay LP Damp",
+    "section": "FX_DELAY",
+    "vstId": 863860138
+  },
+  {
+    "id": "a_n0.96",
+    "name": "A Delay HP Damp",
+    "section": "FX_DELAY",
+    "vstId": 863860139
+  },
+  {
+    "id": "a_n0.97",
+    "name": "A Delay Slew Rate",
+    "section": "FX_DELAY",
+    "vstId": 863860140
+  },
+  {
+    "id": "a_n0.98",
+    "name": "A Lo-fi Delay Time Mode",
+    "section": "FX_DELAY",
+    "vstId": 863860141
+  },
+  {
+    "id": "a_cc112",
+    "name": "A Reverb Level",
+    "section": "FX_REVERB",
+    "vstId": 855223380
+  },
+  {
+    "id": "a_n0.101",
+    "name": "A Reverb Type",
+    "section": "FX_REVERB",
+    "vstId": 1009852708
+  },
+  {
+    "id": "a_cc113",
+    "name": "A Reverb Time",
+    "section": "FX_REVERB",
+    "vstId": 855223381
+  },
+  {
+    "id": "a_n0.102",
+    "name": "A Reverb Damping LP",
+    "section": "FX_REVERB",
+    "vstId": 1009852709
+  },
+  {
+    "id": "a_n0.103",
+    "name": "A Reverb Damping HP",
+    "section": "FX_REVERB",
+    "vstId": 1009852710
+  },
+  {
+    "id": "a_n0.104",
+    "name": "A Reverb Size",
+    "section": "FX_REVERB",
+    "vstId": 1009852711
+  },
+  {
+    "id": "a_n0.105",
+    "name": "A Reverb Mod",
+    "section": "FX_REVERB",
+    "vstId": 1009852712
+  },
+  {
+    "id": "a_n0.106",
+    "name": "A Reverb Mod Rate",
+    "section": "FX_REVERB",
+    "vstId": 1009852713
+  },
+  {
+    "id": "a_n0.107",
+    "name": "A Reverb Low Pass",
+    "section": "FX_REVERB",
+    "vstId": 1009852714
+  },
+  {
+    "id": "a_n0.108",
+    "name": "A Reverb High Pass",
+    "section": "FX_REVERB",
+    "vstId": 1009852715
+  },
+  {
+    "id": "a_n0.109",
+    "name": "A Reverb Pre Delay",
+    "section": "FX_REVERB",
+    "vstId": 1009852716
+  },
+  {
+    "id": "a_cc105",
+    "name": "A Chorus Level",
+    "section": "FX_CHORUS",
+    "vstId": 855223352
+  },
+  {
+    "id": "a_n0.115",
+    "name": "A Chorus/Phaser/Flanger",
+    "section": "FX_CHORUS",
+    "vstId": 1009852743
+  },
+  {
+    "id": "a_cc118",
+    "name": "A Chorus Rate",
+    "section": "FX_CHORUS",
+    "vstId": 855223386
+  },
+  {
+    "id": "a_n0.112",
+    "name": "A Chorus Mod Depth",
+    "section": "FX_CHORUS",
+    "vstId": 1009852740
+  },
+  {
+    "id": "a_cc107",
+    "name": "A Chorus Feedback",
+    "section": "FX_CHORUS",
+    "vstId": 855223354
+  },
+  {
+    "id": "a_n0.113",
+    "name": "A Chorus LP",
+    "section": "FX_CHORUS",
+    "vstId": 1009852741
+  },
+  {
+    "id": "a_n0.114",
+    "name": "A Chorus HP",
+    "section": "FX_CHORUS",
+    "vstId": 1009852742
+  },
+  {
+    "id": "a_n0.116",
+    "name": "A Arp/Clock Sync Rate",
+    "section": "ARP",
+    "vstId": 1009852744
+  },
+  {
+    "id": "a_n0.117",
+    "name": "A Arp/Clock Type",
+    "section": "ARP",
+    "vstId": 1009852745
+  },
+  {
+    "id": "a_n0.118",
+    "name": "A Arp/Clock Rhythm",
+    "section": "ARP",
+    "vstId": 1009852746
+  },
+  {
+    "id": "a_n0.119",
+    "name": "A Arp/Clock Octave",
+    "section": "ARP",
+    "vstId": 1009852747
+  },
+  {
+    "id": "a_cc116",
+    "name": "A Arp/Clock Gate",
+    "section": "ARP",
+    "vstId": 855223384
+  },
+  {
+    "id": "a_n0.120",
+    "name": "A Arp/Clock Swing",
+    "section": "ARP",
+    "vstId": 1009852769
+  },
+  {
+    "id": "a_n0.121",
+    "name": "A Arp/Clock On",
+    "section": "ARP",
+    "vstId": 1009852770
+  },
+  {
+    "id": "a_n0.122",
+    "name": "A Arp/Clock Key Latch",
+    "section": "ARP",
+    "vstId": 1009852771
+  },
+  {
+    "id": "a_n0.123",
+    "name": "A Arp/Clock Key Sync",
+    "section": "ARP",
+    "vstId": 1009852772
+  },
+  {
+    "id": "a_n25.33",
+    "name": "A Arp Chance",
+    "section": "ARP",
+    "vstId": 1011905499
+  },
+  {
+    "id": "a_n25.34",
+    "name": "A Animate 1 Att",
+    "section": "ANIMENV",
+    "vstId": 1011905500
+  },
+  {
+    "id": "a_n25.35",
+    "name": "A Animate 1 Rel",
+    "section": "ANIMENV",
+    "vstId": 1011905501
+  },
+  {
+    "id": "a_n25.36",
+    "name": "A Animate 2 Att",
+    "section": "ANIMENV",
+    "vstId": 1011905502
+  },
+  {
+    "id": "a_n25.37",
+    "name": "A Animate 2 Rel",
+    "section": "ANIMENV",
+    "vstId": 1011905503
+  },
+  {
+    "id": "a_n25.6",
+    "name": "A Select Tuning Table",
+    "section": "OSC_COMMON",
+    "vstId": 863926107
+  },
+  {
+    "id": "a_n25.9",
+    "name": "A Filter shape dual",
+    "section": "FILTER",
+    "vstId": 863926110
+  },
+  {
+    "id": "a_n25.10",
+    "name": "A Filter freq separation",
+    "section": "FILTER",
+    "vstId": 1011905434
+  },
+  {
+    "id": "a_n25.11",
+    "name": "A Audio input",
+    "section": "FILTER",
+    "vstId": 1011905435
+  },
+  {
+    "id": "a_n0.57",
+    "name": "A Hold",
+    "section": "AMPENV",
+    "vstId": 863860016
+  },
+  {
+    "id": "a_n0.58",
+    "name": "A Repeats",
+    "section": "AMPENV",
+    "vstId": 863860017
+  },
+  {
+    "id": "a_n25.30",
+    "name": "A Delay",
+    "section": "AMPENV",
+    "vstId": 1011905496
+  },
+  {
+    "id": "a_n0.62",
+    "name": "A Hold",
+    "section": "MODENV1",
+    "vstId": 863860042
+  },
+  {
+    "id": "a_n0.63",
+    "name": "A Repeats",
+    "section": "MODENV1",
+    "vstId": 863860043
+  },
+  {
+    "id": "a_n25.31",
+    "name": "A Delay",
+    "section": "MODENV1",
+    "vstId": 1011905497
+  },
+  {
+    "id": "a_n0.66",
+    "name": "A Hold",
+    "section": "MODENV2",
+    "vstId": 863860046
+  },
+  {
+    "id": "a_n0.67",
+    "name": "A Repeats",
+    "section": "MODENV2",
+    "vstId": 863860047
+  },
+  {
+    "id": "a_n25.32",
+    "name": "A Delay",
+    "section": "MODENV2",
+    "vstId": 1011905498
+  },
+  {
+    "id": "a_n25.12",
+    "name": "A FM 3→1 source",
+    "section": "FM",
+    "vstId": 1011905436
+  },
+  {
+    "id": "a_n25.13",
+    "name": "A FM 3→1 manual",
+    "section": "FM",
+    "vstId": 1011905437
+  },
+  {
+    "id": "a_n25.14",
+    "name": "A FM 3→1 mod env 2",
+    "section": "FM",
+    "vstId": 1011905438
+  },
+  {
+    "id": "a_n25.15",
+    "name": "A FM 3→1 LFO 2",
+    "section": "FM",
+    "vstId": 1011905439
+  },
+  {
+    "id": "a_n25.16",
+    "name": "A FM 1→2 source",
+    "section": "FM",
+    "vstId": 1011905440
+  },
+  {
+    "id": "a_n25.17",
+    "name": "A FM 1→2 manual",
+    "section": "FM",
+    "vstId": 1011905441
+  },
+  {
+    "id": "a_n25.18",
+    "name": "A FM 1→2 mod env 2",
+    "section": "FM",
+    "vstId": 1011905442
+  },
+  {
+    "id": "a_n25.19",
+    "name": "A FM 1→2 LFO 2",
+    "section": "FM",
+    "vstId": 1011905443
+  },
+  {
+    "id": "a_n25.20",
+    "name": "A FM 2→3 source",
+    "section": "FM",
+    "vstId": 1011905465
+  },
+  {
+    "id": "a_n25.21",
+    "name": "A FM 2→3 manual",
+    "section": "FM",
+    "vstId": 1011905466
+  },
+  {
+    "id": "a_n25.22",
+    "name": "A FM 2→3 mod env 2",
+    "section": "FM",
+    "vstId": 1011905467
+  },
+  {
+    "id": "a_n25.23",
+    "name": "A FM 2→3 LFO 2",
+    "section": "FM",
+    "vstId": 1011905468
+  },
+  {
+    "id": "a_n0.12",
+    "name": "A Noise HPF",
+    "section": "OSC_COMMON",
+    "vstId": 863859887
+  },
+  {
+    "id": "a_n0.13",
+    "name": "A Osc key sync",
+    "section": "OSC_COMMON",
+    "vstId": 863859888
+  },
+  {
+    "id": "a_n0.73",
+    "name": "A Fade sync",
+    "section": "LFO1",
+    "vstId": 863860074
+  },
+  {
+    "id": "a_n0.74",
+    "name": "A Mono trig",
+    "section": "LFO1",
+    "vstId": 863860075
+  },
+  {
+    "id": "a_n0.82",
+    "name": "A Fade sync",
+    "section": "LFO2",
+    "vstId": 863860104
+  },
+  {
+    "id": "a_n0.83",
+    "name": "A Mono trig",
+    "section": "LFO2",
+    "vstId": 863860105
+  },
+  {
+    "id": "a_n25.0",
+    "name": "A Wave",
+    "section": "LFO3",
+    "vstId": 863926101
+  },
+  {
+    "id": "a_n25.25",
+    "name": "A Sync",
+    "section": "LFO3",
+    "vstId": 1011905470
+  },
+  {
+    "id": "a_n25.1",
+    "name": "A Rate",
+    "section": "LFO3",
+    "vstId": 863926102
+  },
+  {
+    "id": "a_n25.2",
+    "name": "A Sync rate",
+    "section": "LFO3",
+    "vstId": 863926103
+  },
+  {
+    "id": "a_n25.3",
+    "name": "A Wave",
+    "section": "LFO4",
+    "vstId": 863926104
+  },
+  {
+    "id": "a_n25.26",
+    "name": "A Sync",
+    "section": "LFO4",
+    "vstId": 1011905471
+  },
+  {
+    "id": "a_n25.4",
+    "name": "A Rate",
+    "section": "LFO4",
+    "vstId": 863926105
+  },
+  {
+    "id": "a_n25.5",
+    "name": "A Sync rate",
+    "section": "LFO4",
+    "vstId": 863926106
+  },
+  {
+    "id": "a_n0.89",
+    "name": "A FX routing",
+    "section": "FX_COMMON",
+    "vstId": 863860111
+  },
+  {
+    "id": "a_n25.44",
+    "name": "A Delay type",
+    "section": "FX_DELAY",
+    "vstId": 1011905531
+  },
+  {
+    "id": "a_n25.45",
+    "name": "A Delay output",
+    "section": "FX_DELAY",
+    "vstId": 1011905532
+  },
+  {
+    "id": "a_n0.91",
+    "name": "A Delay LR ratio",
+    "section": "FX_DELAY",
+    "vstId": 863860134
+  },
+  {
+    "id": "a_n0.111",
+    "name": "A Chorus type",
+    "section": "FX_CHORUS",
+    "vstId": 1009852739
+  },
+  {
+    "id": "a_n1.0",
+    "name": "A Mod 1 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720604067
+  },
+  {
+    "id": "a_n1.1",
+    "name": "A Mod 1 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720604068
+  },
+  {
+    "id": "a_n1.2",
+    "name": "A Mod 1 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720604069
+  },
+  {
+    "id": "a_n1.3",
+    "name": "A Mod 1 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720604070
+  },
+  {
+    "id": "a_n2.0",
+    "name": "A Mod 2 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720605028
+  },
+  {
+    "id": "a_n2.1",
+    "name": "A Mod 2 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720605029
+  },
+  {
+    "id": "a_n2.2",
+    "name": "A Mod 2 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720605030
+  },
+  {
+    "id": "a_n2.3",
+    "name": "A Mod 2 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720605031
+  },
+  {
+    "id": "a_n3.0",
+    "name": "A Mod 3 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720605989
+  },
+  {
+    "id": "a_n3.1",
+    "name": "A Mod 3 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720605990
+  },
+  {
+    "id": "a_n3.2",
+    "name": "A Mod 3 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720605991
+  },
+  {
+    "id": "a_n3.3",
+    "name": "A Mod 3 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720605992
+  },
+  {
+    "id": "a_n4.0",
+    "name": "A Mod 4 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720606950
+  },
+  {
+    "id": "a_n4.1",
+    "name": "A Mod 4 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720606951
+  },
+  {
+    "id": "a_n4.2",
+    "name": "A Mod 4 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720606952
+  },
+  {
+    "id": "a_n4.3",
+    "name": "A Mod 4 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720606953
+  },
+  {
+    "id": "a_n5.0",
+    "name": "A Mod 5 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720607911
+  },
+  {
+    "id": "a_n5.1",
+    "name": "A Mod 5 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720607912
+  },
+  {
+    "id": "a_n5.2",
+    "name": "A Mod 5 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720607913
+  },
+  {
+    "id": "a_n5.3",
+    "name": "A Mod 5 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720607914
+  },
+  {
+    "id": "a_n6.0",
+    "name": "A Mod 6 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720608872
+  },
+  {
+    "id": "a_n6.1",
+    "name": "A Mod 6 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720608873
+  },
+  {
+    "id": "a_n6.2",
+    "name": "A Mod 6 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720608874
+  },
+  {
+    "id": "a_n6.3",
+    "name": "A Mod 6 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720608875
+  },
+  {
+    "id": "a_n7.0",
+    "name": "A Mod 7 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720609833
+  },
+  {
+    "id": "a_n7.1",
+    "name": "A Mod 7 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720609834
+  },
+  {
+    "id": "a_n7.2",
+    "name": "A Mod 7 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720609835
+  },
+  {
+    "id": "a_n7.3",
+    "name": "A Mod 7 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720609836
+  },
+  {
+    "id": "a_n8.0",
+    "name": "A Mod 8 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720610794
+  },
+  {
+    "id": "a_n8.1",
+    "name": "A Mod 8 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720610795
+  },
+  {
+    "id": "a_n8.2",
+    "name": "A Mod 8 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720610796
+  },
+  {
+    "id": "a_n8.3",
+    "name": "A Mod 8 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720610797
+  },
+  {
+    "id": "a_n9.0",
+    "name": "A Mod 9 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 720611755
+  },
+  {
+    "id": "a_n9.1",
+    "name": "A Mod 9 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 720611756
+  },
+  {
+    "id": "a_n9.2",
+    "name": "A Mod 9 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 720611757
+  },
+  {
+    "id": "a_n9.3",
+    "name": "A Mod 9 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 720611758
+  },
+  {
+    "id": "a_n10.0",
+    "name": "A Mod 10 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863891505
+  },
+  {
+    "id": "a_n10.1",
+    "name": "A Mod 10 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863891506
+  },
+  {
+    "id": "a_n10.2",
+    "name": "A Mod 10 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863891507
+  },
+  {
+    "id": "a_n10.3",
+    "name": "A Mod 10 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863891508
+  },
+  {
+    "id": "a_n11.0",
+    "name": "A Mod 11 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863892466
+  },
+  {
+    "id": "a_n11.1",
+    "name": "A Mod 11 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863892467
+  },
+  {
+    "id": "a_n11.2",
+    "name": "A Mod 11 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863892468
+  },
+  {
+    "id": "a_n11.3",
+    "name": "A Mod 11 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863892469
+  },
+  {
+    "id": "a_n12.0",
+    "name": "A Mod 12 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863893427
+  },
+  {
+    "id": "a_n12.1",
+    "name": "A Mod 12 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863893428
+  },
+  {
+    "id": "a_n12.2",
+    "name": "A Mod 12 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863893429
+  },
+  {
+    "id": "a_n12.3",
+    "name": "A Mod 12 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863893430
+  },
+  {
+    "id": "a_n13.0",
+    "name": "A Mod 13 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863894388
+  },
+  {
+    "id": "a_n13.1",
+    "name": "A Mod 13 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863894389
+  },
+  {
+    "id": "a_n13.2",
+    "name": "A Mod 13 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863894390
+  },
+  {
+    "id": "a_n13.3",
+    "name": "A Mod 13 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863894391
+  },
+  {
+    "id": "a_n14.0",
+    "name": "A Mod 14 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863895349
+  },
+  {
+    "id": "a_n14.1",
+    "name": "A Mod 14 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863895350
+  },
+  {
+    "id": "a_n14.2",
+    "name": "A Mod 14 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863895351
+  },
+  {
+    "id": "a_n14.3",
+    "name": "A Mod 14 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863895352
+  },
+  {
+    "id": "a_n15.0",
+    "name": "A Mod 15 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863896310
+  },
+  {
+    "id": "a_n15.1",
+    "name": "A Mod 15 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863896311
+  },
+  {
+    "id": "a_n15.2",
+    "name": "A Mod 15 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863896312
+  },
+  {
+    "id": "a_n15.3",
+    "name": "A Mod 15 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863896313
+  },
+  {
+    "id": "a_n16.0",
+    "name": "A Mod 16 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 863897271
+  },
+  {
+    "id": "a_n16.1",
+    "name": "A Mod 16 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 863897272
+  },
+  {
+    "id": "a_n16.2",
+    "name": "A Mod 16 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 863897273
+  },
+  {
+    "id": "a_n16.3",
+    "name": "A Mod 16 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 863897274
+  },
+  {
+    "id": "a_n17.0",
+    "name": "A FX Mod 1 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 863898232
+  },
+  {
+    "id": "a_n17.1",
+    "name": "A FX Mod 1 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 863898233
+  },
+  {
+    "id": "a_n17.2",
+    "name": "A FX Mod 1 Depth",
+    "section": "FX MATRIX",
+    "vstId": 863898234
+  },
+  {
+    "id": "a_n17.3",
+    "name": "A FX Mod 1 Destination",
+    "section": "FX MATRIX",
+    "vstId": 863898235
+  },
+  {
+    "id": "a_n18.0",
+    "name": "A FX Mod 2 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 863899193
+  },
+  {
+    "id": "a_n18.1",
+    "name": "A FX Mod 2 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 863899194
+  },
+  {
+    "id": "a_n18.2",
+    "name": "A FX Mod 2 Depth",
+    "section": "FX MATRIX",
+    "vstId": 863899195
+  },
+  {
+    "id": "a_n18.3",
+    "name": "A FX Mod 2 Destination",
+    "section": "FX MATRIX",
+    "vstId": 863899196
+  },
+  {
+    "id": "a_n19.0",
+    "name": "A FX Mod 3 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 863900154
+  },
+  {
+    "id": "a_n19.1",
+    "name": "A FX Mod 3 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 863900155
+  },
+  {
+    "id": "a_n19.2",
+    "name": "A FX Mod 3 Depth",
+    "section": "FX MATRIX",
+    "vstId": 863900156
+  },
+  {
+    "id": "a_n19.3",
+    "name": "A FX Mod 3 Destination",
+    "section": "FX MATRIX",
+    "vstId": 863900157
+  },
+  {
+    "id": "a_n20.0",
+    "name": "A FX Mod 4 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 863921296
+  },
+  {
+    "id": "a_n20.1",
+    "name": "A FX Mod 4 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 863921297
+  },
+  {
+    "id": "a_n20.2",
+    "name": "A FX Mod 4 Depth",
+    "section": "FX MATRIX",
+    "vstId": 863921298
+  },
+  {
+    "id": "a_n20.3",
+    "name": "A FX Mod 4 Destination",
+    "section": "FX MATRIX",
+    "vstId": 863921299
+  },
+  {
+    "id": "b_cc29",
+    "name": "B Filter Frequency",
+    "section": "FILTER",
+    "vstId": 748953700
+  },
+  {
+    "id": "b_cc79",
+    "name": "B Filter Resonance",
+    "section": "FILTER",
+    "vstId": 748953855
+  },
+  {
+    "id": "b_n0.46",
+    "name": "B Filter Shape",
+    "section": "FILTER",
+    "vstId": 1751363665
+  },
+  {
+    "id": "b_n0.45",
+    "name": "B Filter Slope",
+    "section": "FILTER",
+    "vstId": 1751363664
+  },
+  {
+    "id": "b_cc80",
+    "name": "B Filter Overdrive",
+    "section": "FILTER",
+    "vstId": 748953877
+  },
+  {
+    "id": "b_cc75",
+    "name": "B Filter Key Tracking",
+    "section": "FILTER",
+    "vstId": 748953851
+  },
+  {
+    "id": "b_cc78",
+    "name": "B Filter ModEnv1 > Filter",
+    "section": "FILTER",
+    "vstId": 748953854
+  },
+  {
+    "id": "b_cc28",
+    "name": "B Filter LFO1 > Filter",
+    "section": "FILTER",
+    "vstId": 748953699
+  },
+  {
+    "id": "b_cc23",
+    "name": "B Mixer Osc1",
+    "section": "MIXER",
+    "vstId": 748953694
+  },
+  {
+    "id": "b_cc24",
+    "name": "B Mixer Osc2",
+    "section": "MIXER",
+    "vstId": 748953695
+  },
+  {
+    "id": "b_cc25",
+    "name": "B Mixer Osc3",
+    "section": "MIXER",
+    "vstId": 748953696
+  },
+  {
+    "id": "b_cc27",
+    "name": "B Noise Level",
+    "section": "MIXER",
+    "vstId": 748953698
+  },
+  {
+    "id": "b_cc86",
+    "name": "B Amp Envelope Attack",
+    "section": "AMPENV",
+    "vstId": 748953883
+  },
+  {
+    "id": "b_cc87",
+    "name": "B Amp Envelope Decay",
+    "section": "AMPENV",
+    "vstId": 748953884
+  },
+  {
+    "id": "b_cc88",
+    "name": "B Amp Envelope Sustain",
+    "section": "AMPENV",
+    "vstId": 748953885
+  },
+  {
+    "id": "b_cc89",
+    "name": "B Amp Envelope Release",
+    "section": "AMPENV",
+    "vstId": 748953886
+  },
+  {
+    "id": "b_n0.2",
+    "name": "B Voice Mode",
+    "section": "VOICE",
+    "vstId": 749232259
+  },
+  {
+    "id": "b_n0.3",
+    "name": "B Voice Unison",
+    "section": "VOICE",
+    "vstId": 749232260
+  },
+  {
+    "id": "b_n0.4",
+    "name": "B Voice Unison Detune",
+    "section": "VOICE",
+    "vstId": 749232261
+  },
+  {
+    "id": "b_n0.5",
+    "name": "B Voice Spread",
+    "section": "VOICE",
+    "vstId": 749232262
+  },
+  {
+    "id": "b_n0.51",
+    "name": "B Pan Posn",
+    "section": "VOICE",
+    "vstId": 1751363691
+  },
+  {
+    "id": "b_n0.52",
+    "name": "B Pan Type",
+    "section": "VOICE",
+    "vstId": 1751363692
+  },
+  {
+    "id": "b_n0.6",
+    "name": "B Voice Keyboard Octave",
+    "section": "VOICE",
+    "vstId": 749232263
+  },
+  {
+    "id": "b_cc5",
+    "name": "B Glide Time",
+    "section": "VOICE",
+    "vstId": 93433464
+  },
+  {
+    "id": "b_n0.7",
+    "name": "B Voice Pre-Glide",
+    "section": "VOICE",
+    "vstId": 749232264
+  },
+  {
+    "id": "b_cc35",
+    "name": "B Glide On",
+    "section": "VOICE",
+    "vstId": 748953727
+  },
+  {
+    "id": "b_n0.9",
+    "name": "B Osc Common Diverge",
+    "section": "OSC_COMMON",
+    "vstId": 749232266
+  },
+  {
+    "id": "b_n0.10",
+    "name": "B Osc Common Drift",
+    "section": "OSC_COMMON",
+    "vstId": 1751363566
+  },
+  {
+    "id": "b_n0.11",
+    "name": "B Osc Common Noise LPF",
+    "section": "OSC_COMMON",
+    "vstId": 1751363567
+  },
+  {
+    "id": "b_cc3",
+    "name": "B Oscillator 1 Range",
+    "section": "OSC1",
+    "vstId": 93433462
+  },
+  {
+    "id": "b_cc14",
+    "name": "B Oscillator 1 Coarse",
+    "section": "OSC1",
+    "vstId": 748953664
+  },
+  {
+    "id": "b_cc15",
+    "name": "B Oscillator 1 Fine",
+    "section": "OSC1",
+    "vstId": 748953665
+  },
+  {
+    "id": "b_cc9",
+    "name": "B Oscillator 1 ModEnv2 > Pitch",
+    "section": "OSC1",
+    "vstId": 93433468
+  },
+  {
+    "id": "b_cc16",
+    "name": "B Oscillator 1 LFO2 > Pitch",
+    "section": "OSC1",
+    "vstId": 748953666
+  },
+  {
+    "id": "b_n0.14",
+    "name": "B Oscillator 1 Wave",
+    "section": "OSC1",
+    "vstId": 1751363570
+  },
+  {
+    "id": "b_n0.15",
+    "name": "B Oscillator 1 Wave More",
+    "section": "OSC1",
+    "vstId": 1751363571
+  },
+  {
+    "id": "b_n0.16",
+    "name": "B Oscillator 1 Shape Source",
+    "section": "OSC1",
+    "vstId": 1751363572
+  },
+  {
+    "id": "b_cc12",
+    "name": "B Oscillator 1 Manual Shape",
+    "section": "OSC1",
+    "vstId": 748953662
+  },
+  {
+    "id": "b_cc119",
+    "name": "B Oscillator 1 ModEnv1 > Shape",
+    "section": "OSC1",
+    "vstId": 1742727068
+  },
+  {
+    "id": "b_cc33",
+    "name": "B Oscillator 1 LFO1 > Shape",
+    "section": "OSC1",
+    "vstId": 748953725
+  },
+  {
+    "id": "b_cc34",
+    "name": "B Oscillator 1 Vsync",
+    "section": "OSC1",
+    "vstId": 748953726
+  },
+  {
+    "id": "b_n0.17",
+    "name": "B Oscillator 1 Saw Density",
+    "section": "OSC1",
+    "vstId": 1751363573
+  },
+  {
+    "id": "b_n0.18",
+    "name": "B Oscillator 1 Saw Density Detune",
+    "section": "OSC1",
+    "vstId": 1751363574
+  },
+  {
+    "id": "b_n0.19",
+    "name": "B Oscillator 1 Fixed Note",
+    "section": "OSC1",
+    "vstId": 1751363575
+  },
+  {
+    "id": "b_n0.20",
+    "name": "B Oscillator 1 Bend Range",
+    "section": "OSC1",
+    "vstId": 1751363597
+  },
+  {
+    "id": "b_cc37",
+    "name": "B Oscillator 2 Range",
+    "section": "OSC2",
+    "vstId": 748953729
+  },
+  {
+    "id": "b_cc17",
+    "name": "B Oscillator 2 Coarse",
+    "section": "OSC2",
+    "vstId": 748953667
+  },
+  {
+    "id": "b_cc18",
+    "name": "B Oscillator 2 Fine",
+    "section": "OSC2",
+    "vstId": 748953668
+  },
+  {
+    "id": "b_cc38",
+    "name": "B Oscillator 2 ModEnv2 > Pitch",
+    "section": "OSC2",
+    "vstId": 748953730
+  },
+  {
+    "id": "b_cc19",
+    "name": "B Oscillator 2 LFO2 > Pitch",
+    "section": "OSC2",
+    "vstId": 748953669
+  },
+  {
+    "id": "b_n0.23",
+    "name": "B Oscillator 2 Wave",
+    "section": "OSC2",
+    "vstId": 1751363600
+  },
+  {
+    "id": "b_n0.24",
+    "name": "B Oscillator 2 Wave More",
+    "section": "OSC2",
+    "vstId": 1751363601
+  },
+  {
+    "id": "b_n0.25",
+    "name": "B Oscillator 2 Shape Source",
+    "section": "OSC2",
+    "vstId": 1751363602
+  },
+  {
+    "id": "b_cc39",
+    "name": "B Oscillator 2 Manual Shape",
+    "section": "OSC2",
+    "vstId": 748953731
+  },
+  {
+    "id": "b_cc40",
+    "name": "B Oscillator 2 ModEnv1 > Shape",
+    "section": "OSC2",
+    "vstId": 748953753
+  },
+  {
+    "id": "b_cc41",
+    "name": "B Oscillator 2 LFO1 > Shape",
+    "section": "OSC2",
+    "vstId": 748953754
+  },
+  {
+    "id": "b_cc42",
+    "name": "B Oscillator 2 Vsync",
+    "section": "OSC2",
+    "vstId": 748953755
+  },
+  {
+    "id": "b_n0.26",
+    "name": "B Oscillator 2 Saw Density",
+    "section": "OSC2",
+    "vstId": 1751363603
+  },
+  {
+    "id": "b_n0.27",
+    "name": "B Oscillator 2 Saw Density Detune",
+    "section": "OSC2",
+    "vstId": 1751363604
+  },
+  {
+    "id": "b_n0.28",
+    "name": "B Oscillator 2 Fixed Note",
+    "section": "OSC2",
+    "vstId": 1751363605
+  },
+  {
+    "id": "b_n0.29",
+    "name": "B Oscillator 2 Bend Range",
+    "section": "OSC2",
+    "vstId": 1751363606
+  },
+  {
+    "id": "b_cc65",
+    "name": "B Oscillator 3 Range",
+    "section": "OSC3",
+    "vstId": 748953820
+  },
+  {
+    "id": "b_cc20",
+    "name": "B Oscillator 3 Coarse",
+    "section": "OSC3",
+    "vstId": 748953691
+  },
+  {
+    "id": "b_cc21",
+    "name": "B Oscillator 3 Fine",
+    "section": "OSC3",
+    "vstId": 748953692
+  },
+  {
+    "id": "b_cc43",
+    "name": "B Oscillator 3 ModEnv2 > Pitch",
+    "section": "OSC3",
+    "vstId": 748953756
+  },
+  {
+    "id": "b_cc22",
+    "name": "B Oscillator 3 LFO2 > Pitch",
+    "section": "OSC3",
+    "vstId": 748953693
+  },
+  {
+    "id": "b_n0.32",
+    "name": "B Oscillator 3 Wave",
+    "section": "OSC3",
+    "vstId": 1751363630
+  },
+  {
+    "id": "b_n0.33",
+    "name": "B Oscillator 3 Wave More",
+    "section": "OSC3",
+    "vstId": 1751363631
+  },
+  {
+    "id": "b_cc71",
+    "name": "B Oscillator 3 Manual Shape",
+    "section": "OSC3",
+    "vstId": 748953847
+  },
+  {
+    "id": "b_cc72",
+    "name": "B Oscillator 3 ModEnv1 > Shape",
+    "section": "OSC3",
+    "vstId": 748953848
+  },
+  {
+    "id": "b_cc73",
+    "name": "B Oscillator 3 LFO1 > Shape",
+    "section": "OSC3",
+    "vstId": 748953849
+  },
+  {
+    "id": "b_cc44",
+    "name": "B Oscillator 3 Vsync",
+    "section": "OSC3",
+    "vstId": 748953757
+  },
+  {
+    "id": "b_n0.35",
+    "name": "B Oscillator 3 Saw Density",
+    "section": "OSC3",
+    "vstId": 1751363633
+  },
+  {
+    "id": "b_n0.36",
+    "name": "B Oscillator 3 Saw Density Detune",
+    "section": "OSC3",
+    "vstId": 1751363634
+  },
+  {
+    "id": "b_n0.37",
+    "name": "B Oscillator 3 Fixed Note",
+    "section": "OSC3",
+    "vstId": 1751363635
+  },
+  {
+    "id": "b_n0.38",
+    "name": "B Oscillator 3 Bend Range",
+    "section": "OSC3",
+    "vstId": 1751363636
+  },
+  {
+    "id": "b_cc26",
+    "name": "B Ring 1*2 Level",
+    "section": "MIXER",
+    "vstId": 748953697
+  },
+  {
+    "id": "b_n0.41",
+    "name": "B Mixer Patch Level",
+    "section": "VOICE",
+    "vstId": 1751363660
+  },
+  {
+    "id": "b_n0.42",
+    "name": "B Mixer VCA gain",
+    "section": "MIXER",
+    "vstId": 1751363661
+  },
+  {
+    "id": "b_n0.43",
+    "name": "B Mixer Dry Level",
+    "section": "FX_COMMON",
+    "vstId": 1751363662
+  },
+  {
+    "id": "b_n0.44",
+    "name": "B Mixer Wet Level",
+    "section": "FX_COMMON",
+    "vstId": 1751363663
+  },
+  {
+    "id": "b_cc36",
+    "name": "B Filter Post Drive",
+    "section": "VOICE",
+    "vstId": 748953728
+  },
+  {
+    "id": "b_cc76",
+    "name": "B Filter Osc3 > Filter",
+    "section": "FILTER",
+    "vstId": 748953852
+  },
+  {
+    "id": "b_cc77",
+    "name": "B Filter AmpEnv > Filter",
+    "section": "FILTER",
+    "vstId": 748953853
+  },
+  {
+    "id": "b_n0.48",
+    "name": "B Filter Divergence",
+    "section": "VOICE",
+    "vstId": 1751363667
+  },
+  {
+    "id": "b_n0.55",
+    "name": "B Amp Envelope Velocity",
+    "section": "AMPENV",
+    "vstId": 1751363695
+  },
+  {
+    "id": "b_n0.56",
+    "name": "B Amp Envelope Trigger",
+    "section": "AMPENV",
+    "vstId": 1751363696
+  },
+  {
+    "id": "b_cc90",
+    "name": "B Mod Envelope 1 Attack",
+    "section": "MODENV1",
+    "vstId": 748953908
+  },
+  {
+    "id": "b_cc91",
+    "name": "B Mod Envelope 1 Decay",
+    "section": "MODENV1",
+    "vstId": 748953909
+  },
+  {
+    "id": "b_cc92",
+    "name": "B Mod Envelope 1 Sustain",
+    "section": "MODENV1",
+    "vstId": 748953910
+  },
+  {
+    "id": "b_cc93",
+    "name": "B Mod Envelope 1 Release",
+    "section": "MODENV1",
+    "vstId": 748953911
+  },
+  {
+    "id": "b_n0.60",
+    "name": "B Mod Envelope 1 Velocity",
+    "section": "MODENV1",
+    "vstId": 1751363721
+  },
+  {
+    "id": "b_n0.61",
+    "name": "B Mod Envelope 1 Trigger",
+    "section": "MODENV1",
+    "vstId": 1751363722
+  },
+  {
+    "id": "b_cc94",
+    "name": "B Mod Envelope 2 Attack",
+    "section": "MODENV2",
+    "vstId": 748953912
+  },
+  {
+    "id": "b_cc95",
+    "name": "B Mod Envelope 2 Decay",
+    "section": "MODENV2",
+    "vstId": 748953913
+  },
+  {
+    "id": "b_cc117",
+    "name": "B Mod Envelope 2 Sustain",
+    "section": "MODENV2",
+    "vstId": 1742727066
+  },
+  {
+    "id": "b_cc103",
+    "name": "B Mod Envelope 2 Release",
+    "section": "MODENV2",
+    "vstId": 1742727031
+  },
+  {
+    "id": "b_n0.64",
+    "name": "B Mod Envelope 2 Velocity",
+    "section": "MODENV2",
+    "vstId": 1751363725
+  },
+  {
+    "id": "b_n0.65",
+    "name": "B Mod Envelope 2 Trigger",
+    "section": "MODENV2",
+    "vstId": 1751363726
+  },
+  {
+    "id": "b_n0.68",
+    "name": "B LFO 1 Range",
+    "section": "LFO1",
+    "vstId": 1751363729
+  },
+  {
+    "id": "b_cc30",
+    "name": "B LFO 1 Rate",
+    "section": "LFO1",
+    "vstId": 748953722
+  },
+  {
+    "id": "b_cc81",
+    "name": "B LFO 1 Sync Rate",
+    "section": "LFO1",
+    "vstId": 748953878
+  },
+  {
+    "id": "b_n0.69",
+    "name": "B LFO 1 Wave",
+    "section": "LFO1",
+    "vstId": 1751363730
+  },
+  {
+    "id": "b_n0.70",
+    "name": "B LFO 1 Phase",
+    "section": "LFO1",
+    "vstId": 1751363752
+  },
+  {
+    "id": "b_n0.71",
+    "name": "B LFO 1 Slew",
+    "section": "LFO1",
+    "vstId": 1751363753
+  },
+  {
+    "id": "b_cc82",
+    "name": "B LFO 1 Fade Time",
+    "section": "LFO1",
+    "vstId": 748953879
+  },
+  {
+    "id": "b_n0.72",
+    "name": "B LFO 1 Fade In/Out",
+    "section": "LFO1",
+    "vstId": 1751363754
+  },
+  {
+    "id": "b_n0.75",
+    "name": "B LFO 1 One Shot",
+    "section": "LFO1",
+    "vstId": 1751363757
+  },
+  {
+    "id": "b_n0.76",
+    "name": "B LFO 1 Common",
+    "section": "LFO1",
+    "vstId": 1751363758
+  },
+  {
+    "id": "b_cc83",
+    "name": "B LFO 2 Range",
+    "section": "LFO2",
+    "vstId": 748953880
+  },
+  {
+    "id": "b_cc31",
+    "name": "B LFO 2 Rate",
+    "section": "LFO2",
+    "vstId": 748953723
+  },
+  {
+    "id": "b_cc84",
+    "name": "B LFO 2 Sync Rate",
+    "section": "LFO2",
+    "vstId": 748953881
+  },
+  {
+    "id": "b_n0.78",
+    "name": "B LFO 2 Wave",
+    "section": "LFO2",
+    "vstId": 1751363760
+  },
+  {
+    "id": "b_n0.79",
+    "name": "B LFO 2 Phase",
+    "section": "LFO2",
+    "vstId": 1751363761
+  },
+  {
+    "id": "b_n0.80",
+    "name": "B LFO 2 Slew",
+    "section": "LFO2",
+    "vstId": 1751363783
+  },
+  {
+    "id": "b_cc85",
+    "name": "B LFO 2 Fade Time",
+    "section": "LFO2",
+    "vstId": 748953882
+  },
+  {
+    "id": "b_n0.81",
+    "name": "B LFO 2 Fade In/Out",
+    "section": "LFO2",
+    "vstId": 1751363784
+  },
+  {
+    "id": "b_n0.84",
+    "name": "B LFO 2 One Shot",
+    "section": "LFO2",
+    "vstId": 1751363787
+  },
+  {
+    "id": "b_n0.85",
+    "name": "B LFO 2 Common",
+    "section": "LFO2",
+    "vstId": 1751363788
+  },
+  {
+    "id": "b_n25.38",
+    "name": "B LFO 3 Phase",
+    "section": "LFO3",
+    "vstId": 607232191
+  },
+  {
+    "id": "b_n25.39",
+    "name": "B LFO 3 Slew",
+    "section": "LFO3",
+    "vstId": 607232192
+  },
+  {
+    "id": "b_n25.40",
+    "name": "B LFO 3 Fade Time",
+    "section": "LFO3",
+    "vstId": 607232214
+  },
+  {
+    "id": "b_n25.41",
+    "name": "B LFO 4 Phase",
+    "section": "LFO4",
+    "vstId": 607232215
+  },
+  {
+    "id": "b_n25.42",
+    "name": "B LFO 4 Slew",
+    "section": "LFO4",
+    "vstId": 607232216
+  },
+  {
+    "id": "b_n25.43",
+    "name": "B LFO 4 Fade Time",
+    "section": "LFO4",
+    "vstId": 607232217
+  },
+  {
+    "id": "b_cc104",
+    "name": "B Distortion level",
+    "section": "FX_COMMON",
+    "vstId": 1742727032
+  },
+  {
+    "id": "b_n0.88",
+    "name": "B Effects Master Bypass",
+    "section": "FX_COMMON",
+    "vstId": 1751363791
+  },
+  {
+    "id": "b_cc108",
+    "name": "B Delay Level",
+    "section": "FX_DELAY",
+    "vstId": 1742727036
+  },
+  {
+    "id": "b_cc109",
+    "name": "B Delay Time",
+    "section": "FX_DELAY",
+    "vstId": 1742727037
+  },
+  {
+    "id": "b_n0.92",
+    "name": "B Delay Width",
+    "section": "FX_DELAY",
+    "vstId": 1751363816
+  },
+  {
+    "id": "b_n0.93",
+    "name": "B Delay Sync",
+    "section": "FX_DELAY",
+    "vstId": 1751363817
+  },
+  {
+    "id": "b_n0.94",
+    "name": "B Delay Sync Time",
+    "section": "FX_DELAY",
+    "vstId": 1751363818
+  },
+  {
+    "id": "b_cc110",
+    "name": "B Delay Feedback",
+    "section": "FX_DELAY",
+    "vstId": 1742727059
+  },
+  {
+    "id": "b_n0.95",
+    "name": "B Delay LP Damp",
+    "section": "FX_DELAY",
+    "vstId": 1751363819
+  },
+  {
+    "id": "b_n0.96",
+    "name": "B Delay HP Damp",
+    "section": "FX_DELAY",
+    "vstId": 1751363820
+  },
+  {
+    "id": "b_n0.97",
+    "name": "B Delay Slew Rate",
+    "section": "FX_DELAY",
+    "vstId": 1751363821
+  },
+  {
+    "id": "b_n0.98",
+    "name": "B Lo-fi Delay Time Mode",
+    "section": "FX_DELAY",
+    "vstId": 1751363822
+  },
+  {
+    "id": "b_cc112",
+    "name": "B Reverb Level",
+    "section": "FX_REVERB",
+    "vstId": 1742727061
+  },
+  {
+    "id": "b_n0.101",
+    "name": "B Reverb Type",
+    "section": "FX_REVERB",
+    "vstId": 605179395
+  },
+  {
+    "id": "b_cc113",
+    "name": "B Reverb Time",
+    "section": "FX_REVERB",
+    "vstId": 1742727062
+  },
+  {
+    "id": "b_n0.102",
+    "name": "B Reverb Damping LP",
+    "section": "FX_REVERB",
+    "vstId": 605179396
+  },
+  {
+    "id": "b_n0.103",
+    "name": "B Reverb Damping HP",
+    "section": "FX_REVERB",
+    "vstId": 605179397
+  },
+  {
+    "id": "b_n0.104",
+    "name": "B Reverb Size",
+    "section": "FX_REVERB",
+    "vstId": 605179398
+  },
+  {
+    "id": "b_n0.105",
+    "name": "B Reverb Mod",
+    "section": "FX_REVERB",
+    "vstId": 605179399
+  },
+  {
+    "id": "b_n0.106",
+    "name": "B Reverb Mod Rate",
+    "section": "FX_REVERB",
+    "vstId": 605179400
+  },
+  {
+    "id": "b_n0.107",
+    "name": "B Reverb Low Pass",
+    "section": "FX_REVERB",
+    "vstId": 605179401
+  },
+  {
+    "id": "b_n0.108",
+    "name": "B Reverb High Pass",
+    "section": "FX_REVERB",
+    "vstId": 605179402
+  },
+  {
+    "id": "b_n0.109",
+    "name": "B Reverb Pre Delay",
+    "section": "FX_REVERB",
+    "vstId": 605179403
+  },
+  {
+    "id": "b_cc105",
+    "name": "B Chorus Level",
+    "section": "FX_CHORUS",
+    "vstId": 1742727033
+  },
+  {
+    "id": "b_n0.115",
+    "name": "B Chorus/Phaser/Flanger",
+    "section": "FX_CHORUS",
+    "vstId": 605179430
+  },
+  {
+    "id": "b_cc118",
+    "name": "B Chorus Rate",
+    "section": "FX_CHORUS",
+    "vstId": 1742727067
+  },
+  {
+    "id": "b_n0.112",
+    "name": "B Chorus Mod Depth",
+    "section": "FX_CHORUS",
+    "vstId": 605179427
+  },
+  {
+    "id": "b_cc107",
+    "name": "B Chorus Feedback",
+    "section": "FX_CHORUS",
+    "vstId": 1742727035
+  },
+  {
+    "id": "b_n0.113",
+    "name": "B Chorus LP",
+    "section": "FX_CHORUS",
+    "vstId": 605179428
+  },
+  {
+    "id": "b_n0.114",
+    "name": "B Chorus HP",
+    "section": "FX_CHORUS",
+    "vstId": 605179429
+  },
+  {
+    "id": "b_n0.116",
+    "name": "B Arp/Clock Sync Rate",
+    "section": "ARP",
+    "vstId": 605179431
+  },
+  {
+    "id": "b_n0.117",
+    "name": "B Arp/Clock Type",
+    "section": "ARP",
+    "vstId": 605179432
+  },
+  {
+    "id": "b_n0.118",
+    "name": "B Arp/Clock Rhythm",
+    "section": "ARP",
+    "vstId": 605179433
+  },
+  {
+    "id": "b_n0.119",
+    "name": "B Arp/Clock Octave",
+    "section": "ARP",
+    "vstId": 605179434
+  },
+  {
+    "id": "b_cc116",
+    "name": "B Arp/Clock Gate",
+    "section": "ARP",
+    "vstId": 1742727065
+  },
+  {
+    "id": "b_n0.120",
+    "name": "B Arp/Clock Swing",
+    "section": "ARP",
+    "vstId": 605179456
+  },
+  {
+    "id": "b_n0.121",
+    "name": "B Arp/Clock On",
+    "section": "ARP",
+    "vstId": 605179457
+  },
+  {
+    "id": "b_n0.122",
+    "name": "B Arp/Clock Key Latch",
+    "section": "ARP",
+    "vstId": 605179458
+  },
+  {
+    "id": "b_n0.123",
+    "name": "B Arp/Clock Key Sync",
+    "section": "ARP",
+    "vstId": 605179459
+  },
+  {
+    "id": "b_n25.33",
+    "name": "B Arp Chance",
+    "section": "ARP",
+    "vstId": 607232186
+  },
+  {
+    "id": "b_n25.34",
+    "name": "B Animate 1 Att",
+    "section": "ANIMENV",
+    "vstId": 607232187
+  },
+  {
+    "id": "b_n25.35",
+    "name": "B Animate 1 Rel",
+    "section": "ANIMENV",
+    "vstId": 607232188
+  },
+  {
+    "id": "b_n25.36",
+    "name": "B Animate 2 Att",
+    "section": "ANIMENV",
+    "vstId": 607232189
+  },
+  {
+    "id": "b_n25.37",
+    "name": "B Animate 2 Rel",
+    "section": "ANIMENV",
+    "vstId": 607232190
+  },
+  {
+    "id": "b_n25.6",
+    "name": "B Select Tuning Table",
+    "section": "OSC_COMMON",
+    "vstId": 1751429788
+  },
+  {
+    "id": "b_n25.9",
+    "name": "B Filter shape dual",
+    "section": "FILTER",
+    "vstId": 1751429791
+  },
+  {
+    "id": "b_n25.10",
+    "name": "B Filter freq separation",
+    "section": "FILTER",
+    "vstId": 607232121
+  },
+  {
+    "id": "b_n25.11",
+    "name": "B Audio input",
+    "section": "FILTER",
+    "vstId": 607232122
+  },
+  {
+    "id": "b_n0.57",
+    "name": "B Hold",
+    "section": "AMPENV",
+    "vstId": 1751363697
+  },
+  {
+    "id": "b_n0.58",
+    "name": "B Repeats",
+    "section": "AMPENV",
+    "vstId": 1751363698
+  },
+  {
+    "id": "b_n25.30",
+    "name": "B Delay",
+    "section": "AMPENV",
+    "vstId": 607232183
+  },
+  {
+    "id": "b_n0.62",
+    "name": "B Hold",
+    "section": "MODENV1",
+    "vstId": 1751363723
+  },
+  {
+    "id": "b_n0.63",
+    "name": "B Repeats",
+    "section": "MODENV1",
+    "vstId": 1751363724
+  },
+  {
+    "id": "b_n25.31",
+    "name": "B Delay",
+    "section": "MODENV1",
+    "vstId": 607232184
+  },
+  {
+    "id": "b_n0.66",
+    "name": "B Hold",
+    "section": "MODENV2",
+    "vstId": 1751363727
+  },
+  {
+    "id": "b_n0.67",
+    "name": "B Repeats",
+    "section": "MODENV2",
+    "vstId": 1751363728
+  },
+  {
+    "id": "b_n25.32",
+    "name": "B Delay",
+    "section": "MODENV2",
+    "vstId": 607232185
+  },
+  {
+    "id": "b_n25.12",
+    "name": "B FM 3→1 source",
+    "section": "FM",
+    "vstId": 607232123
+  },
+  {
+    "id": "b_n25.13",
+    "name": "B FM 3→1 manual",
+    "section": "FM",
+    "vstId": 607232124
+  },
+  {
+    "id": "b_n25.14",
+    "name": "B FM 3→1 mod env 2",
+    "section": "FM",
+    "vstId": 607232125
+  },
+  {
+    "id": "b_n25.15",
+    "name": "B FM 3→1 LFO 2",
+    "section": "FM",
+    "vstId": 607232126
+  },
+  {
+    "id": "b_n25.16",
+    "name": "B FM 1→2 source",
+    "section": "FM",
+    "vstId": 607232127
+  },
+  {
+    "id": "b_n25.17",
+    "name": "B FM 1→2 manual",
+    "section": "FM",
+    "vstId": 607232128
+  },
+  {
+    "id": "b_n25.18",
+    "name": "B FM 1→2 mod env 2",
+    "section": "FM",
+    "vstId": 607232129
+  },
+  {
+    "id": "b_n25.19",
+    "name": "B FM 1→2 LFO 2",
+    "section": "FM",
+    "vstId": 607232130
+  },
+  {
+    "id": "b_n25.20",
+    "name": "B FM 2→3 source",
+    "section": "FM",
+    "vstId": 607232152
+  },
+  {
+    "id": "b_n25.21",
+    "name": "B FM 2→3 manual",
+    "section": "FM",
+    "vstId": 607232153
+  },
+  {
+    "id": "b_n25.22",
+    "name": "B FM 2→3 mod env 2",
+    "section": "FM",
+    "vstId": 607232154
+  },
+  {
+    "id": "b_n25.23",
+    "name": "B FM 2→3 LFO 2",
+    "section": "FM",
+    "vstId": 607232155
+  },
+  {
+    "id": "b_n0.12",
+    "name": "B Noise HPF",
+    "section": "OSC_COMMON",
+    "vstId": 1751363568
+  },
+  {
+    "id": "b_n0.13",
+    "name": "B Osc key sync",
+    "section": "OSC_COMMON",
+    "vstId": 1751363569
+  },
+  {
+    "id": "b_n0.73",
+    "name": "B Fade sync",
+    "section": "LFO1",
+    "vstId": 1751363755
+  },
+  {
+    "id": "b_n0.74",
+    "name": "B Mono trig",
+    "section": "LFO1",
+    "vstId": 1751363756
+  },
+  {
+    "id": "b_n0.82",
+    "name": "B Fade sync",
+    "section": "LFO2",
+    "vstId": 1751363785
+  },
+  {
+    "id": "b_n0.83",
+    "name": "B Mono trig",
+    "section": "LFO2",
+    "vstId": 1751363786
+  },
+  {
+    "id": "b_n25.0",
+    "name": "B Wave",
+    "section": "LFO3",
+    "vstId": 1751429782
+  },
+  {
+    "id": "b_n25.25",
+    "name": "B Sync",
+    "section": "LFO3",
+    "vstId": 607232157
+  },
+  {
+    "id": "b_n25.1",
+    "name": "B Rate",
+    "section": "LFO3",
+    "vstId": 1751429783
+  },
+  {
+    "id": "b_n25.2",
+    "name": "B Sync rate",
+    "section": "LFO3",
+    "vstId": 1751429784
+  },
+  {
+    "id": "b_n25.3",
+    "name": "B Wave",
+    "section": "LFO4",
+    "vstId": 1751429785
+  },
+  {
+    "id": "b_n25.26",
+    "name": "B Sync",
+    "section": "LFO4",
+    "vstId": 607232158
+  },
+  {
+    "id": "b_n25.4",
+    "name": "B Rate",
+    "section": "LFO4",
+    "vstId": 1751429786
+  },
+  {
+    "id": "b_n25.5",
+    "name": "B Sync rate",
+    "section": "LFO4",
+    "vstId": 1751429787
+  },
+  {
+    "id": "b_n0.89",
+    "name": "B FX routing",
+    "section": "FX_COMMON",
+    "vstId": 1751363792
+  },
+  {
+    "id": "b_n25.44",
+    "name": "B Delay type",
+    "section": "FX_DELAY",
+    "vstId": 607232218
+  },
+  {
+    "id": "b_n25.45",
+    "name": "B Delay output",
+    "section": "FX_DELAY",
+    "vstId": 607232219
+  },
+  {
+    "id": "b_n0.91",
+    "name": "B Delay LR ratio",
+    "section": "FX_DELAY",
+    "vstId": 1751363815
+  },
+  {
+    "id": "b_n0.111",
+    "name": "B Chorus type",
+    "section": "FX_CHORUS",
+    "vstId": 605179426
+  },
+  {
+    "id": "b_n1.0",
+    "name": "B Mod 1 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749233218
+  },
+  {
+    "id": "b_n1.1",
+    "name": "B Mod 1 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749233219
+  },
+  {
+    "id": "b_n1.2",
+    "name": "B Mod 1 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749233220
+  },
+  {
+    "id": "b_n1.3",
+    "name": "B Mod 1 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749233221
+  },
+  {
+    "id": "b_n2.0",
+    "name": "B Mod 2 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749234179
+  },
+  {
+    "id": "b_n2.1",
+    "name": "B Mod 2 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749234180
+  },
+  {
+    "id": "b_n2.2",
+    "name": "B Mod 2 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749234181
+  },
+  {
+    "id": "b_n2.3",
+    "name": "B Mod 2 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749234182
+  },
+  {
+    "id": "b_n3.0",
+    "name": "B Mod 3 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749235140
+  },
+  {
+    "id": "b_n3.1",
+    "name": "B Mod 3 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749235141
+  },
+  {
+    "id": "b_n3.2",
+    "name": "B Mod 3 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749235142
+  },
+  {
+    "id": "b_n3.3",
+    "name": "B Mod 3 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749235143
+  },
+  {
+    "id": "b_n4.0",
+    "name": "B Mod 4 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749236101
+  },
+  {
+    "id": "b_n4.1",
+    "name": "B Mod 4 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749236102
+  },
+  {
+    "id": "b_n4.2",
+    "name": "B Mod 4 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749236103
+  },
+  {
+    "id": "b_n4.3",
+    "name": "B Mod 4 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749236104
+  },
+  {
+    "id": "b_n5.0",
+    "name": "B Mod 5 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749237062
+  },
+  {
+    "id": "b_n5.1",
+    "name": "B Mod 5 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749237063
+  },
+  {
+    "id": "b_n5.2",
+    "name": "B Mod 5 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749237064
+  },
+  {
+    "id": "b_n5.3",
+    "name": "B Mod 5 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749237065
+  },
+  {
+    "id": "b_n6.0",
+    "name": "B Mod 6 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749238023
+  },
+  {
+    "id": "b_n6.1",
+    "name": "B Mod 6 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749238024
+  },
+  {
+    "id": "b_n6.2",
+    "name": "B Mod 6 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749238025
+  },
+  {
+    "id": "b_n6.3",
+    "name": "B Mod 6 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749238026
+  },
+  {
+    "id": "b_n7.0",
+    "name": "B Mod 7 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749238984
+  },
+  {
+    "id": "b_n7.1",
+    "name": "B Mod 7 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749238985
+  },
+  {
+    "id": "b_n7.2",
+    "name": "B Mod 7 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749238986
+  },
+  {
+    "id": "b_n7.3",
+    "name": "B Mod 7 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749238987
+  },
+  {
+    "id": "b_n8.0",
+    "name": "B Mod 8 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749239945
+  },
+  {
+    "id": "b_n8.1",
+    "name": "B Mod 8 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749239946
+  },
+  {
+    "id": "b_n8.2",
+    "name": "B Mod 8 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749239947
+  },
+  {
+    "id": "b_n8.3",
+    "name": "B Mod 8 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749239948
+  },
+  {
+    "id": "b_n9.0",
+    "name": "B Mod 9 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 749240906
+  },
+  {
+    "id": "b_n9.1",
+    "name": "B Mod 9 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 749240907
+  },
+  {
+    "id": "b_n9.2",
+    "name": "B Mod 9 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 749240908
+  },
+  {
+    "id": "b_n9.3",
+    "name": "B Mod 9 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 749240909
+  },
+  {
+    "id": "b_n10.0",
+    "name": "B Mod 10 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751395186
+  },
+  {
+    "id": "b_n10.1",
+    "name": "B Mod 10 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751395187
+  },
+  {
+    "id": "b_n10.2",
+    "name": "B Mod 10 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751395188
+  },
+  {
+    "id": "b_n10.3",
+    "name": "B Mod 10 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751395189
+  },
+  {
+    "id": "b_n11.0",
+    "name": "B Mod 11 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751396147
+  },
+  {
+    "id": "b_n11.1",
+    "name": "B Mod 11 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751396148
+  },
+  {
+    "id": "b_n11.2",
+    "name": "B Mod 11 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751396149
+  },
+  {
+    "id": "b_n11.3",
+    "name": "B Mod 11 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751396150
+  },
+  {
+    "id": "b_n12.0",
+    "name": "B Mod 12 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751397108
+  },
+  {
+    "id": "b_n12.1",
+    "name": "B Mod 12 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751397109
+  },
+  {
+    "id": "b_n12.2",
+    "name": "B Mod 12 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751397110
+  },
+  {
+    "id": "b_n12.3",
+    "name": "B Mod 12 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751397111
+  },
+  {
+    "id": "b_n13.0",
+    "name": "B Mod 13 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751398069
+  },
+  {
+    "id": "b_n13.1",
+    "name": "B Mod 13 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751398070
+  },
+  {
+    "id": "b_n13.2",
+    "name": "B Mod 13 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751398071
+  },
+  {
+    "id": "b_n13.3",
+    "name": "B Mod 13 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751398072
+  },
+  {
+    "id": "b_n14.0",
+    "name": "B Mod 14 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751399030
+  },
+  {
+    "id": "b_n14.1",
+    "name": "B Mod 14 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751399031
+  },
+  {
+    "id": "b_n14.2",
+    "name": "B Mod 14 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751399032
+  },
+  {
+    "id": "b_n14.3",
+    "name": "B Mod 14 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751399033
+  },
+  {
+    "id": "b_n15.0",
+    "name": "B Mod 15 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751399991
+  },
+  {
+    "id": "b_n15.1",
+    "name": "B Mod 15 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751399992
+  },
+  {
+    "id": "b_n15.2",
+    "name": "B Mod 15 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751399993
+  },
+  {
+    "id": "b_n15.3",
+    "name": "B Mod 15 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751399994
+  },
+  {
+    "id": "b_n16.0",
+    "name": "B Mod 16 Source 1",
+    "section": "MOD MATRIX",
+    "vstId": 1751400952
+  },
+  {
+    "id": "b_n16.1",
+    "name": "B Mod 16 Source 2",
+    "section": "MOD MATRIX",
+    "vstId": 1751400953
+  },
+  {
+    "id": "b_n16.2",
+    "name": "B Mod 16 Depth",
+    "section": "MOD MATRIX",
+    "vstId": 1751400954
+  },
+  {
+    "id": "b_n16.3",
+    "name": "B Mod 16 Destination",
+    "section": "MOD MATRIX",
+    "vstId": 1751400955
+  },
+  {
+    "id": "b_n17.0",
+    "name": "B FX Mod 1 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 1751401913
+  },
+  {
+    "id": "b_n17.1",
+    "name": "B FX Mod 1 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 1751401914
+  },
+  {
+    "id": "b_n17.2",
+    "name": "B FX Mod 1 Depth",
+    "section": "FX MATRIX",
+    "vstId": 1751401915
+  },
+  {
+    "id": "b_n17.3",
+    "name": "B FX Mod 1 Destination",
+    "section": "FX MATRIX",
+    "vstId": 1751401916
+  },
+  {
+    "id": "b_n18.0",
+    "name": "B FX Mod 2 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 1751402874
+  },
+  {
+    "id": "b_n18.1",
+    "name": "B FX Mod 2 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 1751402875
+  },
+  {
+    "id": "b_n18.2",
+    "name": "B FX Mod 2 Depth",
+    "section": "FX MATRIX",
+    "vstId": 1751402876
+  },
+  {
+    "id": "b_n18.3",
+    "name": "B FX Mod 2 Destination",
+    "section": "FX MATRIX",
+    "vstId": 1751402877
+  },
+  {
+    "id": "b_n19.0",
+    "name": "B FX Mod 3 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 1751403835
+  },
+  {
+    "id": "b_n19.1",
+    "name": "B FX Mod 3 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 1751403836
+  },
+  {
+    "id": "b_n19.2",
+    "name": "B FX Mod 3 Depth",
+    "section": "FX MATRIX",
+    "vstId": 1751403837
+  },
+  {
+    "id": "b_n19.3",
+    "name": "B FX Mod 3 Destination",
+    "section": "FX MATRIX",
+    "vstId": 1751403838
+  },
+  {
+    "id": "b_n20.0",
+    "name": "B FX Mod 4 Source 1",
+    "section": "FX MATRIX",
+    "vstId": 1751424977
+  },
+  {
+    "id": "b_n20.1",
+    "name": "B FX Mod 4 Source 2",
+    "section": "FX MATRIX",
+    "vstId": 1751424978
+  },
+  {
+    "id": "b_n20.2",
+    "name": "B FX Mod 4 Depth",
+    "section": "FX MATRIX",
+    "vstId": 1751424979
+  },
+  {
+    "id": "b_n20.3",
+    "name": "B FX Mod 4 Destination",
+    "section": "FX MATRIX",
+    "vstId": 1751424980
+  }
+]

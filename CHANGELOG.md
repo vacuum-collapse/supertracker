@@ -1,0 +1,225 @@
+# Release notes
+
+## 0.2.0 — December 2026
+
+The first release of the Rust host that has been used on a Mac. Since the preview below was published, the
+application has been in daily use on an Apple Silicon Mac with a Behringer UMC1820 audio interface, hardware
+synths, third-party VST3 and Audio Unit plug-ins and a Polyend Tracker. Other setups have had little testing;
+[docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) says what was verified how. The project format is unchanged from
+the preview.
+
+### New
+
+- **Polyend Tracker as a controller.** An Original Polyend Tracker running the SuperTracker controller firmware
+  edits the open song: Pattern and Song screens on the device, and screens for instruments, the mixer, plug-in
+  parameters, the sample browser, files and settings. Turn it on with one checkbox in Settings; the Tracker is
+  found by its USB id. The firmware is a separate project derived from Polyend's Tracker Community Edition firmware
+  (source-available under the PolyForm Noncommercial licence with Polyend's additional permissions; not the GPL), published at
+  <https://github.com/vacuum-collapse/supertracker-polyend-firmware>: flash the `.ptf` from the SD card once, later updates go
+  over USB from the app (**Update firmware…**). See [docs/POLYEND_TRACKER.md](docs/POLYEND_TRACKER.md).
+- **Note column delay.** Every note column can start its note late by 0–95% of a row, so a chord spread over
+  columns can be strummed.
+- **Free-running LFOs** (Retrigger off): a new note joins the cycle where it is.
+- **A second granular mode**: one looped grain (forward, backward or ping-pong).
+- **The Volume step effect (L) scales the track's level under its fader** and volume lane, and holds until the
+  next one, instead of overriding the fader for one row.
+- **Send effects**: a ping-pong delay, and a plate reverb type with diffusion.
+- **Six basic insert effects**, in the insert picker under *Basic*: Basic EQ (low shelf, two peaking bands, high
+  shelf), Basic Compressor (soft knee, dry/wet mix), Basic Limiter (look-ahead; the output never exceeds the
+  ceiling), Basic Delay (free or tempo-synced, damping, ping-pong), Basic Reverb (size, decay time, damping,
+  pre-delay, low cut) and Basic Drive (soft, hard and asymmetric curves, oversampled). They are plain textbook
+  designs, tested by measurement; nobody has listened to them yet. See
+  [docs/BUILTIN_EFFECTS.md](docs/BUILTIN_EFFECTS.md#the-basic-effects).
+- **A parameter without a lane returns to its base value** when playback enters a pattern that has no lane for it.
+- **MIDI clock is sent by default.** While clock goes to a device, Start/Stop coming back from it is ignored.
+- **ST Recorder**, a pass-through VST3 effect that writes what passes through it to a WAV file while its Record
+  parameter is on.
+- **Export**: chosen channels as stems, and a render that leaves live line inputs out instead of refusing.
+- **AI control (MCP)**: list a plug-in's parameters; screenshots of and clicks in a plug-in's own editor
+  window; channel analysis from live playback (levels, bands, spectrum); line inputs; dialogs; opening a project;
+  sample lists the user can audition in the browser and on the Polyend Tracker.
+- **Optional support for custom hardware synth editors.** A VST3 that implements the base patch interface keeps
+  its saved patch apart from automation, with an **Update base patch** button on the instrument page.
+  `supertracker --install-hardware-template` saves a project template with one track per editor and the synth's
+  audio return on the same track. Nothing installs this template or makes it the default by itself
+  (`--make-default` does, on request). See [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md).
+- **Examples: three hardware synth editors** (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit)
+  in [Examples/hardware-editors](Examples/hardware-editors/README.md), written for the author's synths. They are
+  examples to adapt, not part of the application: nothing builds or installs them by default, and they need JUCE.
+- `scripts/install.sh` builds a release app and installs it as `/Applications/SuperTracker.app`.
+
+### Changed
+
+- The plug-in host creates its shared memory on macOS, and its tests find their plug-ins under cargo's current
+  build layout.
+
+### Known gaps
+
+- Used on one setup (above). Other audio interfaces, Intel Macs and most third-party plug-ins are untried.
+- The Polyend Tracker's firmware file is typed as a path for **Update firmware…**; there is no file dialog for it.
+- Parts of [docs/PLUGIN_CONTAINER.md](docs/PLUGIN_CONTAINER.md) and [docs/TESTING.md](docs/TESTING.md) still
+  describe the time before the first run on a Mac.
+
+## 0.2.0 preview — Rust host (November 2026)
+
+This is the state that was published before the host had run on a Mac; the notes are kept as they were written.
+
+The native side of SuperTracker was rewritten in Rust. The Swift application, the C++ engine and the
+Objective-C++ plug-in hosts are gone; the interface is the same web interface, now in `ui/`.
+
+**Not yet run on a Mac.** Everything below was built and tested on Linux without audio hardware. The macOS code
+(window, Core Audio, CoreMIDI, Audio Units) compiles for Apple Silicon and has never been started. Use 0.1 for
+making music until this has had its first run on a Mac ([checklists](docs/PLUGIN_CONTAINER.md)).
+
+### New
+
+- **Plug-ins run in separate processes.** Every Audio Unit, VST3 and CLAP plug-in lives in a
+  `supertracker-plugin-container` process: one per plug-in by default, or one for all, one per manufacturer or one
+  per instance (Settings section `plugins`). A plug-in that crashes or hangs costs its container; the song keeps
+  playing and the plug-in can be restored with its state.
+- **CLAP plug-ins.**
+- **One host for every platform.** The same Rust host runs the Mac window and a Linux window, and
+  `supertracker --serve` serves the interface to a browser over a token-protected local WebSocket.
+- **Audio engine in Rust**, translated from the 0.1 engine and bit-identical to it on x86-64 at the time of the
+  switch.
+
+- **Exports to 16- and 24-bit WAV are dithered (TPDF) by default**; the export dialog has a Dither choice.
+- **Live line inputs into tracks**, with latency compensation, stored with the track in the project.
+- **Freeze by recording** for tracks whose sound comes from outside the computer.
+- **An input on a different device than the output stays in sync.** It is resampled continuously onto the output's
+  clock (also across different sample rates), for line inputs, monitoring, recording and Freeze by recording. One
+  interface for both passes audio through unchanged. Recordings of an input are written at the project's sample
+  rate on the output's clock.
+- **Kits are saved with an audio preview.**
+- **Controllers, pressure and pitch bend** reach the plug-in or external instrument a track plays.
+- **The sustain pedal belongs to the instrument.** Plug-in and external MIDI instruments receive the pedal with its
+  value (also sostenuto and soft) and sustain by themselves; built-in instruments are held by the host. Notes
+  recorded under the pedal get the length they sounded.
+- **Live input keeps its order.** Notes, pedals, controllers, pressure and pitch bend played live reach an instrument
+  in the order they were played; a pedal pressed just after a key came up no longer catches that note.
+- **A plug-in that misses an audio block loses that block's sound, not what was played.** Notes, pedals, controllers
+  and automation of a missed block arrive with the next one.
+- **A key held while its track is moved or removed** is released where it sounds before the change.
+- **Plug-in parameters return to the value you set** after a locked row and at Play or Seek, for every plug-in
+  format (this replaces base patch capture).
+- **AI clients can take screenshots of the window** (`screenshot` tool, `supertracker --ctl app.screenshot`).
+- **Shortcuts are shown as Ctrl / Alt / Shift away from a Mac.**
+
+### Removed, without migration
+
+- **Projects and kits saved by 0.1, or by earlier builds of 0.2, do not open.** The project format is version 2 and
+  the kit package format version 3; a file with any other number (projects, templates, recovery copies, kits) is
+  refused with one message. Nothing is converted.
+- **Plug-in and built-in effect states saved by 0.1 are not read.** Plug-ins are identified as `clap:…`, `vst3:…`
+  and `au:type:subtype:manufacturer`.
+- The second ("legacy") mix model: every song uses the routed mixer (buses, sends, sidechains, Master inserts).
+- **Tempo and meter maps.** A project has one tempo and one meter; the engine's clock module is gone.
+- Engine features the host never used: the engine's own mixer and sends (it renders one bus per track and the host
+  mixes), plug-in automation lanes, the frozen-song provider, unit range cache, timestamped bus history, transport
+  checkpoints and meters.
+- "Bounce track" (Render stem remains), the "Routing needs repair" state, base patch capture, the `audio.inputs`
+  commands (a track's input is part of the project), former factory chord-set IDs.
+- The in-app self-test modes and the keyboard QA build.
+- **Looser project shapes.** A project must have a routing table and a `routingID` on every track; plug-ins and
+  their automation are addressed by mixer channel (`track:<id>`, `bus:<id>`, `master`), never by track number;
+  `routing.version`, `routing.mixModel` and the freeze record's `mixMode` are gone. Frozen tracks read as stale once.
+  A sidechain's destination is the insert itself (one stereo key input per insert); built-in effects are named
+  `stfx:<id>` only; a plug-in instrument's descriptor lives on the tracks that play it, not also on the instrument.
+- The instrument type `au`. A plug-in instrument's `type` is `plugin`, whatever the plug-in's format; a project
+  that says `au` is refused as an unknown instrument type.
+- The page's second way of recording notes (timed by the wall clock). Every recorded note is placed by the engine's
+  acknowledgement.
+- A plug-in entry of a project without an `instanceID` or a `format` is refused.
+- A choke group saved on an instrument is not read: the choke group is the track's.
+- A hardware instrument's recording input saved by device name only (no `deviceUID`) is refused.
+- Kit browser settings saved as `{filters: {expansions, tags}, userOnly}` are not restored.
+
+### Fixed along the way
+
+- Automation recorded for an instrument plug-in on a track now plays (it was silently dropped).
+- A plug-in loaded before the start-up scan had listed it is named properly.
+- Offline Track Freeze refuses a song longer than a print can be before rendering it.
+
+### Known gaps
+
+Nothing has been run on a Mac, with a real audio or MIDI device, or with a
+third-party plug-in. [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) and [docs/HOST.md](docs/HOST.md) have the details.
+
+### Build
+
+Rust (stable) and, on Linux, `libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config`.
+`./scripts/build.sh` builds `build/SuperTracker.app` on macOS and `build/supertracker/` elsewhere;
+`./scripts/test.sh` runs the tests.
+
+## 0.1.0 — first public preview
+
+The notes below describe 0.1 as it was: a Swift and C++ application for macOS. Its build steps, scripts and file
+paths no longer exist in this tree.
+
+SuperTracker is a keyboard-first music tracker and studio for macOS: a Polyend Tracker-style pattern workflow with tag-based sound browsing, chords and performance tools, plus mixing, automation, recording and export.
+It is a native AppKit app with a bundled WebKit interface and an original C++ audio engine.
+
+This is the first public source release. Expect rough edges, and keep backups of projects you care about.
+
+### Platform
+
+- **macOS only.** macOS 14 Sonoma or later.
+- **Apple Silicon (arm64).** Intel Macs are untested and no Intel or universal build is provided. Intel-only plug-ins cannot load.
+- No Windows or Linux version.
+- Built from source and ad-hoc signed; not notarized.
+- Licensed under the GNU General Public License v3.0 or later (see `LICENSE`).
+
+### Highlights
+
+- **Tracker patterns from the keyboard:** note, instrument, velocity, two step-effect columns and an optional gate per row; up to 256 patterns of 256 rows; step entry and live recording.
+- **Pattern navigation:** an instrument list over a pattern matrix (all patterns, or the song's blocks with basic song editing), *Song scroll* to run the grid through the song in order, and an automation panel under the grid whose rows link to the grid and whose song timeline lets you draw across pattern boundaries.
+- **Step effects:** probability, ratchet, microtiming, glide, reverse, sample offset, arpeggio, slice selection, mixer locks and plug-in parameter locks. Pattern tools (interpolate, humanize, reverse, nudge, stretch) are single Undo steps.
+- **Playing:** 15 scales, chord modes, 31 chord sets (16 harmony and 15 style sets), note repeat and an arpeggiator, also from a MIDI keyboard.
+- **Sound design:** built-in synth and sampler (1-shot, loops, slice, wavetable, granular), send delay and reverb, a keyboard sample editor with slicing, multisample zones and time stretch.
+- **Browsers:** samples, NKS presets, kits and plug-ins
+  with search, filters, previews, favorites and tags. Standard locations are found on their own (Apple Loops, `~/Music/Loopcloud`, Native Instruments content installed by Native Access, `~/Documents/Native Instruments`); any other folder can be added.
+- **Kits:** groups of ordinary tracks routed through a group bus; save your own kits.
+- **Plug-in control:** eight-knob pages from NKS data or generated for any plug-in.
+- **Arrange, mix and automate:** song arranger with audio clips and takes, mixer with groups, returns, sends, sidechains and up to sixteen inserts per channel, automation lanes with Read/Touch/Latch/Write recording and MIDI CC learn, plug-in delay compensation, track freeze.
+- **Finish:** autosave and recovery, WAV export of song, pattern or stems, Standard MIDI file import/export.
+- **AI control (optional):** a local MCP server lets Claude and other MCP clients read and edit the open song; it can be turned off in Settings.
+
+### Known limitations
+
+- Not yet tested with real MIDI hardware, audio-interface recording, sustained live playback or by ear for the newest features; verification so far is automated tests and offline renders.
+- Plug-ins run in the app's process: a crashing plug-in can take the app down. Suspect plug-ins are disabled on the next launch, but there is no crash isolation.
+- Only a few vendor plug-ins have been exercised end to end.
+- Track freeze covers standard routing only.
+- One tempo and meter per project; internal processing at 48 kHz; no punch-in or loop recording; no multi-output instruments; no MPE.
+
+See [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md) for what each feature was verified with.
+
+### Build and install
+
+Requirements: an Apple Silicon Mac with macOS 14 or later and Apple's command-line developer tools (`xcode-select --install`) or Xcode.
+
+```sh
+git clone --recurse-submodules <repository-url> supertracker && cd supertracker
+git submodule update --init --recursive    # the pinned Steinberg VST3 SDK
+./scripts/build.sh release build/SuperTracker.app
+open build/SuperTracker.app
+```
+
+`./scripts/install.sh` builds a release app and installs it as `/Applications/SuperTracker.app` (an existing copy is kept as `build/SuperTracker-Applications-backup.zip`). `./scripts/test.sh` runs the engine, storage, DSP and UI tests.
+
+### Changes since the private builds
+
+- Library, NKS and kit browsers no longer assume the author's drive and folders; they use standard locations and folders you add.
+- Test fixtures use neutral device names and paths.
+
+### Fixes from a full code review
+
+The web interface and engine changes are covered by the automated tests; the Swift changes were reviewed but not compiled on the review machine, so run `scripts/test.sh --native` on a Mac before relying on them.
+
+- **Keyboard:** the pattern list and the automation panel under the grid no longer swallow F6, Tab and the workspace keys; Enter in a rename prompt no longer reopens it; Escape in Tempo and Pattern length restores the value; dialogs open on their default button.
+- **Editing:** stale selections after New/Open, a new pattern or track, Stop and song edits; moving a track past the edge; clips in the audio timeline can be left with the arrow keys; edits that change nothing no longer add Undo steps; an emptied number field is ignored instead of read as 0; a refused edit on a frozen track keeps Redo.
+- **Layout:** the mixer's Live input panel and strip height in a new project, long names in every workspace, dialogs taller than the window, the key reference at the minimum window size, the Recording page header.
+- **Sound:** the tempo-synced send delay could read past its buffer; automating sample Start/End on a held note; a note swallowed after Seek or Panic; ratchets across a live tempo change.
+- **Sampler and browsers:** live playheads after switching pages, a stuck marker drag, background refreshes that threw the Kits/NKS selection back, your own control pages on built-in effects.
+- **Projects and hosting:** saving a kit over itself broke its sample paths; old kit projects with out-of-range numbers or lane routing; plug-ins reporting an infinite tail made saves fail; audio restarting on every device change with separate input and output devices; text pasted or loaded from a file could add markup to the grid.
+- **AI control:** an NKS effect load could replace an existing effect; automation targets and step edits are validated; pattern-end overruns from pads.

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "supertracker": {
+      "type": "stdio",
+      "command": "./scripts/mcp.sh",
+      "args": []
+    }
+  }
+}

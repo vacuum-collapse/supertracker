@@ -1,0 +1,229 @@
+{
+  "name": "stc",
+  "title": "SuperTracker <-> Polyend Tracker controller link",
+  "version": { "major": 1, "minor": 6 },
+  "limits": {
+    "maxPayload": 2048,
+    "trackWindow": 16,
+    "overviewTracks": 32,
+    "maxRows": 256,
+    "slots": 8,
+    "pads": 48,
+    "maxListItemsPerMessage": 24,
+    "listWindow": 48,
+    "wavePoints": 600,
+    "slotText": 24,
+    "optionText": 24,
+    "maxOptionsPerSlot": 32,
+    "maxOptionsPerPage": 128,
+    "listItemText": 40,
+    "listItemRight": 14,
+    "scaleName": 16,
+    "projectName": 40,
+    "toastText": 120,
+    "dialogTitle": 40,
+    "dialogText": 200,
+    "buttonLabel": 20,
+    "pageText": 255,
+    "listTitle": 40,
+    "textInputTitle": 40,
+    "textInputMax": 64,
+    "maxScales": 64,
+    "middleCOctave": 4,
+    "fileChunk": 1024,
+    "fileWindow": 8,
+    "fileMaxSize": 4194304,
+    "fileName": 31
+  },
+  "wire": {
+    "frame": "COBS( msgId:u8 | seq:u8 | payload | crc16:u16le ) 0x00",
+    "crc": "CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, no reflection, xorout 0) over msgId, seq and payload; check value 0x29B1 for ASCII '123456789'",
+    "endian": "little",
+    "types": {
+      "u8/i8/u16/i16/u32/i32": "fixed width, little endian",
+      "str": "u8 byte length, then that many bytes of printable ASCII (0x20..0x7E); the host transliterates everything else",
+      "bytes": "all remaining bytes of the payload",
+      "T[]": "u8 element count, then the elements (T is a struct from 'structs' or a scalar type)"
+    }
+  },
+  "enums": {
+    "Screen": {
+      "STANDBY": 0, "PATTERN": 1, "SONG": 2, "INSTRUMENT": 3, "SAMPLE_PLAYBACK": 4, "SAMPLE_EDITOR": 5,
+      "SAMPLE_LOADER": 6, "SAMPLE_RECORDER": 7, "FILE": 8, "MASTER": 9, "CONFIG": 10, "PLUGIN": 11, "DEVICE": 12
+    },
+    "Key": {
+      "SCREEN0": 0, "SCREEN1": 1, "SCREEN2": 2, "SCREEN3": 3, "SCREEN4": 4, "SCREEN5": 5, "SCREEN6": 6, "SCREEN7": 7,
+      "PARAMS": 8, "PERFORM": 9, "FILE": 10, "CONFIG": 11, "MASTER": 12, "SAMPLE_LOAD": 13, "SAMPLE_PLAY": 14,
+      "SAMPLE_EDIT": 15, "SAMPLE_REC": 16, "SONG": 17, "NOTE": 18, "INSTR": 19, "FX1": 20, "FX2": 21, "PATTERN": 22,
+      "PLAY": 23, "COPY": 24, "INSERT": 25, "UP": 26, "DELETE": 27, "REC": 28, "SHIFT": 29, "LEFT": 30, "DOWN": 31,
+      "RIGHT": 32, "POWER": 64
+    },
+    "KeyState": { "RELEASE": 0, "PRESS": 1, "HOLD": 2 },
+    "Mods": { "SHIFT": 1, "REC": 2, "PATTERN": 4, "NOTE": 8, "INSTR": 16, "FX1": 32, "FX2": 64, "EDIT": 128 },
+    "Caps": { "PADS": 1, "LEDS": 2, "JOG": 4, "DISPLAY": 8, "SD": 16, "DIN_MIDI": 32 },
+    "ErrorCode": { "CRC": 1, "FRAMING": 2, "SEQUENCE": 3, "UNKNOWN_MESSAGE": 4, "BAD_PAYLOAD": 5, "VERSION": 6, "OVERFLOW": 7 },
+    "ByeReason": { "QUIT": 0, "DISABLED": 1, "POWER_OFF": 2, "FIRMWARE_UPDATE": 3 },
+    "ProjectFlags": {
+      "DIRTY": 1, "METRONOME": 2, "LOOP_SONG": 4, "FOLLOW": 8, "CAN_UNDO": 16, "CAN_REDO": 32, "SONG_MODE": 64,
+      "RECORD_ARMED": 128, "CLIPBOARD": 256
+    },
+    "TrackFlags": { "MUTE": 1, "SOLO": 2, "ARMED": 4, "MIDI": 8, "FROZEN": 16, "AUDIO_INPUT": 32, "PLUGIN": 64, "GROUPED": 128 },
+    "InstrumentKind": { "EMPTY": 0, "SAMPLE": 1, "PLUGIN": 2, "MIDI": 3, "WAVETABLE": 4, "DRUM": 5, "SLICED": 6 },
+    "PatternFlags": { "HAS_NOTES": 1, "IN_SONG": 2 },
+    "TransportFlags": { "PLAYING": 1, "SONG_MODE": 2, "RECORDING": 4, "COUNT_IN": 8, "LOOP": 16, "AUDIO_RECORDING": 32 },
+    "Note": { "MAX": 127, "CUT": 253, "OFF": 254, "NONE": 255 },
+    "CellBits": { "NOTE": 1, "INSTR": 2, "FX1": 4, "FX2": 8, "VEL": 16, "MICRO": 32, "EXTRA": 64, "RUN": 128 },
+    "Hit": { "NONE": 0, "NOTE": 1, "OFF": 2, "OTHER": 3 },
+    "OverviewNote": { "EXTRA": 128, "EXTRA_MAX": 251, "OTHER": 252, "CUT": 253, "OFF": 254, "NONE": 255 },
+    "FxFormat": { "INT": 0, "SIGNED": 1, "DIRECTION": 2, "HEX": 3, "PERCENT": 4, "ONOFF": 5 },
+    "Column": { "NOTE": 0, "INSTR": 1, "FX1": 2, "FX2": 3 },
+    "PadMode": { "NOTES": 0, "SLICES": 1, "INSTRUMENTS": 2, "PATTERNS": 3, "RAW": 4 },
+    "RangeOp": {
+      "CLEAR": 1, "INSERT_ROWS": 2, "DELETE_ROWS": 3, "COPY": 4, "CUT": 5, "PASTE": 6, "TRANSPOSE": 7,
+      "INSTRUMENT_DELTA": 8, "FX_VALUE_DELTA": 9, "FX_TYPE_SET": 10, "VELOCITY_DELTA": 11, "MICRO_DELTA": 12,
+      "INVERT": 13, "INTERPOLATE": 14, "HUMANIZE": 15, "SET_INSTRUMENT": 16, "SET_FX_VALUE": 17, "RENDER": 18
+    },
+    "PatternOp": {
+      "SELECT": 1, "SELECT_DELTA": 2, "QUEUE": 3, "SET_LENGTH": 4, "CREATE": 5, "DUPLICATE": 6, "DELETE": 7,
+      "RENAME": 8, "DOUBLE": 9, "EXPAND": 10, "SHRINK": 11, "COPY_PATTERN": 12, "PASTE_PATTERN": 13,
+      "SET_EDIT_STEP": 14, "SET_OCTAVE": 15
+    },
+    "TrackOp": { "MUTE_TOGGLE": 1, "SOLO_TOGGLE": 2, "ARM_TOGGLE": 3, "RENAME": 4, "SELECT": 5, "ADD": 6, "DELETE": 7, "CLEAR_MUTES": 8, "NEXT_AT_END": 9 },
+    "TransportOp": {
+      "PLAY_PATTERN": 1, "PLAY_SONG": 2, "STOP": 3, "LIVE_RECORD": 4, "PUNCH_IN": 5, "SET_BPM100": 6, "TAP_TEMPO": 7,
+      "PLAY_SELECTION": 8, "METRONOME_TOGGLE": 9, "PANIC": 10, "BPM_DELTA10": 11, "PREVIEW_SELECTION": 12
+    },
+    "SongOp": {
+      "SELECT": 1, "SET_PATTERN": 2, "PATTERN_DELTA": 3, "INSERT_COPY": 4, "INSERT_NEW": 5, "REMOVE": 6, "MOVE": 7,
+      "SET_LOOP": 8, "CLEAR_LOOP": 9, "QUEUE": 10
+    },
+    "SongRangeOp": { "COPY": 1, "PASTE": 2, "CLEAR": 3 },
+    "InstrumentOp": { "SELECT": 1, "SELECT_DELTA": 2, "RENAME": 3, "DELETE": 4, "CREATE": 5, "ASSIGN_TO_TRACK": 6 },
+    "FillWhere": { "NOTE": 0, "NO_NOTE": 1, "FX": 2, "NO_FX": 3, "RANDOM": 4, "EACH": 5, "EUCLIDEAN": 6 },
+    "FillType": { "CONSTANT": 0, "FROM_TO": 1, "RANDOM": 2 },
+    "FillColumn": { "NOTE": 0, "INSTR": 1, "FX1": 2, "FX2": 3, "MICRO": 4, "VEL": 5 },
+    "Layout": { "BARS": 1, "WAVE": 2, "BROWSER": 3, "MIXER": 4, "MENU": 5, "FILE": 6 },
+    "SlotKind": { "EMPTY": 0, "BAR": 1, "OPTIONS": 2, "ACTION": 3, "VALUE": 4, "METER_BAR": 5, "LIST": 6 },
+    "SlotFlags": { "INACTIVE": 1, "ACCENT": 2, "BIPOLAR": 4, "ARROWS": 8, "NO_FOCUS": 16, "CONTINUED": 32, "DOTS": 64 },
+    "PageFlags": { "PADS_RAW": 1, "KEYS_RAW": 2, "METERS": 4, "HAS_WAVE": 8, "BUSY": 16, "INSTRUMENT_PICKER": 32, "NOTE_PICKER": 64 },
+    "ListFlags": { "ACTIVE": 1, "MULTI_SELECT": 2, "NUMBERED": 4, "OVER_SLOTS": 8 },
+    "ItemFlags": { "FOLDER": 1, "CHECKED": 2, "DIM": 4, "PLAYING": 8, "MARKED": 16, "VALUE": 32 },
+    "FileKind": { "FIRMWARE": 1 },
+    "FileAction": { "STORE": 0, "FLASH": 1 },
+    "FileState": { "READY": 0, "PROGRESS": 1, "STORED": 2, "FLASHING": 3, "ERROR": 4, "CANCELLED": 5 },
+    "FileError": { "NONE": 0, "NO_CARD": 1, "BAD_NAME": 2, "WRITE": 3, "CRC": 4, "BUSY": 5, "TOO_LARGE": 6, "SEQUENCE": 7, "NOT_FIRMWARE": 8 },
+    "MeterSource": { "NONE": 65535, "MASTER_LEFT": 65520, "MASTER_RIGHT": 65521 },
+    "MarkerKind": { "START": 1, "END": 2, "LOOP_START": 3, "LOOP_END": 4, "SEL_START": 5, "SEL_END": 6, "PLAYHEAD": 7, "SLICE": 8, "SLICE_SELECTED": 9, "GRAIN": 10 },
+    "ToastKind": { "INFO": 0, "ERROR": 1, "PROGRESS": 2, "HIDE": 3 },
+    "DialogKind": { "CONFIRM": 0, "INFO": 1, "PROGRESS": 2 }
+  },
+  "structs": {
+    "TrackEntry": [ ["flags", "u8"], ["instrument", "u16"], ["noteColumns", "u8"], ["name", "str"] ],
+    "InstrumentEntry": [ ["kind", "u8"], ["flags", "u8"], ["name", "str"] ],
+    "PatternEntry": [ ["id", "u16"], ["length", "u16"], ["flags", "u8"], ["usedMask", "u32"], ["name", "str"] ],
+    "FxEntry": [ ["type", "u8"], ["letter", "u8"], ["format", "u8"], ["min", "i16"], ["max", "i16"], ["def", "i16"], ["name", "str"] ],
+    "CellWrite": [
+      ["track", "u16"], ["row", "u16"], ["setMask", "u8"], ["clearMask", "u8"], ["note", "u8"], ["instr", "u16"],
+      ["fx1Type", "u8"], ["fx1Value", "i16"], ["fx2Type", "u8"], ["fx2Value", "i16"], ["vel", "u8"], ["micro", "u8"]
+    ],
+    "Slot": [ ["kind", "u8"], ["flags", "u8"], ["span", "u8"], ["norm", "u16"], ["top", "str"], ["bottom", "str"] ],
+    "ListItem": [ ["flags", "u8"], ["text", "str"], ["right", "str"] ],
+    "Marker": [ ["kind", "u8"], ["pos", "u32"] ],
+    "DialogButton": [ ["slot", "u8"], ["label", "str"] ]
+  },
+  "messages": [
+    { "id": 1, "name": "HELLO", "dir": "h2d", "fields": [ ["protoMajor", "u8"], ["protoMinor", "u8"], ["hostName", "str"], ["hostVersion", "str"] ] },
+    { "id": 2, "name": "HELLO_ACK", "dir": "d2h", "fields": [ ["protoMajor", "u8"], ["protoMinor", "u8"], ["caps", "u32"], ["maxPayload", "u16"], ["serial", "u32"], ["fwVersion", "str"], ["buildId", "str"] ] },
+    { "id": 3, "name": "PING", "dir": "h2d", "fields": [ ["token", "u32"] ] },
+    { "id": 4, "name": "PONG", "dir": "d2h", "fields": [ ["token", "u32"], ["uptimeMs", "u32"] ] },
+    { "id": 5, "name": "BYE", "dir": "both", "fields": [ ["reason", "u8"] ] },
+    { "id": 6, "name": "ERROR", "dir": "d2h", "fields": [ ["code", "u8"], ["msgId", "u8"], ["detail", "u16"] ] },
+    { "id": 7, "name": "RESYNC", "dir": "d2h", "fields": [] },
+    { "id": 8, "name": "LOG", "dir": "d2h", "fields": [ ["level", "u8"], ["text", "str"] ] },
+
+    { "id": 16, "name": "PROJECT", "dir": "h2d", "fields": [
+      ["flags", "u16"], ["bpm100", "u32"], ["swing100", "u8"], ["linesPerBeat", "u8"], ["tsNum", "u8"], ["tsDen", "u8"],
+      ["trackCount", "u16"], ["instrumentCount", "u16"], ["patternCount", "u16"], ["activePattern", "u16"],
+      ["currentInstrument", "u16"], ["octave", "u8"], ["editStep", "u8"], ["name", "str"] ] },
+    { "id": 17, "name": "TRACKS", "dir": "h2d", "fields": [ ["start", "u16"], ["total", "u16"], ["entries", "TrackEntry[]"] ] },
+    { "id": 18, "name": "INSTRUMENTS", "dir": "h2d", "fields": [ ["start", "u16"], ["total", "u16"], ["entries", "InstrumentEntry[]"] ] },
+    { "id": 19, "name": "PATTERNS", "dir": "h2d", "fields": [ ["start", "u16"], ["total", "u16"], ["entries", "PatternEntry[]"] ] },
+    { "id": 20, "name": "FX_TABLE", "dir": "h2d", "fields": [ ["start", "u8"], ["total", "u8"], ["entries", "FxEntry[]"] ] },
+    { "id": 21, "name": "PAD_MAP", "dir": "h2d", "fields": [ ["mode", "u8"], ["rev", "u8"], ["data", "bytes"] ] },
+    { "id": 22, "name": "TRANSPORT", "dir": "h2d", "fields": [
+      ["flags", "u8"], ["patternId", "u16"], ["row", "u16"], ["songSlot", "u16"], ["queuedPattern", "u16"],
+      ["bpm100", "u32"], ["seconds10", "u32"] ] },
+    { "id": 23, "name": "METERS", "dir": "h2d", "fields": [ ["masterL", "u8"], ["masterR", "u8"], ["trackStart", "u16"], ["peaks", "bytes"] ] },
+    { "id": 24, "name": "SONG", "dir": "h2d", "fields": [ ["start", "u16"], ["total", "u16"], ["loopStart", "u16"], ["loopEnd", "u16"], ["selected", "u16"], ["slots", "u16[]"] ] },
+    { "id": 25, "name": "CURSOR_SET", "dir": "h2d", "fields": [ ["patternId", "u16"], ["track", "u16"], ["row", "u16"], ["column", "u8"] ] },
+    { "id": 26, "name": "TOAST", "dir": "h2d", "fields": [ ["kind", "u8"], ["durationMs", "u16"], ["percent", "u8"], ["text", "str"] ] },
+    { "id": 27, "name": "DIALOG", "dir": "h2d", "fields": [ ["id", "u16"], ["kind", "u8"], ["title", "str"], ["text", "str"], ["buttons", "DialogButton[]"] ] },
+    { "id": 28, "name": "DIALOG_CLOSE", "dir": "h2d", "fields": [ ["id", "u16"] ] },
+    { "id": 29, "name": "TEXT_INPUT", "dir": "h2d", "fields": [ ["id", "u16"], ["maxLen", "u8"], ["title", "str"], ["initial", "str"], ["buttons", "DialogButton[]"] ] },
+    { "id": 30, "name": "SCREEN_SET", "dir": "h2d", "fields": [ ["screen", "u8"] ] },
+    { "id": 31, "name": "SCALES", "dir": "h2d", "fields": [ ["start", "u8"], ["total", "u8"], ["names", "str[]"] ] },
+    { "id": 35, "name": "EDIT_MODE_SET", "dir": "h2d", "fields": [ ["on", "u8"] ] },
+
+    { "id": 32, "name": "PATTERN_BEGIN", "dir": "h2d", "fields": [ ["patternId", "u16"], ["rev", "u16"], ["length", "u16"], ["trackStart", "u16"], ["trackCount", "u8"], ["name", "str"] ] },
+    { "id": 33, "name": "PATTERN_CELLS", "dir": "h2d", "fields": [ ["patternId", "u16"], ["rev", "u16"], ["trackStart", "u16"], ["trackCount", "u8"], ["rowStart", "u16"], ["rowCount", "u16"], ["data", "bytes"] ] },
+    { "id": 34, "name": "PATTERN_END", "dir": "h2d", "fields": [ ["patternId", "u16"], ["rev", "u16"] ] },
+    { "id": 36, "name": "PATTERN_HITS", "dir": "h2d", "fields": [
+      ["patternId", "u16"], ["length", "u16"], ["trackStart", "u16"], ["trackCount", "u8"], ["rowStart", "u16"], ["rowCount", "u16"], ["data", "bytes"] ] },
+    { "id": 37, "name": "PATTERN_NOTES", "dir": "h2d", "fields": [
+      ["patternId", "u16"], ["length", "u16"], ["trackStart", "u16"], ["trackCount", "u8"], ["rowStart", "u16"], ["rowCount", "u16"], ["data", "bytes"] ] },
+
+    { "id": 48, "name": "VIEW_PATTERN", "dir": "d2h", "fields": [ ["patternId", "u16"], ["trackStart", "u16"], ["trackCount", "u8"] ] },
+    { "id": 55, "name": "VIEW_OVERVIEW", "dir": "d2h", "fields": [ ["patternId", "u16"], ["trackStart", "u16"], ["trackCount", "u8"] ] },
+    { "id": 49, "name": "CURSOR", "dir": "d2h", "fields": [
+      ["patternId", "u16"], ["track", "u16"], ["row", "u16"], ["column", "u8"], ["flags", "u8"],
+      ["selTrack0", "u16"], ["selRow0", "u16"], ["selTrack1", "u16"], ["selRow1", "u16"] ] },
+    { "id": 50, "name": "STEP_WRITE", "dir": "d2h", "fields": [ ["patternId", "u16"], ["gesture", "u8"], ["cells", "CellWrite[]"] ] },
+    { "id": 51, "name": "RANGE_OP", "dir": "d2h", "fields": [
+      ["patternId", "u16"], ["op", "u8"], ["track0", "u16"], ["row0", "u16"], ["track1", "u16"], ["row1", "u16"],
+      ["columns", "u8"], ["arg1", "i16"], ["arg2", "i16"], ["gesture", "u8"] ] },
+    { "id": 52, "name": "PATTERN_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["patternId", "u16"], ["arg", "i16"], ["text", "str"] ] },
+    { "id": 53, "name": "TRACK_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["track", "u16"], ["arg", "i16"], ["text", "str"] ] },
+    { "id": 54, "name": "FILL", "dir": "d2h", "fields": [
+      ["patternId", "u16"], ["track0", "u16"], ["row0", "u16"], ["track1", "u16"], ["row1", "u16"], ["column", "u8"],
+      ["where", "u8"], ["density", "u8"], ["param", "u8"], ["type", "u8"], ["from", "i16"], ["to", "i16"] ] },
+
+    { "id": 64, "name": "TRANSPORT_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["arg", "i32"], ["arg2", "i32"] ] },
+    { "id": 65, "name": "NOTE", "dir": "d2h", "fields": [ ["on", "u8"], ["pad", "u8"], ["note", "u8"], ["velocity", "u8"], ["track", "u16"], ["instrument", "u16"] ] },
+    { "id": 66, "name": "SONG_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["slot", "u16"], ["arg", "i16"] ] },
+    { "id": 67, "name": "INSTRUMENT_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["instrument", "u16"], ["arg", "i16"], ["text", "str"] ] },
+    { "id": 68, "name": "COMMAND", "dir": "d2h", "fields": [ ["id", "str"] ] },
+    { "id": 69, "name": "SONG_RANGE_OP", "dir": "d2h", "fields": [ ["op", "u8"], ["slot0", "u16"], ["track0", "u16"], ["slot1", "u16"], ["track1", "u16"] ] },
+
+    { "id": 80, "name": "SCREEN", "dir": "d2h", "fields": [ ["screen", "u8"], ["flags", "u8"] ] },
+    { "id": 81, "name": "SLOT_PRESS", "dir": "d2h", "fields": [ ["pageId", "u16"], ["slot", "u8"], ["state", "u8"], ["mods", "u8"] ] },
+    { "id": 82, "name": "PARAM_TURN", "dir": "d2h", "fields": [ ["pageId", "u16"], ["slotMask", "u8"], ["delta", "i16"], ["mods", "u8"], ["gesture", "u8"] ] },
+    { "id": 83, "name": "PARAM_RESET", "dir": "d2h", "fields": [ ["pageId", "u16"], ["slotMask", "u8"] ] },
+    { "id": 84, "name": "KEY", "dir": "d2h", "fields": [ ["pageId", "u16"], ["key", "u8"], ["state", "u8"], ["mods", "u8"] ] },
+    { "id": 85, "name": "LIST_SELECT", "dir": "d2h", "fields": [ ["pageId", "u16"], ["list", "u8"], ["index", "u32"], ["mods", "u8"] ] },
+    { "id": 86, "name": "LIST_WINDOW", "dir": "d2h", "fields": [ ["pageId", "u16"], ["list", "u8"], ["start", "u32"], ["count", "u8"] ] },
+    { "id": 87, "name": "WAVE_REQ", "dir": "d2h", "fields": [ ["pageId", "u16"], ["start", "u32"], ["end", "u32"], ["points", "u16"] ] },
+    { "id": 88, "name": "DIALOG_REPLY", "dir": "d2h", "fields": [ ["id", "u16"], ["slot", "u8"] ] },
+    { "id": 89, "name": "TEXT_RESULT", "dir": "d2h", "fields": [ ["id", "u16"], ["slot", "u8"], ["text", "str"] ] },
+    { "id": 90, "name": "PAD", "dir": "d2h", "fields": [ ["pageId", "u16"], ["pad", "u8"], ["state", "u8"], ["mods", "u8"] ] },
+    { "id": 91, "name": "FOCUS", "dir": "d2h", "fields": [ ["pageId", "u16"], ["slot", "u8"], ["list", "u8"] ] },
+
+    { "id": 96, "name": "PAGE", "dir": "h2d", "fields": [
+      ["screen", "u8"], ["pageId", "u16"], ["layout", "u8"], ["flags", "u8"], ["pageIndex", "u8"], ["pageCount", "u8"],
+      ["focusSlot", "u8"], ["title", "str"], ["rightTitle", "str"], ["slots", "Slot[]"] ] },
+    { "id": 97, "name": "SLOT_UPDATE", "dir": "h2d", "fields": [ ["pageId", "u16"], ["slot", "u8"], ["flags", "u8"], ["norm", "u16"], ["top", "str"], ["bottom", "str"] ] },
+    { "id": 98, "name": "SLOT_OPTIONS", "dir": "h2d", "fields": [ ["pageId", "u16"], ["slot", "u8"], ["selected", "u8"], ["options", "str[]"] ] },
+    { "id": 99, "name": "LIST_INFO", "dir": "h2d", "fields": [ ["pageId", "u16"], ["list", "u8"], ["slotStart", "u8"], ["slotSpan", "u8"], ["flags", "u8"], ["total", "u32"], ["selected", "u32"], ["title", "str"] ] },
+    { "id": 100, "name": "LIST_ITEMS", "dir": "h2d", "fields": [ ["pageId", "u16"], ["list", "u8"], ["start", "u32"], ["items", "ListItem[]"] ] },
+    { "id": 101, "name": "WAVE_DATA", "dir": "h2d", "fields": [ ["pageId", "u16"], ["start", "u32"], ["end", "u32"], ["points", "u16"], ["offset", "u16"], ["data", "bytes"] ] },
+    { "id": 102, "name": "WAVE_MARKERS", "dir": "h2d", "fields": [ ["pageId", "u16"], ["markers", "Marker[]"] ] },
+    { "id": 103, "name": "PAGE_TEXT", "dir": "h2d", "fields": [ ["pageId", "u16"], ["text", "str"], ["text2", "str"] ] },
+    { "id": 104, "name": "TITLE", "dir": "h2d", "fields": [ ["pageId", "u16"], ["title", "str"], ["rightTitle", "str"] ] },
+    { "id": 105, "name": "SLOT_METERS", "dir": "h2d", "fields": [ ["pageId", "u16"], ["sources", "u16[]"] ] },
+
+    { "id": 112, "name": "FILE_BEGIN", "dir": "h2d", "fields": [ ["kind", "u8"], ["size", "u32"], ["crc32", "u32"], ["name", "str"] ] },
+    { "id": 113, "name": "FILE_DATA", "dir": "h2d", "fields": [ ["offset", "u32"], ["data", "bytes"] ] },
+    { "id": 114, "name": "FILE_END", "dir": "h2d", "fields": [ ["action", "u8"] ] },
+    { "id": 115, "name": "FILE_ABORT", "dir": "h2d", "fields": [] },
+    { "id": 116, "name": "FILE_STATUS", "dir": "d2h", "fields": [ ["state", "u8"], ["error", "u8"], ["received", "u32"] ] }
+  ]
+}

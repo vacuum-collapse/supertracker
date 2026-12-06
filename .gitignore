@@ -1,0 +1,18 @@
+.build/
+build/
+.DS_Store
+*.supertracker
+*.media/
+test-output/
+*.pcm
+__pycache__/
+
+# Rust build output
+target/
+# Checkouts of parallel workers.
+.claude/worktrees/
+# Local notes and reports, not part of the repository.
+reports/
+research_notes/
+# A local checkout of the VST3 SDK; nothing in the repository builds from it.
+Vendor/

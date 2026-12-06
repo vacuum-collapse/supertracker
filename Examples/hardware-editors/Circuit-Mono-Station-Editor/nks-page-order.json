@@ -1,0 +1,28 @@
+{
+  "first_pages": [
+    [
+      "cutoff",
+      "resonance",
+      "filterShape",
+      "filterSlope",
+      "overdrive",
+      "keyTracking",
+      "distortion",
+      "distortionType"
+    ],
+    [
+      "osc1Level",
+      "osc2Level",
+      "subLevel",
+      "noiseLevel",
+      "attack",
+      "decay",
+      "sustain",
+      "release"
+    ]
+  ],
+  "excluded": [
+    "category"
+  ],
+  "note": "Host parameter order; stable string IDs retained"
+}

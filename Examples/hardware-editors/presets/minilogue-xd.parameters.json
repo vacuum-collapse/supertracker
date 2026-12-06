@@ -1,0 +1,6440 @@
+[
+  {
+    "id": "cutoff",
+    "name": "Cutoff",
+    "section": "FILTER",
+    "vstId": 798419949
+  },
+  {
+    "id": "resonance",
+    "name": "Resonance",
+    "section": "FILTER",
+    "vstId": 157452366
+  },
+  {
+    "id": "vco1pitch",
+    "name": "Pitch",
+    "section": "VCO 1",
+    "vstId": 1298952081
+  },
+  {
+    "id": "vco1shape",
+    "name": "Shape",
+    "section": "VCO 1",
+    "vstId": 1301674994
+  },
+  {
+    "id": "vco1wave",
+    "name": "Wave",
+    "section": "VCO 1",
+    "vstId": 388470920
+  },
+  {
+    "id": "vco1octave",
+    "name": "Octave",
+    "section": "VCO 1",
+    "vstId": 1578637183
+  },
+  {
+    "id": "vco2pitch",
+    "name": "Pitch",
+    "section": "VCO 2",
+    "vstId": 1327581232
+  },
+  {
+    "id": "vco2shape",
+    "name": "Shape",
+    "section": "VCO 2",
+    "vstId": 1330304145
+  },
+  {
+    "id": "vco2wave",
+    "name": "Wave",
+    "section": "VCO 2",
+    "vstId": 389394441
+  },
+  {
+    "id": "vco2octave",
+    "name": "Octave",
+    "section": "VCO 2",
+    "vstId": 318657216
+  },
+  {
+    "id": "crossmod",
+    "name": "Cross Mod Depth",
+    "section": "VCO 2",
+    "vstId": 2123310786
+  },
+  {
+    "id": "sync",
+    "name": "Sync",
+    "section": "VCO 2",
+    "vstId": 3545755
+  },
+  {
+    "id": "ring",
+    "name": "Ring",
+    "section": "VCO 2",
+    "vstId": 3500592
+  },
+  {
+    "id": "multiType",
+    "name": "Type",
+    "section": "MULTI ENGINE",
+    "vstId": 940545043
+  },
+  {
+    "id": "noiseSelect",
+    "name": "Select NOISE",
+    "section": "MULTI ENGINE",
+    "vstId": 1385106614
+  },
+  {
+    "id": "noiseShape",
+    "name": "Shape NOISE",
+    "section": "MULTI ENGINE",
+    "vstId": 1360959655
+  },
+  {
+    "id": "noiseShiftShape",
+    "name": "Shift Shape NOISE",
+    "section": "MULTI ENGINE",
+    "vstId": 2074074873
+  },
+  {
+    "id": "vpmSelect",
+    "name": "Select VPM",
+    "section": "MULTI ENGINE",
+    "vstId": 1668949967
+  },
+  {
+    "id": "vpmShape",
+    "name": "Shape VPM",
+    "section": "MULTI ENGINE",
+    "vstId": 1162294894
+  },
+  {
+    "id": "vpmShiftShape",
+    "name": "Shift Shape VPM",
+    "section": "MULTI ENGINE",
+    "vstId": 484820370
+  },
+  {
+    "id": "userSelect",
+    "name": "Select USER",
+    "section": "MULTI ENGINE",
+    "vstId": 1578092711
+  },
+  {
+    "id": "userShape",
+    "name": "Shape USER",
+    "section": "MULTI ENGINE",
+    "vstId": 328080022
+  },
+  {
+    "id": "userShiftShape",
+    "name": "Shift Shape USER",
+    "section": "MULTI ENGINE",
+    "vstId": 529480298
+  },
+  {
+    "id": "vco1Level",
+    "name": "VCO 1",
+    "section": "MIXER",
+    "vstId": 1265588149
+  },
+  {
+    "id": "vco2Level",
+    "name": "VCO 2",
+    "section": "MIXER",
+    "vstId": 1294217300
+  },
+  {
+    "id": "multiLevel",
+    "name": "Multi",
+    "section": "MIXER",
+    "vstId": 1231630795
+  },
+  {
+    "id": "drive",
+    "name": "Drive",
+    "section": "FILTER",
+    "vstId": 95852938
+  },
+  {
+    "id": "keytrack",
+    "name": "Keytrack",
+    "section": "FILTER",
+    "vstId": 520451660
+  },
+  {
+    "id": "ampAttack",
+    "name": "Attack",
+    "section": "AMP EG",
+    "vstId": 51114284
+  },
+  {
+    "id": "ampDecay",
+    "name": "Decay",
+    "section": "AMP EG",
+    "vstId": 627419222
+  },
+  {
+    "id": "ampSustain",
+    "name": "Sustain",
+    "section": "AMP EG",
+    "vstId": 408009663
+  },
+  {
+    "id": "ampRelease",
+    "name": "Release",
+    "section": "AMP EG",
+    "vstId": 1203012003
+  },
+  {
+    "id": "egAttack",
+    "name": "Attack",
+    "section": "EG",
+    "vstId": 972842378
+  },
+  {
+    "id": "egDecay",
+    "name": "Decay",
+    "section": "EG",
+    "vstId": 310784056
+  },
+  {
+    "id": "egIntensity",
+    "name": "Intensity",
+    "section": "EG",
+    "vstId": 486293937
+  },
+  {
+    "id": "egTarget",
+    "name": "Target",
+    "section": "EG",
+    "vstId": 1499195603
+  },
+  {
+    "id": "lfoWave",
+    "name": "Wave",
+    "section": "LFO",
+    "vstId": 91522766
+  },
+  {
+    "id": "lfoMode",
+    "name": "Mode",
+    "section": "LFO",
+    "vstId": 91237752
+  },
+  {
+    "id": "lfoRate",
+    "name": "Rate",
+    "section": "LFO",
+    "vstId": 91373749
+  },
+  {
+    "id": "lfoIntensity",
+    "name": "Intensity",
+    "section": "LFO",
+    "vstId": 320749950
+  },
+  {
+    "id": "lfoTarget",
+    "name": "Target",
+    "section": "LFO",
+    "vstId": 1968030758
+  },
+  {
+    "id": "voiceMode",
+    "name": "Voice Mode",
+    "section": "VOICE",
+    "vstId": 1128244725
+  },
+  {
+    "id": "voiceDepth",
+    "name": "Voice Mode Depth",
+    "section": "VOICE",
+    "vstId": 607250609
+  },
+  {
+    "id": "octave",
+    "name": "Octave",
+    "section": "VOICE",
+    "vstId": 1125333424
+  },
+  {
+    "id": "portamento",
+    "name": "Portamento",
+    "section": "VOICE",
+    "vstId": 270278353
+  },
+  {
+    "id": "keyTrig",
+    "name": "Key Trig",
+    "section": "VOICE",
+    "vstId": 1332035355
+  },
+  {
+    "id": "modOn",
+    "name": "Modulation",
+    "section": "EFFECTS",
+    "vstId": 104069249
+  },
+  {
+    "id": "modType",
+    "name": "Mod Type",
+    "section": "EFFECTS",
+    "vstId": 1226463580
+  },
+  {
+    "id": "chorus",
+    "name": "Subtype Chorus",
+    "section": "EFFECTS",
+    "vstId": 786268582
+  },
+  {
+    "id": "ensemble",
+    "name": "Subtype Ensemble",
+    "section": "EFFECTS",
+    "vstId": 12830985
+  },
+  {
+    "id": "phaser",
+    "name": "Subtype Phaser",
+    "section": "EFFECTS",
+    "vstId": 1158030935
+  },
+  {
+    "id": "flanger",
+    "name": "Subtype Flanger",
+    "section": "EFFECTS",
+    "vstId": 1368487681
+  },
+  {
+    "id": "userFx",
+    "name": "Subtype User",
+    "section": "EFFECTS",
+    "vstId": 1311452669
+  },
+  {
+    "id": "modTime",
+    "name": "Mod Time",
+    "section": "EFFECTS",
+    "vstId": 1226448111
+  },
+  {
+    "id": "modDepth",
+    "name": "Mod Depth",
+    "section": "EFFECTS",
+    "vstId": 1497777377
+  },
+  {
+    "id": "delayOn",
+    "name": "Delay",
+    "section": "EFFECTS",
+    "vstId": 1550347970
+  },
+  {
+    "id": "delayType",
+    "name": "Delay Type",
+    "section": "EFFECTS",
+    "vstId": 1678394205
+  },
+  {
+    "id": "delayTime",
+    "name": "Delay Time",
+    "section": "EFFECTS",
+    "vstId": 1678378736
+  },
+  {
+    "id": "delayDepth",
+    "name": "Delay Depth",
+    "section": "EFFECTS",
+    "vstId": 475241216
+  },
+  {
+    "id": "delayMix",
+    "name": "Delay Dry / Wet",
+    "section": "EFFECTS",
+    "vstId": 816144857
+  },
+  {
+    "id": "reverbOn",
+    "name": "Reverb",
+    "section": "EFFECTS",
+    "vstId": 1882965841
+  },
+  {
+    "id": "reverbType",
+    "name": "Reverb Type",
+    "section": "EFFECTS",
+    "vstId": 1349104684
+  },
+  {
+    "id": "reverbTime",
+    "name": "Reverb Time",
+    "section": "EFFECTS",
+    "vstId": 1349089215
+  },
+  {
+    "id": "reverbDepth",
+    "name": "Reverb Depth",
+    "section": "EFFECTS",
+    "vstId": 1004684305
+  },
+  {
+    "id": "reverbMix",
+    "name": "Reverb Dry / Wet",
+    "section": "EFFECTS",
+    "vstId": 389880618
+  },
+  {
+    "id": "bendUp",
+    "name": "Bend +",
+    "section": "PERFORMANCE",
+    "vstId": 754824628
+  },
+  {
+    "id": "bendDown",
+    "name": "Bend −",
+    "section": "PERFORMANCE",
+    "vstId": 1683974523
+  },
+  {
+    "id": "joyUpAssign",
+    "name": "Joystick + Assignment",
+    "section": "PERFORMANCE",
+    "vstId": 1054197598
+  },
+  {
+    "id": "joyUpRange",
+    "name": "Joystick + Range",
+    "section": "PERFORMANCE",
+    "vstId": 1573185774
+  },
+  {
+    "id": "joyDownAssign",
+    "name": "Joystick − Assignment",
+    "section": "PERFORMANCE",
+    "vstId": 530370341
+  },
+  {
+    "id": "joyDownRange",
+    "name": "Joystick − Range",
+    "section": "PERFORMANCE",
+    "vstId": 2041203783
+  },
+  {
+    "id": "cvMode",
+    "name": "CV Input Mode",
+    "section": "PERFORMANCE",
+    "vstId": 798181558
+  },
+  {
+    "id": "cv1Assign",
+    "name": "CV 1 Assignment",
+    "section": "PERFORMANCE",
+    "vstId": 1304977581
+  },
+  {
+    "id": "cv1Range",
+    "name": "CV 1 Range",
+    "section": "PERFORMANCE",
+    "vstId": 1719822783
+  },
+  {
+    "id": "cv2Assign",
+    "name": "CV 2 Assignment",
+    "section": "PERFORMANCE",
+    "vstId": 44997614
+  },
+  {
+    "id": "cv2Range",
+    "name": "CV 2 Range",
+    "section": "PERFORMANCE",
+    "vstId": 1748451934
+  },
+  {
+    "id": "microTuning",
+    "name": "Micro Tuning",
+    "section": "PROGRAM",
+    "vstId": 906725017
+  },
+  {
+    "id": "scaleKey",
+    "name": "Scale Key",
+    "section": "PROGRAM",
+    "vstId": 1255612597
+  },
+  {
+    "id": "programTune",
+    "name": "Program Tuning (cents)",
+    "section": "PROGRAM",
+    "vstId": 1010577564
+  },
+  {
+    "id": "lfoKeySync",
+    "name": "LFO Key Sync",
+    "section": "PROGRAM",
+    "vstId": 1602217381
+  },
+  {
+    "id": "lfoVoiceSync",
+    "name": "LFO Voice Sync",
+    "section": "PROGRAM",
+    "vstId": 949858360
+  },
+  {
+    "id": "lfoOsc",
+    "name": "LFO Oscillators",
+    "section": "PROGRAM",
+    "vstId": 1042050186
+  },
+  {
+    "id": "filterVelocity",
+    "name": "Filter Velocity",
+    "section": "PROGRAM",
+    "vstId": 1932686453
+  },
+  {
+    "id": "ampVelocity",
+    "name": "Amp Velocity",
+    "section": "PROGRAM",
+    "vstId": 1324226241
+  },
+  {
+    "id": "multiOctave",
+    "name": "Multi Octave",
+    "section": "PROGRAM",
+    "vstId": 1757310025
+  },
+  {
+    "id": "multiRouting",
+    "name": "Multi Routing",
+    "section": "PROGRAM",
+    "vstId": 1649574221
+  },
+  {
+    "id": "egLegato",
+    "name": "EG Legato",
+    "section": "PROGRAM",
+    "vstId": 1273523472
+  },
+  {
+    "id": "portamentoMode",
+    "name": "Portamento Mode",
+    "section": "PROGRAM",
+    "vstId": 1417870356
+  },
+  {
+    "id": "portamentoBpm",
+    "name": "Portamento BPM Sync",
+    "section": "PROGRAM",
+    "vstId": 946284878
+  },
+  {
+    "id": "programLevel",
+    "name": "Program Level (dB)",
+    "section": "PROGRAM",
+    "vstId": 1255276384
+  },
+  {
+    "id": "vpmParam1",
+    "name": "Feedback",
+    "section": "VPM / USER",
+    "vstId": 1579543575
+  },
+  {
+    "id": "vpmParam2",
+    "name": "Noise Depth",
+    "section": "VPM / USER",
+    "vstId": 1579543576
+  },
+  {
+    "id": "vpmParam3",
+    "name": "Shape Mod Intensity",
+    "section": "VPM / USER",
+    "vstId": 1579543577
+  },
+  {
+    "id": "vpmParam4",
+    "name": "Mod Attack",
+    "section": "VPM / USER",
+    "vstId": 1579543578
+  },
+  {
+    "id": "vpmParam5",
+    "name": "Mod Decay",
+    "section": "VPM / USER",
+    "vstId": 1579543579
+  },
+  {
+    "id": "vpmParam6",
+    "name": "Mod Keytrack",
+    "section": "VPM / USER",
+    "vstId": 1579543580
+  },
+  {
+    "id": "userParam1",
+    "name": "User Parameter 1",
+    "section": "VPM / USER",
+    "vstId": 1488686319
+  },
+  {
+    "id": "userParamType1",
+    "name": "User Parameter 1 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696469
+  },
+  {
+    "id": "userParam2",
+    "name": "User Parameter 2",
+    "section": "VPM / USER",
+    "vstId": 1488686320
+  },
+  {
+    "id": "userParamType2",
+    "name": "User Parameter 2 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696470
+  },
+  {
+    "id": "userParam3",
+    "name": "User Parameter 3",
+    "section": "VPM / USER",
+    "vstId": 1488686321
+  },
+  {
+    "id": "userParamType3",
+    "name": "User Parameter 3 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696471
+  },
+  {
+    "id": "userParam4",
+    "name": "User Parameter 4",
+    "section": "VPM / USER",
+    "vstId": 1488686322
+  },
+  {
+    "id": "userParamType4",
+    "name": "User Parameter 4 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696472
+  },
+  {
+    "id": "userParam5",
+    "name": "User Parameter 5",
+    "section": "VPM / USER",
+    "vstId": 1488686323
+  },
+  {
+    "id": "userParamType5",
+    "name": "User Parameter 5 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696473
+  },
+  {
+    "id": "userParam6",
+    "name": "User Parameter 6",
+    "section": "VPM / USER",
+    "vstId": 1488686324
+  },
+  {
+    "id": "userParamType6",
+    "name": "User Parameter 6 Type",
+    "section": "VPM / USER",
+    "vstId": 1197696474
+  },
+  {
+    "id": "transpose",
+    "name": "Transpose",
+    "section": "PROGRAM",
+    "vstId": 1052964665
+  },
+  {
+    "id": "aftertouch",
+    "name": "Aftertouch Assignment",
+    "section": "PERFORMANCE",
+    "vstId": 1561666275
+  },
+  {
+    "id": "tempo",
+    "name": "Tempo",
+    "section": "SEQUENCER",
+    "vstId": 110245659
+  },
+  {
+    "id": "seqLength",
+    "name": "Step Length",
+    "section": "SEQUENCER",
+    "vstId": 2007490597
+  },
+  {
+    "id": "seqResolution",
+    "name": "Resolution",
+    "section": "SEQUENCER",
+    "vstId": 2119722603
+  },
+  {
+    "id": "seqSwing",
+    "name": "Swing",
+    "section": "SEQUENCER",
+    "vstId": 1318680031
+  },
+  {
+    "id": "seqGate",
+    "name": "Default Gate",
+    "section": "SEQUENCER",
+    "vstId": 1981822410
+  },
+  {
+    "id": "arpGate",
+    "name": "Arp Gate",
+    "section": "SEQUENCER",
+    "vstId": 1410397130
+  },
+  {
+    "id": "arpRate",
+    "name": "Arp Rate",
+    "section": "SEQUENCER",
+    "vstId": 1410724831
+  },
+  {
+    "id": "motion1Param",
+    "name": "Motion 1 Assignment",
+    "section": "MOTION",
+    "vstId": 1961377298
+  },
+  {
+    "id": "motion1On",
+    "name": "Motion 1 On",
+    "section": "MOTION",
+    "vstId": 1570004602
+  },
+  {
+    "id": "motion1Smooth",
+    "name": "Motion 1 Smooth",
+    "section": "MOTION",
+    "vstId": 770048201
+  },
+  {
+    "id": "motion2Param",
+    "name": "Motion 2 Assignment",
+    "section": "MOTION",
+    "vstId": 1990006449
+  },
+  {
+    "id": "motion2On",
+    "name": "Motion 2 On",
+    "section": "MOTION",
+    "vstId": 1570005563
+  },
+  {
+    "id": "motion2Smooth",
+    "name": "Motion 2 Smooth",
+    "section": "MOTION",
+    "vstId": 1657551882
+  },
+  {
+    "id": "motion3Param",
+    "name": "Motion 3 Assignment",
+    "section": "MOTION",
+    "vstId": 2018635600
+  },
+  {
+    "id": "motion3On",
+    "name": "Motion 3 On",
+    "section": "MOTION",
+    "vstId": 1570006524
+  },
+  {
+    "id": "motion3Smooth",
+    "name": "Motion 3 Smooth",
+    "section": "MOTION",
+    "vstId": 397571915
+  },
+  {
+    "id": "motion4Param",
+    "name": "Motion 4 Assignment",
+    "section": "MOTION",
+    "vstId": 2047264751
+  },
+  {
+    "id": "motion4On",
+    "name": "Motion 4 On",
+    "section": "MOTION",
+    "vstId": 1570007485
+  },
+  {
+    "id": "motion4Smooth",
+    "name": "Motion 4 Smooth",
+    "section": "MOTION",
+    "vstId": 1285075596
+  },
+  {
+    "id": "step1_active",
+    "name": "Active",
+    "section": "STEP 1",
+    "vstId": 1511099808
+  },
+  {
+    "id": "step1_on",
+    "name": "Notes On",
+    "section": "STEP 1",
+    "vstId": 1427470713
+  },
+  {
+    "id": "step1_motion",
+    "name": "Motion On",
+    "section": "STEP 1",
+    "vstId": 1865731664
+  },
+  {
+    "id": "step1_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 1",
+    "vstId": 840274336
+  },
+  {
+    "id": "step1_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 1",
+    "vstId": 840275297
+  },
+  {
+    "id": "step1_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 1",
+    "vstId": 840276258
+  },
+  {
+    "id": "step1_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 1",
+    "vstId": 840277219
+  },
+  {
+    "id": "step1_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034213
+  },
+  {
+    "id": "step1_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850010
+  },
+  {
+    "id": "step1_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152492
+  },
+  {
+    "id": "step1_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553427
+  },
+  {
+    "id": "step1_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034214
+  },
+  {
+    "id": "step1_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850011
+  },
+  {
+    "id": "step1_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152493
+  },
+  {
+    "id": "step1_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553428
+  },
+  {
+    "id": "step1_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034215
+  },
+  {
+    "id": "step1_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850012
+  },
+  {
+    "id": "step1_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152494
+  },
+  {
+    "id": "step1_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553429
+  },
+  {
+    "id": "step1_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034216
+  },
+  {
+    "id": "step1_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850013
+  },
+  {
+    "id": "step1_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152495
+  },
+  {
+    "id": "step1_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553430
+  },
+  {
+    "id": "step1_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034217
+  },
+  {
+    "id": "step1_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850014
+  },
+  {
+    "id": "step1_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152496
+  },
+  {
+    "id": "step1_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553431
+  },
+  {
+    "id": "step1_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034218
+  },
+  {
+    "id": "step1_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850015
+  },
+  {
+    "id": "step1_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152497
+  },
+  {
+    "id": "step1_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553432
+  },
+  {
+    "id": "step1_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034219
+  },
+  {
+    "id": "step1_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850016
+  },
+  {
+    "id": "step1_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152498
+  },
+  {
+    "id": "step1_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553433
+  },
+  {
+    "id": "step1_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 1",
+    "vstId": 1308034220
+  },
+  {
+    "id": "step1_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 1",
+    "vstId": 1007850017
+  },
+  {
+    "id": "step1_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 1",
+    "vstId": 1301152499
+  },
+  {
+    "id": "step1_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 1",
+    "vstId": 1479553434
+  },
+  {
+    "id": "step1_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 1",
+    "vstId": 631773154
+  },
+  {
+    "id": "step1_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 1",
+    "vstId": 631773155
+  },
+  {
+    "id": "step1_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 1",
+    "vstId": 631773156
+  },
+  {
+    "id": "step1_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 1",
+    "vstId": 631773157
+  },
+  {
+    "id": "step1_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 1",
+    "vstId": 631773158
+  },
+  {
+    "id": "step1_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 1",
+    "vstId": 1519276835
+  },
+  {
+    "id": "step1_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 1",
+    "vstId": 1519276836
+  },
+  {
+    "id": "step1_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 1",
+    "vstId": 1519276837
+  },
+  {
+    "id": "step1_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 1",
+    "vstId": 1519276838
+  },
+  {
+    "id": "step1_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 1",
+    "vstId": 1519276839
+  },
+  {
+    "id": "step1_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 1",
+    "vstId": 259296868
+  },
+  {
+    "id": "step1_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 1",
+    "vstId": 259296869
+  },
+  {
+    "id": "step1_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 1",
+    "vstId": 259296870
+  },
+  {
+    "id": "step1_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 1",
+    "vstId": 259296871
+  },
+  {
+    "id": "step1_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 1",
+    "vstId": 259296872
+  },
+  {
+    "id": "step1_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 1",
+    "vstId": 1146800549
+  },
+  {
+    "id": "step1_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 1",
+    "vstId": 1146800550
+  },
+  {
+    "id": "step1_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 1",
+    "vstId": 1146800551
+  },
+  {
+    "id": "step1_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 1",
+    "vstId": 1146800552
+  },
+  {
+    "id": "step1_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 1",
+    "vstId": 1146800553
+  },
+  {
+    "id": "step2_active",
+    "name": "Active",
+    "section": "STEP 2",
+    "vstId": 1106426495
+  },
+  {
+    "id": "step2_on",
+    "name": "Notes On",
+    "section": "STEP 2",
+    "vstId": 1427500504
+  },
+  {
+    "id": "step2_motion",
+    "name": "Motion On",
+    "section": "STEP 2",
+    "vstId": 1461058351
+  },
+  {
+    "id": "step2_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 2",
+    "vstId": 1190806625
+  },
+  {
+    "id": "step2_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 2",
+    "vstId": 1190807586
+  },
+  {
+    "id": "step2_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 2",
+    "vstId": 1190808547
+  },
+  {
+    "id": "step2_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 2",
+    "vstId": 1190809508
+  },
+  {
+    "id": "step2_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054246
+  },
+  {
+    "id": "step2_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382299
+  },
+  {
+    "id": "step2_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172525
+  },
+  {
+    "id": "step2_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039922
+  },
+  {
+    "id": "step2_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054247
+  },
+  {
+    "id": "step2_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382300
+  },
+  {
+    "id": "step2_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172526
+  },
+  {
+    "id": "step2_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039923
+  },
+  {
+    "id": "step2_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054248
+  },
+  {
+    "id": "step2_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382301
+  },
+  {
+    "id": "step2_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172527
+  },
+  {
+    "id": "step2_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039924
+  },
+  {
+    "id": "step2_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054249
+  },
+  {
+    "id": "step2_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382302
+  },
+  {
+    "id": "step2_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172528
+  },
+  {
+    "id": "step2_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039925
+  },
+  {
+    "id": "step2_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054250
+  },
+  {
+    "id": "step2_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382303
+  },
+  {
+    "id": "step2_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172529
+  },
+  {
+    "id": "step2_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039926
+  },
+  {
+    "id": "step2_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054251
+  },
+  {
+    "id": "step2_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382304
+  },
+  {
+    "id": "step2_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172530
+  },
+  {
+    "id": "step2_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039927
+  },
+  {
+    "id": "step2_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054252
+  },
+  {
+    "id": "step2_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382305
+  },
+  {
+    "id": "step2_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172531
+  },
+  {
+    "id": "step2_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039928
+  },
+  {
+    "id": "step2_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 2",
+    "vstId": 48054253
+  },
+  {
+    "id": "step2_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 2",
+    "vstId": 1358382306
+  },
+  {
+    "id": "step2_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 2",
+    "vstId": 41172532
+  },
+  {
+    "id": "step2_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 2",
+    "vstId": 1283039929
+  },
+  {
+    "id": "step2_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 2",
+    "vstId": 2139324963
+  },
+  {
+    "id": "step2_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 2",
+    "vstId": 2139324964
+  },
+  {
+    "id": "step2_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 2",
+    "vstId": 2139324965
+  },
+  {
+    "id": "step2_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 2",
+    "vstId": 2139324966
+  },
+  {
+    "id": "step2_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 2",
+    "vstId": 2139324967
+  },
+  {
+    "id": "step2_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 2",
+    "vstId": 879344996
+  },
+  {
+    "id": "step2_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 2",
+    "vstId": 879344997
+  },
+  {
+    "id": "step2_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 2",
+    "vstId": 879344998
+  },
+  {
+    "id": "step2_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 2",
+    "vstId": 879344999
+  },
+  {
+    "id": "step2_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 2",
+    "vstId": 879345000
+  },
+  {
+    "id": "step2_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 2",
+    "vstId": 1766848677
+  },
+  {
+    "id": "step2_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 2",
+    "vstId": 1766848678
+  },
+  {
+    "id": "step2_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 2",
+    "vstId": 1766848679
+  },
+  {
+    "id": "step2_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 2",
+    "vstId": 1766848680
+  },
+  {
+    "id": "step2_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 2",
+    "vstId": 1766848681
+  },
+  {
+    "id": "step2_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 2",
+    "vstId": 506868710
+  },
+  {
+    "id": "step2_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 2",
+    "vstId": 506868711
+  },
+  {
+    "id": "step2_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 2",
+    "vstId": 506868712
+  },
+  {
+    "id": "step2_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 2",
+    "vstId": 506868713
+  },
+  {
+    "id": "step2_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 2",
+    "vstId": 506868714
+  },
+  {
+    "id": "step3_active",
+    "name": "Active",
+    "section": "STEP 3",
+    "vstId": 701753182
+  },
+  {
+    "id": "step3_on",
+    "name": "Notes On",
+    "section": "STEP 3",
+    "vstId": 1427530295
+  },
+  {
+    "id": "step3_motion",
+    "name": "Motion On",
+    "section": "STEP 3",
+    "vstId": 1056385038
+  },
+  {
+    "id": "step3_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 3",
+    "vstId": 1541338914
+  },
+  {
+    "id": "step3_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 3",
+    "vstId": 1541339875
+  },
+  {
+    "id": "step3_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 3",
+    "vstId": 1541340836
+  },
+  {
+    "id": "step3_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 3",
+    "vstId": 1541341797
+  },
+  {
+    "id": "step3_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557927
+  },
+  {
+    "id": "step3_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914588
+  },
+  {
+    "id": "step3_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676206
+  },
+  {
+    "id": "step3_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526417
+  },
+  {
+    "id": "step3_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557928
+  },
+  {
+    "id": "step3_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914589
+  },
+  {
+    "id": "step3_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676207
+  },
+  {
+    "id": "step3_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526418
+  },
+  {
+    "id": "step3_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557929
+  },
+  {
+    "id": "step3_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914590
+  },
+  {
+    "id": "step3_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676208
+  },
+  {
+    "id": "step3_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526419
+  },
+  {
+    "id": "step3_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557930
+  },
+  {
+    "id": "step3_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914591
+  },
+  {
+    "id": "step3_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676209
+  },
+  {
+    "id": "step3_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526420
+  },
+  {
+    "id": "step3_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557931
+  },
+  {
+    "id": "step3_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914592
+  },
+  {
+    "id": "step3_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676210
+  },
+  {
+    "id": "step3_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526421
+  },
+  {
+    "id": "step3_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557932
+  },
+  {
+    "id": "step3_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914593
+  },
+  {
+    "id": "step3_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676211
+  },
+  {
+    "id": "step3_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526422
+  },
+  {
+    "id": "step3_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557933
+  },
+  {
+    "id": "step3_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914594
+  },
+  {
+    "id": "step3_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676212
+  },
+  {
+    "id": "step3_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526423
+  },
+  {
+    "id": "step3_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 3",
+    "vstId": 935557934
+  },
+  {
+    "id": "step3_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 3",
+    "vstId": 1708914595
+  },
+  {
+    "id": "step3_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 3",
+    "vstId": 928676213
+  },
+  {
+    "id": "step3_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 3",
+    "vstId": 1086526424
+  },
+  {
+    "id": "step3_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 3",
+    "vstId": 1499393124
+  },
+  {
+    "id": "step3_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 3",
+    "vstId": 1499393125
+  },
+  {
+    "id": "step3_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 3",
+    "vstId": 1499393126
+  },
+  {
+    "id": "step3_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 3",
+    "vstId": 1499393127
+  },
+  {
+    "id": "step3_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 3",
+    "vstId": 1499393128
+  },
+  {
+    "id": "step3_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 3",
+    "vstId": 239413157
+  },
+  {
+    "id": "step3_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 3",
+    "vstId": 239413158
+  },
+  {
+    "id": "step3_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 3",
+    "vstId": 239413159
+  },
+  {
+    "id": "step3_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 3",
+    "vstId": 239413160
+  },
+  {
+    "id": "step3_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 3",
+    "vstId": 239413161
+  },
+  {
+    "id": "step3_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 3",
+    "vstId": 1126916838
+  },
+  {
+    "id": "step3_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 3",
+    "vstId": 1126916839
+  },
+  {
+    "id": "step3_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 3",
+    "vstId": 1126916840
+  },
+  {
+    "id": "step3_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 3",
+    "vstId": 1126916841
+  },
+  {
+    "id": "step3_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 3",
+    "vstId": 1126916842
+  },
+  {
+    "id": "step3_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 3",
+    "vstId": 2014420519
+  },
+  {
+    "id": "step3_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 3",
+    "vstId": 2014420520
+  },
+  {
+    "id": "step3_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 3",
+    "vstId": 2014420521
+  },
+  {
+    "id": "step3_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 3",
+    "vstId": 2014420522
+  },
+  {
+    "id": "step3_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 3",
+    "vstId": 2014420523
+  },
+  {
+    "id": "step4_active",
+    "name": "Active",
+    "section": "STEP 4",
+    "vstId": 297079869
+  },
+  {
+    "id": "step4_on",
+    "name": "Notes On",
+    "section": "STEP 4",
+    "vstId": 1427560086
+  },
+  {
+    "id": "step4_motion",
+    "name": "Motion On",
+    "section": "STEP 4",
+    "vstId": 651711725
+  },
+  {
+    "id": "step4_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 4",
+    "vstId": 1891871203
+  },
+  {
+    "id": "step4_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 4",
+    "vstId": 1891872164
+  },
+  {
+    "id": "step4_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 4",
+    "vstId": 1891873125
+  },
+  {
+    "id": "step4_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 4",
+    "vstId": 1891874086
+  },
+  {
+    "id": "step4_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061608
+  },
+  {
+    "id": "step4_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446877
+  },
+  {
+    "id": "step4_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179887
+  },
+  {
+    "id": "step4_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012912
+  },
+  {
+    "id": "step4_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061609
+  },
+  {
+    "id": "step4_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446878
+  },
+  {
+    "id": "step4_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179888
+  },
+  {
+    "id": "step4_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012913
+  },
+  {
+    "id": "step4_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061610
+  },
+  {
+    "id": "step4_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446879
+  },
+  {
+    "id": "step4_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179889
+  },
+  {
+    "id": "step4_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012914
+  },
+  {
+    "id": "step4_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061611
+  },
+  {
+    "id": "step4_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446880
+  },
+  {
+    "id": "step4_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179890
+  },
+  {
+    "id": "step4_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012915
+  },
+  {
+    "id": "step4_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061612
+  },
+  {
+    "id": "step4_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446881
+  },
+  {
+    "id": "step4_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179891
+  },
+  {
+    "id": "step4_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012916
+  },
+  {
+    "id": "step4_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061613
+  },
+  {
+    "id": "step4_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446882
+  },
+  {
+    "id": "step4_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179892
+  },
+  {
+    "id": "step4_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012917
+  },
+  {
+    "id": "step4_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061614
+  },
+  {
+    "id": "step4_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446883
+  },
+  {
+    "id": "step4_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179893
+  },
+  {
+    "id": "step4_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012918
+  },
+  {
+    "id": "step4_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 4",
+    "vstId": 1823061615
+  },
+  {
+    "id": "step4_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 4",
+    "vstId": 2059446884
+  },
+  {
+    "id": "step4_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 4",
+    "vstId": 1816179894
+  },
+  {
+    "id": "step4_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 4",
+    "vstId": 890012919
+  },
+  {
+    "id": "step4_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 4",
+    "vstId": 859461285
+  },
+  {
+    "id": "step4_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 4",
+    "vstId": 859461286
+  },
+  {
+    "id": "step4_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 4",
+    "vstId": 859461287
+  },
+  {
+    "id": "step4_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 4",
+    "vstId": 859461288
+  },
+  {
+    "id": "step4_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 4",
+    "vstId": 859461289
+  },
+  {
+    "id": "step4_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 4",
+    "vstId": 1746964966
+  },
+  {
+    "id": "step4_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 4",
+    "vstId": 1746964967
+  },
+  {
+    "id": "step4_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 4",
+    "vstId": 1746964968
+  },
+  {
+    "id": "step4_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 4",
+    "vstId": 1746964969
+  },
+  {
+    "id": "step4_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 4",
+    "vstId": 1746964970
+  },
+  {
+    "id": "step4_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 4",
+    "vstId": 486984999
+  },
+  {
+    "id": "step4_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 4",
+    "vstId": 486985000
+  },
+  {
+    "id": "step4_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 4",
+    "vstId": 486985001
+  },
+  {
+    "id": "step4_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 4",
+    "vstId": 486985002
+  },
+  {
+    "id": "step4_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 4",
+    "vstId": 486985003
+  },
+  {
+    "id": "step4_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 4",
+    "vstId": 1374488680
+  },
+  {
+    "id": "step4_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 4",
+    "vstId": 1374488681
+  },
+  {
+    "id": "step4_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 4",
+    "vstId": 1374488682
+  },
+  {
+    "id": "step4_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 4",
+    "vstId": 1374488683
+  },
+  {
+    "id": "step4_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 4",
+    "vstId": 1374488684
+  },
+  {
+    "id": "step5_active",
+    "name": "Active",
+    "section": "STEP 5",
+    "vstId": 2039890204
+  },
+  {
+    "id": "step5_on",
+    "name": "Notes On",
+    "section": "STEP 5",
+    "vstId": 1427589877
+  },
+  {
+    "id": "step5_motion",
+    "name": "Motion On",
+    "section": "STEP 5",
+    "vstId": 247038412
+  },
+  {
+    "id": "step5_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 5",
+    "vstId": 94919844
+  },
+  {
+    "id": "step5_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 5",
+    "vstId": 94920805
+  },
+  {
+    "id": "step5_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 5",
+    "vstId": 94921766
+  },
+  {
+    "id": "step5_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 5",
+    "vstId": 94922727
+  },
+  {
+    "id": "step5_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081641
+  },
+  {
+    "id": "step5_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495518
+  },
+  {
+    "id": "step5_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199920
+  },
+  {
+    "id": "step5_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499407
+  },
+  {
+    "id": "step5_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081642
+  },
+  {
+    "id": "step5_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495519
+  },
+  {
+    "id": "step5_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199921
+  },
+  {
+    "id": "step5_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499408
+  },
+  {
+    "id": "step5_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081643
+  },
+  {
+    "id": "step5_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495520
+  },
+  {
+    "id": "step5_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199922
+  },
+  {
+    "id": "step5_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499409
+  },
+  {
+    "id": "step5_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081644
+  },
+  {
+    "id": "step5_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495521
+  },
+  {
+    "id": "step5_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199923
+  },
+  {
+    "id": "step5_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499410
+  },
+  {
+    "id": "step5_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081645
+  },
+  {
+    "id": "step5_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495522
+  },
+  {
+    "id": "step5_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199924
+  },
+  {
+    "id": "step5_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499411
+  },
+  {
+    "id": "step5_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081646
+  },
+  {
+    "id": "step5_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495523
+  },
+  {
+    "id": "step5_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199925
+  },
+  {
+    "id": "step5_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499412
+  },
+  {
+    "id": "step5_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081647
+  },
+  {
+    "id": "step5_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495524
+  },
+  {
+    "id": "step5_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199926
+  },
+  {
+    "id": "step5_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499413
+  },
+  {
+    "id": "step5_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 5",
+    "vstId": 563081648
+  },
+  {
+    "id": "step5_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 5",
+    "vstId": 262495525
+  },
+  {
+    "id": "step5_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 5",
+    "vstId": 556199927
+  },
+  {
+    "id": "step5_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 5",
+    "vstId": 693499414
+  },
+  {
+    "id": "step5_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 5",
+    "vstId": 219529446
+  },
+  {
+    "id": "step5_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 5",
+    "vstId": 219529447
+  },
+  {
+    "id": "step5_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 5",
+    "vstId": 219529448
+  },
+  {
+    "id": "step5_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 5",
+    "vstId": 219529449
+  },
+  {
+    "id": "step5_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 5",
+    "vstId": 219529450
+  },
+  {
+    "id": "step5_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 5",
+    "vstId": 1107033127
+  },
+  {
+    "id": "step5_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 5",
+    "vstId": 1107033128
+  },
+  {
+    "id": "step5_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 5",
+    "vstId": 1107033129
+  },
+  {
+    "id": "step5_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 5",
+    "vstId": 1107033130
+  },
+  {
+    "id": "step5_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 5",
+    "vstId": 1107033131
+  },
+  {
+    "id": "step5_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 5",
+    "vstId": 1994536808
+  },
+  {
+    "id": "step5_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 5",
+    "vstId": 1994536809
+  },
+  {
+    "id": "step5_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 5",
+    "vstId": 1994536810
+  },
+  {
+    "id": "step5_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 5",
+    "vstId": 1994536811
+  },
+  {
+    "id": "step5_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 5",
+    "vstId": 1994536812
+  },
+  {
+    "id": "step5_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 5",
+    "vstId": 734556841
+  },
+  {
+    "id": "step5_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 5",
+    "vstId": 734556842
+  },
+  {
+    "id": "step5_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 5",
+    "vstId": 734556843
+  },
+  {
+    "id": "step5_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 5",
+    "vstId": 734556844
+  },
+  {
+    "id": "step5_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 5",
+    "vstId": 734556845
+  },
+  {
+    "id": "step6_active",
+    "name": "Active",
+    "section": "STEP 6",
+    "vstId": 1635216891
+  },
+  {
+    "id": "step6_on",
+    "name": "Notes On",
+    "section": "STEP 6",
+    "vstId": 1427619668
+  },
+  {
+    "id": "step6_motion",
+    "name": "Motion On",
+    "section": "STEP 6",
+    "vstId": 1989848747
+  },
+  {
+    "id": "step6_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 6",
+    "vstId": 445452133
+  },
+  {
+    "id": "step6_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 6",
+    "vstId": 445453094
+  },
+  {
+    "id": "step6_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 6",
+    "vstId": 445454055
+  },
+  {
+    "id": "step6_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 6",
+    "vstId": 445455016
+  },
+  {
+    "id": "step6_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585322
+  },
+  {
+    "id": "step6_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027807
+  },
+  {
+    "id": "step6_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703601
+  },
+  {
+    "id": "step6_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985902
+  },
+  {
+    "id": "step6_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585323
+  },
+  {
+    "id": "step6_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027808
+  },
+  {
+    "id": "step6_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703602
+  },
+  {
+    "id": "step6_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985903
+  },
+  {
+    "id": "step6_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585324
+  },
+  {
+    "id": "step6_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027809
+  },
+  {
+    "id": "step6_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703603
+  },
+  {
+    "id": "step6_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985904
+  },
+  {
+    "id": "step6_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585325
+  },
+  {
+    "id": "step6_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027810
+  },
+  {
+    "id": "step6_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703604
+  },
+  {
+    "id": "step6_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985905
+  },
+  {
+    "id": "step6_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585326
+  },
+  {
+    "id": "step6_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027811
+  },
+  {
+    "id": "step6_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703605
+  },
+  {
+    "id": "step6_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985906
+  },
+  {
+    "id": "step6_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585327
+  },
+  {
+    "id": "step6_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027812
+  },
+  {
+    "id": "step6_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703606
+  },
+  {
+    "id": "step6_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985907
+  },
+  {
+    "id": "step6_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585328
+  },
+  {
+    "id": "step6_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027813
+  },
+  {
+    "id": "step6_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703607
+  },
+  {
+    "id": "step6_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985908
+  },
+  {
+    "id": "step6_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 6",
+    "vstId": 1450585329
+  },
+  {
+    "id": "step6_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 6",
+    "vstId": 613027814
+  },
+  {
+    "id": "step6_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 6",
+    "vstId": 1443703608
+  },
+  {
+    "id": "step6_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 6",
+    "vstId": 496985909
+  },
+  {
+    "id": "step6_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 6",
+    "vstId": 1727081255
+  },
+  {
+    "id": "step6_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 6",
+    "vstId": 1727081256
+  },
+  {
+    "id": "step6_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 6",
+    "vstId": 1727081257
+  },
+  {
+    "id": "step6_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 6",
+    "vstId": 1727081258
+  },
+  {
+    "id": "step6_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 6",
+    "vstId": 1727081259
+  },
+  {
+    "id": "step6_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 6",
+    "vstId": 467101288
+  },
+  {
+    "id": "step6_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 6",
+    "vstId": 467101289
+  },
+  {
+    "id": "step6_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 6",
+    "vstId": 467101290
+  },
+  {
+    "id": "step6_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 6",
+    "vstId": 467101291
+  },
+  {
+    "id": "step6_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 6",
+    "vstId": 467101292
+  },
+  {
+    "id": "step6_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 6",
+    "vstId": 1354604969
+  },
+  {
+    "id": "step6_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 6",
+    "vstId": 1354604970
+  },
+  {
+    "id": "step6_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 6",
+    "vstId": 1354604971
+  },
+  {
+    "id": "step6_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 6",
+    "vstId": 1354604972
+  },
+  {
+    "id": "step6_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 6",
+    "vstId": 1354604973
+  },
+  {
+    "id": "step6_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 6",
+    "vstId": 94625002
+  },
+  {
+    "id": "step6_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 6",
+    "vstId": 94625003
+  },
+  {
+    "id": "step6_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 6",
+    "vstId": 94625004
+  },
+  {
+    "id": "step6_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 6",
+    "vstId": 94625005
+  },
+  {
+    "id": "step6_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 6",
+    "vstId": 94625006
+  },
+  {
+    "id": "step7_active",
+    "name": "Active",
+    "section": "STEP 7",
+    "vstId": 1230543578
+  },
+  {
+    "id": "step7_on",
+    "name": "Notes On",
+    "section": "STEP 7",
+    "vstId": 1427649459
+  },
+  {
+    "id": "step7_motion",
+    "name": "Motion On",
+    "section": "STEP 7",
+    "vstId": 1585175434
+  },
+  {
+    "id": "step7_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 7",
+    "vstId": 795984422
+  },
+  {
+    "id": "step7_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 7",
+    "vstId": 795985383
+  },
+  {
+    "id": "step7_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 7",
+    "vstId": 795986344
+  },
+  {
+    "id": "step7_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 7",
+    "vstId": 795987305
+  },
+  {
+    "id": "step7_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605355
+  },
+  {
+    "id": "step7_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560096
+  },
+  {
+    "id": "step7_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723634
+  },
+  {
+    "id": "step7_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472397
+  },
+  {
+    "id": "step7_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605356
+  },
+  {
+    "id": "step7_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560097
+  },
+  {
+    "id": "step7_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723635
+  },
+  {
+    "id": "step7_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472398
+  },
+  {
+    "id": "step7_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605357
+  },
+  {
+    "id": "step7_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560098
+  },
+  {
+    "id": "step7_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723636
+  },
+  {
+    "id": "step7_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472399
+  },
+  {
+    "id": "step7_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605358
+  },
+  {
+    "id": "step7_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560099
+  },
+  {
+    "id": "step7_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723637
+  },
+  {
+    "id": "step7_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472400
+  },
+  {
+    "id": "step7_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605359
+  },
+  {
+    "id": "step7_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560100
+  },
+  {
+    "id": "step7_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723638
+  },
+  {
+    "id": "step7_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472401
+  },
+  {
+    "id": "step7_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605360
+  },
+  {
+    "id": "step7_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560101
+  },
+  {
+    "id": "step7_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723639
+  },
+  {
+    "id": "step7_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472402
+  },
+  {
+    "id": "step7_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605361
+  },
+  {
+    "id": "step7_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560102
+  },
+  {
+    "id": "step7_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723640
+  },
+  {
+    "id": "step7_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472403
+  },
+  {
+    "id": "step7_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 7",
+    "vstId": 190605362
+  },
+  {
+    "id": "step7_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 7",
+    "vstId": 963560103
+  },
+  {
+    "id": "step7_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 7",
+    "vstId": 183723641
+  },
+  {
+    "id": "step7_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 7",
+    "vstId": 300472404
+  },
+  {
+    "id": "step7_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 7",
+    "vstId": 1087149416
+  },
+  {
+    "id": "step7_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 7",
+    "vstId": 1087149417
+  },
+  {
+    "id": "step7_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 7",
+    "vstId": 1087149418
+  },
+  {
+    "id": "step7_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 7",
+    "vstId": 1087149419
+  },
+  {
+    "id": "step7_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 7",
+    "vstId": 1087149420
+  },
+  {
+    "id": "step7_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 7",
+    "vstId": 1974653097
+  },
+  {
+    "id": "step7_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 7",
+    "vstId": 1974653098
+  },
+  {
+    "id": "step7_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 7",
+    "vstId": 1974653099
+  },
+  {
+    "id": "step7_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 7",
+    "vstId": 1974653100
+  },
+  {
+    "id": "step7_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 7",
+    "vstId": 1974653101
+  },
+  {
+    "id": "step7_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 7",
+    "vstId": 714673130
+  },
+  {
+    "id": "step7_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 7",
+    "vstId": 714673131
+  },
+  {
+    "id": "step7_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 7",
+    "vstId": 714673132
+  },
+  {
+    "id": "step7_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 7",
+    "vstId": 714673133
+  },
+  {
+    "id": "step7_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 7",
+    "vstId": 714673134
+  },
+  {
+    "id": "step7_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 7",
+    "vstId": 1602176811
+  },
+  {
+    "id": "step7_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 7",
+    "vstId": 1602176812
+  },
+  {
+    "id": "step7_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 7",
+    "vstId": 1602176813
+  },
+  {
+    "id": "step7_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 7",
+    "vstId": 1602176814
+  },
+  {
+    "id": "step7_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 7",
+    "vstId": 1602176815
+  },
+  {
+    "id": "step8_active",
+    "name": "Active",
+    "section": "STEP 8",
+    "vstId": 825870265
+  },
+  {
+    "id": "step8_on",
+    "name": "Notes On",
+    "section": "STEP 8",
+    "vstId": 1427679250
+  },
+  {
+    "id": "step8_motion",
+    "name": "Motion On",
+    "section": "STEP 8",
+    "vstId": 1180502121
+  },
+  {
+    "id": "step8_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 8",
+    "vstId": 1146516711
+  },
+  {
+    "id": "step8_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 8",
+    "vstId": 1146517672
+  },
+  {
+    "id": "step8_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 8",
+    "vstId": 1146518633
+  },
+  {
+    "id": "step8_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 8",
+    "vstId": 1146519594
+  },
+  {
+    "id": "step8_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109036
+  },
+  {
+    "id": "step8_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092385
+  },
+  {
+    "id": "step8_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227315
+  },
+  {
+    "id": "step8_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958892
+  },
+  {
+    "id": "step8_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109037
+  },
+  {
+    "id": "step8_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092386
+  },
+  {
+    "id": "step8_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227316
+  },
+  {
+    "id": "step8_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958893
+  },
+  {
+    "id": "step8_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109038
+  },
+  {
+    "id": "step8_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092387
+  },
+  {
+    "id": "step8_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227317
+  },
+  {
+    "id": "step8_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958894
+  },
+  {
+    "id": "step8_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109039
+  },
+  {
+    "id": "step8_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092388
+  },
+  {
+    "id": "step8_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227318
+  },
+  {
+    "id": "step8_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958895
+  },
+  {
+    "id": "step8_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109040
+  },
+  {
+    "id": "step8_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092389
+  },
+  {
+    "id": "step8_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227319
+  },
+  {
+    "id": "step8_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958896
+  },
+  {
+    "id": "step8_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109041
+  },
+  {
+    "id": "step8_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092390
+  },
+  {
+    "id": "step8_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227320
+  },
+  {
+    "id": "step8_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958897
+  },
+  {
+    "id": "step8_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109042
+  },
+  {
+    "id": "step8_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092391
+  },
+  {
+    "id": "step8_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227321
+  },
+  {
+    "id": "step8_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958898
+  },
+  {
+    "id": "step8_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 8",
+    "vstId": 1078109043
+  },
+  {
+    "id": "step8_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 8",
+    "vstId": 1314092392
+  },
+  {
+    "id": "step8_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 8",
+    "vstId": 1071227322
+  },
+  {
+    "id": "step8_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 8",
+    "vstId": 103958899
+  },
+  {
+    "id": "step8_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 8",
+    "vstId": 447217577
+  },
+  {
+    "id": "step8_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 8",
+    "vstId": 447217578
+  },
+  {
+    "id": "step8_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 8",
+    "vstId": 447217579
+  },
+  {
+    "id": "step8_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 8",
+    "vstId": 447217580
+  },
+  {
+    "id": "step8_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 8",
+    "vstId": 447217581
+  },
+  {
+    "id": "step8_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 8",
+    "vstId": 1334721258
+  },
+  {
+    "id": "step8_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 8",
+    "vstId": 1334721259
+  },
+  {
+    "id": "step8_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 8",
+    "vstId": 1334721260
+  },
+  {
+    "id": "step8_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 8",
+    "vstId": 1334721261
+  },
+  {
+    "id": "step8_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 8",
+    "vstId": 1334721262
+  },
+  {
+    "id": "step8_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 8",
+    "vstId": 74741291
+  },
+  {
+    "id": "step8_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 8",
+    "vstId": 74741292
+  },
+  {
+    "id": "step8_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 8",
+    "vstId": 74741293
+  },
+  {
+    "id": "step8_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 8",
+    "vstId": 74741294
+  },
+  {
+    "id": "step8_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 8",
+    "vstId": 74741295
+  },
+  {
+    "id": "step8_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 8",
+    "vstId": 962244972
+  },
+  {
+    "id": "step8_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 8",
+    "vstId": 962244973
+  },
+  {
+    "id": "step8_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 8",
+    "vstId": 962244974
+  },
+  {
+    "id": "step8_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 8",
+    "vstId": 962244975
+  },
+  {
+    "id": "step8_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 8",
+    "vstId": 962244976
+  },
+  {
+    "id": "step9_active",
+    "name": "Active",
+    "section": "STEP 9",
+    "vstId": 421196952
+  },
+  {
+    "id": "step9_on",
+    "name": "Notes On",
+    "section": "STEP 9",
+    "vstId": 1427709041
+  },
+  {
+    "id": "step9_motion",
+    "name": "Motion On",
+    "section": "STEP 9",
+    "vstId": 775828808
+  },
+  {
+    "id": "step9_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 9",
+    "vstId": 1497049000
+  },
+  {
+    "id": "step9_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 9",
+    "vstId": 1497049961
+  },
+  {
+    "id": "step9_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 9",
+    "vstId": 1497050922
+  },
+  {
+    "id": "step9_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 9",
+    "vstId": 1497051883
+  },
+  {
+    "id": "step9_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612717
+  },
+  {
+    "id": "step9_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624674
+  },
+  {
+    "id": "step9_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958730996
+  },
+  {
+    "id": "step9_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929035
+  },
+  {
+    "id": "step9_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612718
+  },
+  {
+    "id": "step9_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624675
+  },
+  {
+    "id": "step9_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958730997
+  },
+  {
+    "id": "step9_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929036
+  },
+  {
+    "id": "step9_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612719
+  },
+  {
+    "id": "step9_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624676
+  },
+  {
+    "id": "step9_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958730998
+  },
+  {
+    "id": "step9_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929037
+  },
+  {
+    "id": "step9_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612720
+  },
+  {
+    "id": "step9_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624677
+  },
+  {
+    "id": "step9_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958730999
+  },
+  {
+    "id": "step9_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929038
+  },
+  {
+    "id": "step9_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612721
+  },
+  {
+    "id": "step9_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624678
+  },
+  {
+    "id": "step9_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958731000
+  },
+  {
+    "id": "step9_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929039
+  },
+  {
+    "id": "step9_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612722
+  },
+  {
+    "id": "step9_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624679
+  },
+  {
+    "id": "step9_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958731001
+  },
+  {
+    "id": "step9_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929040
+  },
+  {
+    "id": "step9_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612723
+  },
+  {
+    "id": "step9_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624680
+  },
+  {
+    "id": "step9_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958731002
+  },
+  {
+    "id": "step9_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929041
+  },
+  {
+    "id": "step9_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 9",
+    "vstId": 1965612724
+  },
+  {
+    "id": "step9_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 9",
+    "vstId": 1664624681
+  },
+  {
+    "id": "step9_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 9",
+    "vstId": 1958731003
+  },
+  {
+    "id": "step9_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 9",
+    "vstId": 2054929042
+  },
+  {
+    "id": "step9_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 9",
+    "vstId": 1954769386
+  },
+  {
+    "id": "step9_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 9",
+    "vstId": 1954769387
+  },
+  {
+    "id": "step9_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 9",
+    "vstId": 1954769388
+  },
+  {
+    "id": "step9_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 9",
+    "vstId": 1954769389
+  },
+  {
+    "id": "step9_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 9",
+    "vstId": 1954769390
+  },
+  {
+    "id": "step9_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 9",
+    "vstId": 694789419
+  },
+  {
+    "id": "step9_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 9",
+    "vstId": 694789420
+  },
+  {
+    "id": "step9_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 9",
+    "vstId": 694789421
+  },
+  {
+    "id": "step9_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 9",
+    "vstId": 694789422
+  },
+  {
+    "id": "step9_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 9",
+    "vstId": 694789423
+  },
+  {
+    "id": "step9_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 9",
+    "vstId": 1582293100
+  },
+  {
+    "id": "step9_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 9",
+    "vstId": 1582293101
+  },
+  {
+    "id": "step9_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 9",
+    "vstId": 1582293102
+  },
+  {
+    "id": "step9_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 9",
+    "vstId": 1582293103
+  },
+  {
+    "id": "step9_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 9",
+    "vstId": 1582293104
+  },
+  {
+    "id": "step9_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 9",
+    "vstId": 322313133
+  },
+  {
+    "id": "step9_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 9",
+    "vstId": 322313134
+  },
+  {
+    "id": "step9_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 9",
+    "vstId": 322313135
+  },
+  {
+    "id": "step9_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 9",
+    "vstId": 322313136
+  },
+  {
+    "id": "step9_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 9",
+    "vstId": 322313137
+  },
+  {
+    "id": "step10_active",
+    "name": "Active",
+    "section": "STEP 10",
+    "vstId": 1739064282
+  },
+  {
+    "id": "step10_on",
+    "name": "Notes On",
+    "section": "STEP 10",
+    "vstId": 1300503731
+  },
+  {
+    "id": "step10_motion",
+    "name": "Motion On",
+    "section": "STEP 10",
+    "vstId": 2093696138
+  },
+  {
+    "id": "step10_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 10",
+    "vstId": 1786624294
+  },
+  {
+    "id": "step10_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 10",
+    "vstId": 1786625255
+  },
+  {
+    "id": "step10_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 10",
+    "vstId": 1786626216
+  },
+  {
+    "id": "step10_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 10",
+    "vstId": 1786627177
+  },
+  {
+    "id": "step10_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377579
+  },
+  {
+    "id": "step10_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199968
+  },
+  {
+    "id": "step10_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495858
+  },
+  {
+    "id": "step10_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080845
+  },
+  {
+    "id": "step10_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377580
+  },
+  {
+    "id": "step10_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199969
+  },
+  {
+    "id": "step10_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495859
+  },
+  {
+    "id": "step10_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080846
+  },
+  {
+    "id": "step10_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377581
+  },
+  {
+    "id": "step10_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199970
+  },
+  {
+    "id": "step10_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495860
+  },
+  {
+    "id": "step10_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080847
+  },
+  {
+    "id": "step10_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377582
+  },
+  {
+    "id": "step10_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199971
+  },
+  {
+    "id": "step10_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495861
+  },
+  {
+    "id": "step10_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080848
+  },
+  {
+    "id": "step10_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377583
+  },
+  {
+    "id": "step10_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199972
+  },
+  {
+    "id": "step10_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495862
+  },
+  {
+    "id": "step10_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080849
+  },
+  {
+    "id": "step10_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377584
+  },
+  {
+    "id": "step10_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199973
+  },
+  {
+    "id": "step10_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495863
+  },
+  {
+    "id": "step10_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080850
+  },
+  {
+    "id": "step10_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377585
+  },
+  {
+    "id": "step10_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199974
+  },
+  {
+    "id": "step10_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495864
+  },
+  {
+    "id": "step10_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080851
+  },
+  {
+    "id": "step10_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 10",
+    "vstId": 553377586
+  },
+  {
+    "id": "step10_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 10",
+    "vstId": 1954199975
+  },
+  {
+    "id": "step10_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 10",
+    "vstId": 546495865
+  },
+  {
+    "id": "step10_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 10",
+    "vstId": 1510080852
+  },
+  {
+    "id": "step10_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 10",
+    "vstId": 386206824
+  },
+  {
+    "id": "step10_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 10",
+    "vstId": 386206825
+  },
+  {
+    "id": "step10_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 10",
+    "vstId": 386206826
+  },
+  {
+    "id": "step10_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 10",
+    "vstId": 386206827
+  },
+  {
+    "id": "step10_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 10",
+    "vstId": 386206828
+  },
+  {
+    "id": "step10_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 10",
+    "vstId": 1273710505
+  },
+  {
+    "id": "step10_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 10",
+    "vstId": 1273710506
+  },
+  {
+    "id": "step10_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 10",
+    "vstId": 1273710507
+  },
+  {
+    "id": "step10_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 10",
+    "vstId": 1273710508
+  },
+  {
+    "id": "step10_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 10",
+    "vstId": 1273710509
+  },
+  {
+    "id": "step10_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 10",
+    "vstId": 13730538
+  },
+  {
+    "id": "step10_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 10",
+    "vstId": 13730539
+  },
+  {
+    "id": "step10_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 10",
+    "vstId": 13730540
+  },
+  {
+    "id": "step10_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 10",
+    "vstId": 13730541
+  },
+  {
+    "id": "step10_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 10",
+    "vstId": 13730542
+  },
+  {
+    "id": "step10_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 10",
+    "vstId": 901234219
+  },
+  {
+    "id": "step10_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 10",
+    "vstId": 901234220
+  },
+  {
+    "id": "step10_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 10",
+    "vstId": 901234221
+  },
+  {
+    "id": "step10_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 10",
+    "vstId": 901234222
+  },
+  {
+    "id": "step10_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 10",
+    "vstId": 901234223
+  },
+  {
+    "id": "step11_active",
+    "name": "Active",
+    "section": "STEP 11",
+    "vstId": 1334390969
+  },
+  {
+    "id": "step11_on",
+    "name": "Notes On",
+    "section": "STEP 11",
+    "vstId": 1300533522
+  },
+  {
+    "id": "step11_motion",
+    "name": "Motion On",
+    "section": "STEP 11",
+    "vstId": 1689022825
+  },
+  {
+    "id": "step11_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 11",
+    "vstId": 2137156583
+  },
+  {
+    "id": "step11_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 11",
+    "vstId": 2137157544
+  },
+  {
+    "id": "step11_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 11",
+    "vstId": 2137158505
+  },
+  {
+    "id": "step11_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 11",
+    "vstId": 2137159466
+  },
+  {
+    "id": "step11_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881260
+  },
+  {
+    "id": "step11_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248609
+  },
+  {
+    "id": "step11_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999539
+  },
+  {
+    "id": "step11_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567340
+  },
+  {
+    "id": "step11_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881261
+  },
+  {
+    "id": "step11_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248610
+  },
+  {
+    "id": "step11_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999540
+  },
+  {
+    "id": "step11_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567341
+  },
+  {
+    "id": "step11_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881262
+  },
+  {
+    "id": "step11_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248611
+  },
+  {
+    "id": "step11_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999541
+  },
+  {
+    "id": "step11_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567342
+  },
+  {
+    "id": "step11_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881263
+  },
+  {
+    "id": "step11_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248612
+  },
+  {
+    "id": "step11_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999542
+  },
+  {
+    "id": "step11_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567343
+  },
+  {
+    "id": "step11_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881264
+  },
+  {
+    "id": "step11_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248613
+  },
+  {
+    "id": "step11_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999543
+  },
+  {
+    "id": "step11_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567344
+  },
+  {
+    "id": "step11_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881265
+  },
+  {
+    "id": "step11_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248614
+  },
+  {
+    "id": "step11_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999544
+  },
+  {
+    "id": "step11_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567345
+  },
+  {
+    "id": "step11_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881266
+  },
+  {
+    "id": "step11_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248615
+  },
+  {
+    "id": "step11_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999545
+  },
+  {
+    "id": "step11_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567346
+  },
+  {
+    "id": "step11_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 11",
+    "vstId": 1440881267
+  },
+  {
+    "id": "step11_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 11",
+    "vstId": 157248616
+  },
+  {
+    "id": "step11_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 11",
+    "vstId": 1433999546
+  },
+  {
+    "id": "step11_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 11",
+    "vstId": 1313567347
+  },
+  {
+    "id": "step11_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 11",
+    "vstId": 1893758633
+  },
+  {
+    "id": "step11_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 11",
+    "vstId": 1893758634
+  },
+  {
+    "id": "step11_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 11",
+    "vstId": 1893758635
+  },
+  {
+    "id": "step11_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 11",
+    "vstId": 1893758636
+  },
+  {
+    "id": "step11_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 11",
+    "vstId": 1893758637
+  },
+  {
+    "id": "step11_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 11",
+    "vstId": 633778666
+  },
+  {
+    "id": "step11_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 11",
+    "vstId": 633778667
+  },
+  {
+    "id": "step11_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 11",
+    "vstId": 633778668
+  },
+  {
+    "id": "step11_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 11",
+    "vstId": 633778669
+  },
+  {
+    "id": "step11_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 11",
+    "vstId": 633778670
+  },
+  {
+    "id": "step11_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 11",
+    "vstId": 1521282347
+  },
+  {
+    "id": "step11_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 11",
+    "vstId": 1521282348
+  },
+  {
+    "id": "step11_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 11",
+    "vstId": 1521282349
+  },
+  {
+    "id": "step11_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 11",
+    "vstId": 1521282350
+  },
+  {
+    "id": "step11_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 11",
+    "vstId": 1521282351
+  },
+  {
+    "id": "step11_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 11",
+    "vstId": 261302380
+  },
+  {
+    "id": "step11_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 11",
+    "vstId": 261302381
+  },
+  {
+    "id": "step11_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 11",
+    "vstId": 261302382
+  },
+  {
+    "id": "step11_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 11",
+    "vstId": 261302383
+  },
+  {
+    "id": "step11_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 11",
+    "vstId": 261302384
+  },
+  {
+    "id": "step12_active",
+    "name": "Active",
+    "section": "STEP 12",
+    "vstId": 929717656
+  },
+  {
+    "id": "step12_on",
+    "name": "Notes On",
+    "section": "STEP 12",
+    "vstId": 1300563313
+  },
+  {
+    "id": "step12_motion",
+    "name": "Motion On",
+    "section": "STEP 12",
+    "vstId": 1284349512
+  },
+  {
+    "id": "step12_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 12",
+    "vstId": 340205224
+  },
+  {
+    "id": "step12_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 12",
+    "vstId": 340206185
+  },
+  {
+    "id": "step12_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 12",
+    "vstId": 340207146
+  },
+  {
+    "id": "step12_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 12",
+    "vstId": 340208107
+  },
+  {
+    "id": "step12_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901293
+  },
+  {
+    "id": "step12_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780898
+  },
+  {
+    "id": "step12_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019572
+  },
+  {
+    "id": "step12_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053835
+  },
+  {
+    "id": "step12_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901294
+  },
+  {
+    "id": "step12_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780899
+  },
+  {
+    "id": "step12_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019573
+  },
+  {
+    "id": "step12_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053836
+  },
+  {
+    "id": "step12_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901295
+  },
+  {
+    "id": "step12_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780900
+  },
+  {
+    "id": "step12_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019574
+  },
+  {
+    "id": "step12_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053837
+  },
+  {
+    "id": "step12_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901296
+  },
+  {
+    "id": "step12_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780901
+  },
+  {
+    "id": "step12_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019575
+  },
+  {
+    "id": "step12_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053838
+  },
+  {
+    "id": "step12_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901297
+  },
+  {
+    "id": "step12_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780902
+  },
+  {
+    "id": "step12_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019576
+  },
+  {
+    "id": "step12_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053839
+  },
+  {
+    "id": "step12_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901298
+  },
+  {
+    "id": "step12_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780903
+  },
+  {
+    "id": "step12_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019577
+  },
+  {
+    "id": "step12_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053840
+  },
+  {
+    "id": "step12_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901299
+  },
+  {
+    "id": "step12_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780904
+  },
+  {
+    "id": "step12_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019578
+  },
+  {
+    "id": "step12_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053841
+  },
+  {
+    "id": "step12_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 12",
+    "vstId": 180901300
+  },
+  {
+    "id": "step12_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 12",
+    "vstId": 507780905
+  },
+  {
+    "id": "step12_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 12",
+    "vstId": 174019579
+  },
+  {
+    "id": "step12_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 12",
+    "vstId": 1117053842
+  },
+  {
+    "id": "step12_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 12",
+    "vstId": 1253826794
+  },
+  {
+    "id": "step12_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 12",
+    "vstId": 1253826795
+  },
+  {
+    "id": "step12_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 12",
+    "vstId": 1253826796
+  },
+  {
+    "id": "step12_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 12",
+    "vstId": 1253826797
+  },
+  {
+    "id": "step12_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 12",
+    "vstId": 1253826798
+  },
+  {
+    "id": "step12_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 12",
+    "vstId": 2141330475
+  },
+  {
+    "id": "step12_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 12",
+    "vstId": 2141330476
+  },
+  {
+    "id": "step12_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 12",
+    "vstId": 2141330477
+  },
+  {
+    "id": "step12_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 12",
+    "vstId": 2141330478
+  },
+  {
+    "id": "step12_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 12",
+    "vstId": 2141330479
+  },
+  {
+    "id": "step12_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 12",
+    "vstId": 881350508
+  },
+  {
+    "id": "step12_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 12",
+    "vstId": 881350509
+  },
+  {
+    "id": "step12_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 12",
+    "vstId": 881350510
+  },
+  {
+    "id": "step12_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 12",
+    "vstId": 881350511
+  },
+  {
+    "id": "step12_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 12",
+    "vstId": 881350512
+  },
+  {
+    "id": "step12_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 12",
+    "vstId": 1768854189
+  },
+  {
+    "id": "step12_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 12",
+    "vstId": 1768854190
+  },
+  {
+    "id": "step12_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 12",
+    "vstId": 1768854191
+  },
+  {
+    "id": "step12_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 12",
+    "vstId": 1768854192
+  },
+  {
+    "id": "step12_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 12",
+    "vstId": 1768854193
+  },
+  {
+    "id": "step13_active",
+    "name": "Active",
+    "section": "STEP 13",
+    "vstId": 525044343
+  },
+  {
+    "id": "step13_on",
+    "name": "Notes On",
+    "section": "STEP 13",
+    "vstId": 1300593104
+  },
+  {
+    "id": "step13_motion",
+    "name": "Motion On",
+    "section": "STEP 13",
+    "vstId": 879676199
+  },
+  {
+    "id": "step13_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 13",
+    "vstId": 690737513
+  },
+  {
+    "id": "step13_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 13",
+    "vstId": 690738474
+  },
+  {
+    "id": "step13_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 13",
+    "vstId": 690739435
+  },
+  {
+    "id": "step13_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 13",
+    "vstId": 690740396
+  },
+  {
+    "id": "step13_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404974
+  },
+  {
+    "id": "step13_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313187
+  },
+  {
+    "id": "step13_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523253
+  },
+  {
+    "id": "step13_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540330
+  },
+  {
+    "id": "step13_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404975
+  },
+  {
+    "id": "step13_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313188
+  },
+  {
+    "id": "step13_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523254
+  },
+  {
+    "id": "step13_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540331
+  },
+  {
+    "id": "step13_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404976
+  },
+  {
+    "id": "step13_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313189
+  },
+  {
+    "id": "step13_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523255
+  },
+  {
+    "id": "step13_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540332
+  },
+  {
+    "id": "step13_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404977
+  },
+  {
+    "id": "step13_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313190
+  },
+  {
+    "id": "step13_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523256
+  },
+  {
+    "id": "step13_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540333
+  },
+  {
+    "id": "step13_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404978
+  },
+  {
+    "id": "step13_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313191
+  },
+  {
+    "id": "step13_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523257
+  },
+  {
+    "id": "step13_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540334
+  },
+  {
+    "id": "step13_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404979
+  },
+  {
+    "id": "step13_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313192
+  },
+  {
+    "id": "step13_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523258
+  },
+  {
+    "id": "step13_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540335
+  },
+  {
+    "id": "step13_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404980
+  },
+  {
+    "id": "step13_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313193
+  },
+  {
+    "id": "step13_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523259
+  },
+  {
+    "id": "step13_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540336
+  },
+  {
+    "id": "step13_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 13",
+    "vstId": 1068404981
+  },
+  {
+    "id": "step13_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 13",
+    "vstId": 858313194
+  },
+  {
+    "id": "step13_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 13",
+    "vstId": 1061523260
+  },
+  {
+    "id": "step13_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 13",
+    "vstId": 920540337
+  },
+  {
+    "id": "step13_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 13",
+    "vstId": 613894955
+  },
+  {
+    "id": "step13_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 13",
+    "vstId": 613894956
+  },
+  {
+    "id": "step13_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 13",
+    "vstId": 613894957
+  },
+  {
+    "id": "step13_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 13",
+    "vstId": 613894958
+  },
+  {
+    "id": "step13_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 13",
+    "vstId": 613894959
+  },
+  {
+    "id": "step13_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 13",
+    "vstId": 1501398636
+  },
+  {
+    "id": "step13_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 13",
+    "vstId": 1501398637
+  },
+  {
+    "id": "step13_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 13",
+    "vstId": 1501398638
+  },
+  {
+    "id": "step13_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 13",
+    "vstId": 1501398639
+  },
+  {
+    "id": "step13_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 13",
+    "vstId": 1501398640
+  },
+  {
+    "id": "step13_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 13",
+    "vstId": 241418669
+  },
+  {
+    "id": "step13_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 13",
+    "vstId": 241418670
+  },
+  {
+    "id": "step13_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 13",
+    "vstId": 241418671
+  },
+  {
+    "id": "step13_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 13",
+    "vstId": 241418672
+  },
+  {
+    "id": "step13_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 13",
+    "vstId": 241418673
+  },
+  {
+    "id": "step13_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 13",
+    "vstId": 1128922350
+  },
+  {
+    "id": "step13_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 13",
+    "vstId": 1128922351
+  },
+  {
+    "id": "step13_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 13",
+    "vstId": 1128922352
+  },
+  {
+    "id": "step13_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 13",
+    "vstId": 1128922353
+  },
+  {
+    "id": "step13_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 13",
+    "vstId": 1128922354
+  },
+  {
+    "id": "step14_active",
+    "name": "Active",
+    "section": "STEP 14",
+    "vstId": 120371030
+  },
+  {
+    "id": "step14_on",
+    "name": "Notes On",
+    "section": "STEP 14",
+    "vstId": 1300622895
+  },
+  {
+    "id": "step14_motion",
+    "name": "Motion On",
+    "section": "STEP 14",
+    "vstId": 475002886
+  },
+  {
+    "id": "step14_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 14",
+    "vstId": 1041269802
+  },
+  {
+    "id": "step14_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 14",
+    "vstId": 1041270763
+  },
+  {
+    "id": "step14_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 14",
+    "vstId": 1041271724
+  },
+  {
+    "id": "step14_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 14",
+    "vstId": 1041272685
+  },
+  {
+    "id": "step14_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908655
+  },
+  {
+    "id": "step14_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845476
+  },
+  {
+    "id": "step14_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026934
+  },
+  {
+    "id": "step14_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026825
+  },
+  {
+    "id": "step14_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908656
+  },
+  {
+    "id": "step14_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845477
+  },
+  {
+    "id": "step14_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026935
+  },
+  {
+    "id": "step14_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026826
+  },
+  {
+    "id": "step14_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908657
+  },
+  {
+    "id": "step14_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845478
+  },
+  {
+    "id": "step14_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026936
+  },
+  {
+    "id": "step14_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026827
+  },
+  {
+    "id": "step14_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908658
+  },
+  {
+    "id": "step14_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845479
+  },
+  {
+    "id": "step14_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026937
+  },
+  {
+    "id": "step14_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026828
+  },
+  {
+    "id": "step14_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908659
+  },
+  {
+    "id": "step14_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845480
+  },
+  {
+    "id": "step14_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026938
+  },
+  {
+    "id": "step14_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026829
+  },
+  {
+    "id": "step14_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908660
+  },
+  {
+    "id": "step14_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845481
+  },
+  {
+    "id": "step14_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026939
+  },
+  {
+    "id": "step14_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026830
+  },
+  {
+    "id": "step14_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908661
+  },
+  {
+    "id": "step14_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845482
+  },
+  {
+    "id": "step14_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026940
+  },
+  {
+    "id": "step14_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026831
+  },
+  {
+    "id": "step14_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 14",
+    "vstId": 1955908662
+  },
+  {
+    "id": "step14_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 14",
+    "vstId": 1208845483
+  },
+  {
+    "id": "step14_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 14",
+    "vstId": 1949026941
+  },
+  {
+    "id": "step14_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 14",
+    "vstId": 724026832
+  },
+  {
+    "id": "step14_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 14",
+    "vstId": 2121446764
+  },
+  {
+    "id": "step14_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 14",
+    "vstId": 2121446765
+  },
+  {
+    "id": "step14_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 14",
+    "vstId": 2121446766
+  },
+  {
+    "id": "step14_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 14",
+    "vstId": 2121446767
+  },
+  {
+    "id": "step14_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 14",
+    "vstId": 2121446768
+  },
+  {
+    "id": "step14_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 14",
+    "vstId": 861466797
+  },
+  {
+    "id": "step14_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 14",
+    "vstId": 861466798
+  },
+  {
+    "id": "step14_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 14",
+    "vstId": 861466799
+  },
+  {
+    "id": "step14_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 14",
+    "vstId": 861466800
+  },
+  {
+    "id": "step14_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 14",
+    "vstId": 861466801
+  },
+  {
+    "id": "step14_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 14",
+    "vstId": 1748970478
+  },
+  {
+    "id": "step14_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 14",
+    "vstId": 1748970479
+  },
+  {
+    "id": "step14_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 14",
+    "vstId": 1748970480
+  },
+  {
+    "id": "step14_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 14",
+    "vstId": 1748970481
+  },
+  {
+    "id": "step14_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 14",
+    "vstId": 1748970482
+  },
+  {
+    "id": "step14_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 14",
+    "vstId": 488990511
+  },
+  {
+    "id": "step14_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 14",
+    "vstId": 488990512
+  },
+  {
+    "id": "step14_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 14",
+    "vstId": 488990513
+  },
+  {
+    "id": "step14_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 14",
+    "vstId": 488990514
+  },
+  {
+    "id": "step14_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 14",
+    "vstId": 488990515
+  },
+  {
+    "id": "step15_active",
+    "name": "Active",
+    "section": "STEP 15",
+    "vstId": 1863181365
+  },
+  {
+    "id": "step15_on",
+    "name": "Notes On",
+    "section": "STEP 15",
+    "vstId": 1300652686
+  },
+  {
+    "id": "step15_motion",
+    "name": "Motion On",
+    "section": "STEP 15",
+    "vstId": 70329573
+  },
+  {
+    "id": "step15_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 15",
+    "vstId": 1391802091
+  },
+  {
+    "id": "step15_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 15",
+    "vstId": 1391803052
+  },
+  {
+    "id": "step15_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 15",
+    "vstId": 1391804013
+  },
+  {
+    "id": "step15_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 15",
+    "vstId": 1391804974
+  },
+  {
+    "id": "step15_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928688
+  },
+  {
+    "id": "step15_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377765
+  },
+  {
+    "id": "step15_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046967
+  },
+  {
+    "id": "step15_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513320
+  },
+  {
+    "id": "step15_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928689
+  },
+  {
+    "id": "step15_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377766
+  },
+  {
+    "id": "step15_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046968
+  },
+  {
+    "id": "step15_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513321
+  },
+  {
+    "id": "step15_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928690
+  },
+  {
+    "id": "step15_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377767
+  },
+  {
+    "id": "step15_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046969
+  },
+  {
+    "id": "step15_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513322
+  },
+  {
+    "id": "step15_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928691
+  },
+  {
+    "id": "step15_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377768
+  },
+  {
+    "id": "step15_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046970
+  },
+  {
+    "id": "step15_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513323
+  },
+  {
+    "id": "step15_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928692
+  },
+  {
+    "id": "step15_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377769
+  },
+  {
+    "id": "step15_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046971
+  },
+  {
+    "id": "step15_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513324
+  },
+  {
+    "id": "step15_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928693
+  },
+  {
+    "id": "step15_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377770
+  },
+  {
+    "id": "step15_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046972
+  },
+  {
+    "id": "step15_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513325
+  },
+  {
+    "id": "step15_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928694
+  },
+  {
+    "id": "step15_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377771
+  },
+  {
+    "id": "step15_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046973
+  },
+  {
+    "id": "step15_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513326
+  },
+  {
+    "id": "step15_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 15",
+    "vstId": 695928695
+  },
+  {
+    "id": "step15_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 15",
+    "vstId": 1559377772
+  },
+  {
+    "id": "step15_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 15",
+    "vstId": 689046974
+  },
+  {
+    "id": "step15_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 15",
+    "vstId": 527513327
+  },
+  {
+    "id": "step15_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 15",
+    "vstId": 1481514925
+  },
+  {
+    "id": "step15_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 15",
+    "vstId": 1481514926
+  },
+  {
+    "id": "step15_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 15",
+    "vstId": 1481514927
+  },
+  {
+    "id": "step15_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 15",
+    "vstId": 1481514928
+  },
+  {
+    "id": "step15_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 15",
+    "vstId": 1481514929
+  },
+  {
+    "id": "step15_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 15",
+    "vstId": 221534958
+  },
+  {
+    "id": "step15_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 15",
+    "vstId": 221534959
+  },
+  {
+    "id": "step15_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 15",
+    "vstId": 221534960
+  },
+  {
+    "id": "step15_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 15",
+    "vstId": 221534961
+  },
+  {
+    "id": "step15_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 15",
+    "vstId": 221534962
+  },
+  {
+    "id": "step15_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 15",
+    "vstId": 1109038639
+  },
+  {
+    "id": "step15_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 15",
+    "vstId": 1109038640
+  },
+  {
+    "id": "step15_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 15",
+    "vstId": 1109038641
+  },
+  {
+    "id": "step15_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 15",
+    "vstId": 1109038642
+  },
+  {
+    "id": "step15_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 15",
+    "vstId": 1109038643
+  },
+  {
+    "id": "step15_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 15",
+    "vstId": 1996542320
+  },
+  {
+    "id": "step15_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 15",
+    "vstId": 1996542321
+  },
+  {
+    "id": "step15_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 15",
+    "vstId": 1996542322
+  },
+  {
+    "id": "step15_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 15",
+    "vstId": 1996542323
+  },
+  {
+    "id": "step15_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 15",
+    "vstId": 1996542324
+  },
+  {
+    "id": "step16_active",
+    "name": "Active",
+    "section": "STEP 16",
+    "vstId": 1458508052
+  },
+  {
+    "id": "step16_on",
+    "name": "Notes On",
+    "section": "STEP 16",
+    "vstId": 1300682477
+  },
+  {
+    "id": "step16_motion",
+    "name": "Motion On",
+    "section": "STEP 16",
+    "vstId": 1813139908
+  },
+  {
+    "id": "step16_motion1On",
+    "name": "Motion 1 On",
+    "section": "STEP 16",
+    "vstId": 1742334380
+  },
+  {
+    "id": "step16_motion2On",
+    "name": "Motion 2 On",
+    "section": "STEP 16",
+    "vstId": 1742335341
+  },
+  {
+    "id": "step16_motion3On",
+    "name": "Motion 3 On",
+    "section": "STEP 16",
+    "vstId": 1742336302
+  },
+  {
+    "id": "step16_motion4On",
+    "name": "Motion 4 On",
+    "section": "STEP 16",
+    "vstId": 1742337263
+  },
+  {
+    "id": "step16_note1",
+    "name": "Note 1 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432369
+  },
+  {
+    "id": "step16_velocity1",
+    "name": "Note 1 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910054
+  },
+  {
+    "id": "step16_gate1",
+    "name": "Note 1 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550648
+  },
+  {
+    "id": "step16_trigger1",
+    "name": "Note 1 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999815
+  },
+  {
+    "id": "step16_note2",
+    "name": "Note 2 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432370
+  },
+  {
+    "id": "step16_velocity2",
+    "name": "Note 2 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910055
+  },
+  {
+    "id": "step16_gate2",
+    "name": "Note 2 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550649
+  },
+  {
+    "id": "step16_trigger2",
+    "name": "Note 2 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999816
+  },
+  {
+    "id": "step16_note3",
+    "name": "Note 3 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432371
+  },
+  {
+    "id": "step16_velocity3",
+    "name": "Note 3 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910056
+  },
+  {
+    "id": "step16_gate3",
+    "name": "Note 3 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550650
+  },
+  {
+    "id": "step16_trigger3",
+    "name": "Note 3 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999817
+  },
+  {
+    "id": "step16_note4",
+    "name": "Note 4 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432372
+  },
+  {
+    "id": "step16_velocity4",
+    "name": "Note 4 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910057
+  },
+  {
+    "id": "step16_gate4",
+    "name": "Note 4 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550651
+  },
+  {
+    "id": "step16_trigger4",
+    "name": "Note 4 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999818
+  },
+  {
+    "id": "step16_note5",
+    "name": "Note 5 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432373
+  },
+  {
+    "id": "step16_velocity5",
+    "name": "Note 5 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910058
+  },
+  {
+    "id": "step16_gate5",
+    "name": "Note 5 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550652
+  },
+  {
+    "id": "step16_trigger5",
+    "name": "Note 5 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999819
+  },
+  {
+    "id": "step16_note6",
+    "name": "Note 6 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432374
+  },
+  {
+    "id": "step16_velocity6",
+    "name": "Note 6 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910059
+  },
+  {
+    "id": "step16_gate6",
+    "name": "Note 6 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550653
+  },
+  {
+    "id": "step16_trigger6",
+    "name": "Note 6 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999820
+  },
+  {
+    "id": "step16_note7",
+    "name": "Note 7 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432375
+  },
+  {
+    "id": "step16_velocity7",
+    "name": "Note 7 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910060
+  },
+  {
+    "id": "step16_gate7",
+    "name": "Note 7 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550654
+  },
+  {
+    "id": "step16_trigger7",
+    "name": "Note 7 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999821
+  },
+  {
+    "id": "step16_note8",
+    "name": "Note 8 Pitch",
+    "section": "STEP 16",
+    "vstId": 1583432376
+  },
+  {
+    "id": "step16_velocity8",
+    "name": "Note 8 Velocity",
+    "section": "STEP 16",
+    "vstId": 1909910061
+  },
+  {
+    "id": "step16_gate8",
+    "name": "Note 8 Gate / Tie",
+    "section": "STEP 16",
+    "vstId": 1576550655
+  },
+  {
+    "id": "step16_trigger8",
+    "name": "Note 8 Trigger",
+    "section": "STEP 16",
+    "vstId": 330999822
+  },
+  {
+    "id": "step16_motion1Point1",
+    "name": "Motion 1 Point 1",
+    "section": "STEP 16",
+    "vstId": 841583086
+  },
+  {
+    "id": "step16_motion1Point2",
+    "name": "Motion 1 Point 2",
+    "section": "STEP 16",
+    "vstId": 841583087
+  },
+  {
+    "id": "step16_motion1Point3",
+    "name": "Motion 1 Point 3",
+    "section": "STEP 16",
+    "vstId": 841583088
+  },
+  {
+    "id": "step16_motion1Point4",
+    "name": "Motion 1 Point 4",
+    "section": "STEP 16",
+    "vstId": 841583089
+  },
+  {
+    "id": "step16_motion1Point5",
+    "name": "Motion 1 Point 5",
+    "section": "STEP 16",
+    "vstId": 841583090
+  },
+  {
+    "id": "step16_motion2Point1",
+    "name": "Motion 2 Point 1",
+    "section": "STEP 16",
+    "vstId": 1729086767
+  },
+  {
+    "id": "step16_motion2Point2",
+    "name": "Motion 2 Point 2",
+    "section": "STEP 16",
+    "vstId": 1729086768
+  },
+  {
+    "id": "step16_motion2Point3",
+    "name": "Motion 2 Point 3",
+    "section": "STEP 16",
+    "vstId": 1729086769
+  },
+  {
+    "id": "step16_motion2Point4",
+    "name": "Motion 2 Point 4",
+    "section": "STEP 16",
+    "vstId": 1729086770
+  },
+  {
+    "id": "step16_motion2Point5",
+    "name": "Motion 2 Point 5",
+    "section": "STEP 16",
+    "vstId": 1729086771
+  },
+  {
+    "id": "step16_motion3Point1",
+    "name": "Motion 3 Point 1",
+    "section": "STEP 16",
+    "vstId": 469106800
+  },
+  {
+    "id": "step16_motion3Point2",
+    "name": "Motion 3 Point 2",
+    "section": "STEP 16",
+    "vstId": 469106801
+  },
+  {
+    "id": "step16_motion3Point3",
+    "name": "Motion 3 Point 3",
+    "section": "STEP 16",
+    "vstId": 469106802
+  },
+  {
+    "id": "step16_motion3Point4",
+    "name": "Motion 3 Point 4",
+    "section": "STEP 16",
+    "vstId": 469106803
+  },
+  {
+    "id": "step16_motion3Point5",
+    "name": "Motion 3 Point 5",
+    "section": "STEP 16",
+    "vstId": 469106804
+  },
+  {
+    "id": "step16_motion4Point1",
+    "name": "Motion 4 Point 1",
+    "section": "STEP 16",
+    "vstId": 1356610481
+  },
+  {
+    "id": "step16_motion4Point2",
+    "name": "Motion 4 Point 2",
+    "section": "STEP 16",
+    "vstId": 1356610482
+  },
+  {
+    "id": "step16_motion4Point3",
+    "name": "Motion 4 Point 3",
+    "section": "STEP 16",
+    "vstId": 1356610483
+  },
+  {
+    "id": "step16_motion4Point4",
+    "name": "Motion 4 Point 4",
+    "section": "STEP 16",
+    "vstId": 1356610484
+  },
+  {
+    "id": "step16_motion4Point5",
+    "name": "Motion 4 Point 5",
+    "section": "STEP 16",
+    "vstId": 1356610485
+  }
+]
