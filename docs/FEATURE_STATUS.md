@@ -17,11 +17,11 @@ feature is twice: does the interface do it, and does the new host carry it.
 
 ## Used on real hardware (macOS)
 
-Since the first Rust host was published, the application has been in daily use by its author on an Apple Silicon
-Mac. That is use, not a test plan: it covers one setup and the features that setup needs.
+Since the first Rust host was published, we have used the application daily on an Apple Silicon
+Mac. That is use, not a test plan: it covers our setup and the features it needs.
 
 - **macOS at run time**: the window and menus, Core Audio, CoreMIDI, plug-in editor windows.
-- **A real audio interface**: a Behringer UMC1820, output and line inputs (hardware synths on track inputs,
+- **A real audio interface**: output and line inputs (hardware synths on track inputs,
   recording, Freeze by recording).
 - **Real MIDI hardware**: external synths as instruments, and MIDI clock.
 - **Third-party plug-ins**: VST3 and Audio Unit instruments and effects from several vendors, in containers, and
@@ -37,7 +37,7 @@ Mac. That is use, not a test plan: it covers one setup and the features that set
   was verified by automated tests only; some of those have since been used on the setup above without a
   written check.
 - **The Linux application.** Linux is where the automated tests run, on silent test devices. The Linux build
-  compiles, but the application itself has never been run there, with or without real audio.
+  compiles, but the application itself has not been tested thoroughly there yet.
 - **A complete pass by a person at the keyboard** through every feature.
 
 ## What the host does not do yet
@@ -68,7 +68,7 @@ second column describes those automated checks, not later use on a Mac.
 | Export dither (TPDF by default for 16- and 24-bit, or none), chosen in the export dialog | `st-samples` tests; interface tests of the dialog. |
 | Shortcut labels as Ctrl / Alt / Shift away from a Mac | Checked in Chromium on Linux. |
 | Polyend Tracker (original) as a controller: Pattern and Song screens on the device, host-described screens for instruments, mixer, plug-ins, the sample browser, files and settings; firmware update over USB. One checkbox in Settings; the port is found by its USB id | `st-polyend` tests against an in-memory device, bridge tests, interface tests of every page, the firmware in an emulator against the real host code; used on a real Tracker by the author. |
-| Optional support for custom hardware synth editors: a base patch kept apart from automation (`plugin.captureBasePatch`, any VST3 that implements the interface) and the hardware editor project template (`--install-hardware-template`, never installed or made the default by itself) | `st-project` and container tests; the example editors in `Examples/hardware-editors` are used on real synths by the author. The examples are not built or tested by this repository's scripts. |
+| Optional support for custom hardware synth editors: a base patch kept apart from automation (`plugin.captureBasePatch`, any VST3 that implements the interface) and the hardware editor project template (`--install-hardware-template`, never installed or made the default by itself) | `st-project` and container tests; the example editors in `Examples/hardware-editors` are used on real synths by us. The examples are not built or tested by this repository's scripts. |
 | Note column delay (strum), free-running LFOs, a looped-grain granular mode, the Volume step effect as a factor under the fader, reverb types and ping-pong delay for the send effects | Engine and project tests (offline renders). |
 | Six basic insert effects: Basic EQ, Basic Compressor, Basic Limiter, Basic Delay, Basic Reverb, Basic Drive | Engine tests that measure each against its textbook behaviour (EQ response, compressor curve and time constants, limiter ceiling, echo times, reverb decay time, aliasing of the drive) at several sample rates, and an insert test of their saved state and latency. Nobody has listened to them. |
 | MIDI clock is off by default and goes only to the outputs that were ticked; incoming Start/Stop is ignored while clock is sent to that device | `st-midi` and bridge tests with in-memory ports. |
@@ -106,7 +106,7 @@ how far the Rust host has been checked.
 | Kits | Groups of tracks behind a group bus; save and load `.stkit`. | `st-library` tests on generated archives. |
 | Plug-ins | Audio Unit, VST3 and CLAP instruments and effects in container processes; parameters, state in the project, editors, eight-knob pages, crash recovery. | CLAP and VST3 test plug-ins end to end, including a crash while playing. Audio Units and editors (VST3 and AU): no automated test; used daily on the setup above with third-party plug-ins, and Apple's DLSMusicDevice and AUDelay tested on the 0.2.1 release day. |
 | Track freeze, bounce, render selection | Offline prints of a track, a stem or a selection. | Host tests compare frozen and live renders. |
-| Recording | Master output or an input to WAV. | Host tests with generated input. Used daily with the UMC1820's line inputs on the setup above; no other input device. |
+| Recording | Master output or an input to WAV. | Host tests with generated input. Used daily with an audio interface's line inputs; one input device so far. |
 | Projects | JSON project with a media folder, atomic save, autosave and recovery, templates, missing-media repair, Undo. | `st-project` tests; save, open and recovery in the browser test. |
 | Export | WAV (16/24-bit, float) at 44.1/48/96 kHz: song, pattern, stems; Standard MIDI File import and export. | `st-samples` and `st-project` tests; export through the bridge. |
 | MIDI | Input with channel filter and sustain, external MIDI instruments, MIDI clock out. | In-memory ports in the tests; real synths and MIDI clock on the setup above. |

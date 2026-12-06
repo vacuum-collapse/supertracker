@@ -1,6 +1,6 @@
 # Hardware synth editors (examples)
 
-Three editor plug-ins for hardware synthesizers, written by SuperTracker's author for his own synths:
+Three editor plug-ins for hardware synthesizers, that we wrote for our own synths:
 
 | Folder | Synth | What it edits |
 |---|---|---|
@@ -10,7 +10,7 @@ Three editor plug-ins for hardware synthesizers, written by SuperTracker's autho
 
 **These are examples, not part of SuperTracker.** `scripts/build.sh`, `scripts/install.sh` and the application bundle do not build, install or need them, and a new SuperTracker project does not use them. They are here to show how a custom editor for a hardware synth can work with SuperTracker, and as a starting point for an editor for your own synth. A coding agent can adapt one of them to another synth when you give it that synth's MIDI implementation chart.
 
-They are written for one setup, have been used daily there, and are not supported products. They are not affiliated with or endorsed by Korg or Novation.
+They are written for our setup, are used daily there, and are not supported products. They are not affiliated with or endorsed by Korg or Novation.
 
 ## What an editor does
 
@@ -62,7 +62,7 @@ Setting `ST_HARDWARE_EDITOR_DISABLE_MIDI=1` in the environment makes an editor o
 2. Build `ExportStates` (`cmake --build build --target ExportStates` in `Summit-Editor`) and run `ExportStates --fresh /absolute/states-folder`.
 3. Follow `docs/HARDWARE_TEMPLATE.md` § Installing it.
 
-The template as shipped expects all three editors and the author's input channels. For other synths, change `EDITORS` in `crates/st-project/src/hardware_template.rs`, or simply build a project by hand and save it with **Project templates…**: that needs no code.
+The template as shipped expects all three editors and our input channels. For other synths, change `EDITORS` in `crates/st-project/src/hardware_template.rs`, or simply build a project by hand and save it with **Project templates…**: that needs no code.
 
 ## Adapting one to another synth
 

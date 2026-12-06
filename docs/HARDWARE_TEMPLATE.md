@@ -8,7 +8,7 @@ This is optional support for such custom editors, not part of the default applic
 - A new installation has no such template and its default project is the ordinary blank one. The template exists only after you run `supertracker --install-hardware-template` yourself, and becomes the default for new projects only with `--make-default` (or when you choose it in **Project templates…**).
 - The base patch (below) works for any VST3 that implements the interface, not only these three.
 
-The track layout, the plug-in class ids and the audio inputs in `crates/st-project/src/hardware_template.rs` describe the author's setup (a Behringer UMC1820 with the synths on fixed inputs). For another setup, change that table, or build a project by hand and save it as a template: that needs no code.
+The track layout, the plug-in class ids and the audio inputs in `crates/st-project/src/hardware_template.rs` describe our setup (an 8-input audio interface with the synths on fixed inputs). For another setup, change that table, or build a project by hand and save it as a template: that needs no code.
 
 ## Starting configuration
 
@@ -16,7 +16,7 @@ The template has exactly eight sequencer tracks. Track 1 is Minilogue XD Editor,
 
 The three silent editors forward notes to their own MIDI destinations. Their instruments are plug-in instruments, not external MIDI instruments, so SuperTracker sends the synths nothing itself. Each synth's audio comes back on the same track as its live line input (`tracks[i].audioInput`), next to the silent plug-in output:
 
-| Track | Editor | Physical input (example: the author's UMC1820) |
+| Track | Editor | Physical input (example: our interface) |
 |---|---|---|
 |1|Minilogue XD|5–6 stereo|
 |2|Circuit Mono Station|4 mono|

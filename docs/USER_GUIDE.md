@@ -19,7 +19,7 @@ The interface is bundled into the native app. This is a locally signed developme
 
 `./scripts/install.sh` builds a release app and installs it as `/Applications/SuperTracker.app` (quit the installed copy first).
 
-The app is used daily by its author on an Apple Silicon Mac with a Behringer UMC1820, hardware synths and third-party plug-ins; other setups have had little testing ([FEATURE_STATUS.md](FEATURE_STATUS.md)).
+We use the app daily on an Apple Silicon Mac with an audio interface, hardware synths and third-party plug-ins; other setups have had less testing ([FEATURE_STATUS.md](FEATURE_STATUS.md)).
 
 ## Controllers
 

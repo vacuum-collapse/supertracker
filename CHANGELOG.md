@@ -124,7 +124,7 @@ the preview.
   audio return on the same track. Nothing installs this template or makes it the default by itself
   (`--make-default` does, on request). See [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md).
 - **Examples: three hardware synth editors** (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit)
-  in [Examples/hardware-editors](Examples/hardware-editors/README.md), written for the author's synths. They are
+  in [Examples/hardware-editors](Examples/hardware-editors/README.md), written for our own synths. They are
   examples to adapt, not part of the application: nothing builds or installs them by default, and they need JUCE.
 - `scripts/install.sh` builds a release app and installs it as `/Applications/SuperTracker.app`.
 
@@ -289,7 +289,7 @@ open build/SuperTracker.app
 
 ### Changes since the private builds
 
-- Library, NKS and kit browsers no longer assume the author's drive and folders; they use standard locations and folders you add.
+- Library, NKS and kit browsers no longer assume one particular drive and folders; they use standard locations and folders you add.
 - Test fixtures use neutral device names and paths.
 
 ### Fixes from a full code review

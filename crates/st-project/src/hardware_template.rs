@@ -5,7 +5,7 @@
 //! This is optional support for the example editor plug-ins in `Examples/hardware-editors`. The
 //! application does not ship those plug-ins and never creates this template by itself: it exists
 //! only after someone runs `supertracker --install-hardware-template`. The editor names, class ids
-//! and interface channels below describe the author's setup and serve as an example to adapt.
+//! and interface channels below describe our setup and serve as an example to adapt.
 //!
 //! Construction is pure: no plug-in is loaded, no interface opened, no MIDI sent. The plug-in
 //! states are supplied by the caller (packaged by `tools/package_hardware_template_states.py`)

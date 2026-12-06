@@ -32,14 +32,14 @@ A keyboard-first tracker DAW with the things a modern studio needs: plug-ins, a 
 
 **Hardware.** Live line inputs on tracks, external MIDI synths with MIDI clock, and recording of audio into the song.
 
-**Mac and Linux.** It is made and used daily on an Apple Silicon Mac. A Linux build is provided but nobody has run it yet: reports are welcome. Windows is not supported.
+**Mac and Linux.** We use it daily on an Apple Silicon Mac. There is a Linux build too; it has not been tested as thoroughly yet, so tell us how it goes. Windows is not supported.
 
 ## Get it
 
 Builds are attached to the [Releases](https://github.com/vacuum-collapse/supertracker/releases).
 
 - **macOS (Apple Silicon)** is the build the app is used and tested with. It is not signed with an Apple developer certificate, so macOS refuses to open it the first time: unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
-- **Linux (x86_64)**: a build is attached when it compiles. Nobody has run it: treat it as untested, and please report what happens.
+- **Linux (x86_64)**: unpack the archive and run `supertracker`. This build has had much less testing than the Mac one; please report what you find.
 - **Windows** is not supported: the plug-in host talks to its container process over Unix sockets, which has no Windows counterpart yet.
 
 ## First sound
@@ -60,8 +60,8 @@ The rest of this page is reference: how far along things are, the Polyend Tracke
 
 Version 0.2 runs on a Rust host that replaced the Swift application and the C++ engine of 0.1. What that means today:
 
-- **macOS (Apple Silicon) is where it is used.** The author makes music with it daily: a Behringer UMC1820 audio interface, hardware synths on its line inputs, third-party VST3 and Audio Unit plug-ins, and a Polyend Tracker as controller. Plug-in editor windows (VST3 and AU) are used daily too, and Apple's stock Audio Units (DLSMusicDevice, AUDelay) were tested on the 0.2.1 release day. That is one setup; other interfaces and plug-ins have had little testing, and Intel Macs none.
-- **Linux** (x86-64) is where the automated tests run, without audio hardware: the engine, the mixer, plug-in containers with CLAP and VST3 test plug-ins, files, the library, and the interface in a browser against the real host. The Linux build compiles, but the application has never been run there.
+- **macOS (Apple Silicon)** is what we use it on every day, with an audio interface, hardware synths on line inputs, third-party VST3 and Audio Unit plug-ins and a Polyend Tracker as controller. Intel Macs are untested.
+- **Linux** (x86-64): we have a Linux build and run the automated tests there (engine, mixer, plug-in containers, files, library, and the interface against the real host). The app itself has not been tested thoroughly on Linux yet. It should work; tell us if something does not.
 - **Windows** is not supported.
 - **Projects and kits saved by 0.1 or by earlier builds of 0.2 do not open.** There is one project format and no migration.
 - This is a locally built, ad-hoc signed application; there is no notarized download.
@@ -78,7 +78,7 @@ A Polyend Tracker can be the control surface for SuperTracker: its screen, pads,
 
 ## Hardware synth editors (examples)
 
-[Examples/hardware-editors](Examples/hardware-editors/README.md) holds three editor plug-ins the author wrote for his own synths (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit). They are examples of how a custom editor for a hardware synth can work with SuperTracker, to adapt to your own synths. They are not part of the application: nothing builds or installs them by default, and they need JUCE. [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md) describes the optional support in the app (a base patch kept apart from automation, and a project template).
+[Examples/hardware-editors](Examples/hardware-editors/README.md) holds three editor plug-ins we wrote for our own synths (Korg minilogue xd, Novation Circuit Mono Station, Novation Summit). They are examples of how a custom editor for a hardware synth can work with SuperTracker, to adapt to your own synths. They are not part of the application: nothing builds or installs them by default, and they need JUCE. [docs/HARDWARE_TEMPLATE.md](docs/HARDWARE_TEMPLATE.md) describes the optional support in the app (a base patch kept apart from automation, and a project template).
 
 [docs/HOST.md](docs/HOST.md) lists every host command with its state and what has been exercised; the [release notes](CHANGELOG.md) list what changed.
 

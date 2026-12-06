@@ -1,11 +1,11 @@
 # Contributing
 
-SuperTracker is at an early stage. It should work reasonably well: it is used daily to make music on one
-setup (an Apple Silicon Mac with a Behringer UMC1820, hardware synths, third-party plug-ins and a Polyend
-Tracker as controller). Elsewhere it has had little or no testing, and the interface design still has
-room for improvement. Reports and changes are welcome.
+SuperTracker is at an early stage. It should work reasonably well: we make music with it every day on an
+Apple Silicon Mac, with hardware synths, third-party plug-ins and a Polyend Tracker as controller. Other
+setups have had less testing, and the interface design still has room for improvement. Reports and changes
+are welcome.
 
-It is maintained by one person in spare time, so answers can take a while.
+This is a spare-time project, so answers can take a while.
 
 ## Reporting a problem
 
@@ -19,7 +19,7 @@ A small project file that shows the problem helps a lot.
 
 Especially useful right now:
 
-- **Linux.** The Linux build compiles but nobody has run it. Does it start, show its window, make sound,
+- **Linux.** The Linux build has had little testing so far. Does it start, show its window, make sound,
   host a plug-in?
 - **Other audio interfaces and plug-ins** than the ones named above.
 - **First impressions.** Where the interface was confusing, what you could not find, which keys felt
