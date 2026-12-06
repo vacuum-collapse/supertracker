@@ -1,6 +1,7 @@
-//! Basic Drive: levels, the three curves, aliasing against a shaper without oversampling, DC.
+//! Basic Drive: levels, the three curves, aliasing against a shaper without oversampling, DC,
+//! the tube stage and its sag.
 
-use crate::{amplitude_at, create, db, on_bin, peak, render, rms, set, sine, Noise};
+use crate::{amplitude_at, create, db, on_bin, peak, render, rms, run, set, sine, Noise};
 
 const LATENCY: usize = 31;
 
@@ -174,6 +175,174 @@ fn the_tone_filter_is_a_low_pass_and_parameter_jumps_do_not_click() {
     for (id, value) in [("drive", 36.0), ("shape", 1.0), ("shape", 2.0), ("tone", 500.0), ("output", -24.0), ("output", 12.0), ("mix", 0.0)] {
         let mut effect = create("basicdrive", sample_rate);
         set(&effect, "drive", 6.0);
+        let (before, _) = render(&mut effect, &input[..48_000]);
+        set(&effect, id, value);
+        let (after, _) = render(&mut effect, &input[48_000..]);
+        let settled = crate::largest_step(&before[24_000..]).max(crate::largest_step(&after[24_000..]));
+        let joined: Vec<f32> = before[40_000..].iter().chain(&after[..24_000]).copied().collect();
+        assert!(crate::largest_step(&joined) <= settled * 1.25 + 1e-4, "{id} to {value}: step {} against a settled {settled}", crate::largest_step(&joined));
+    }
+}
+
+// ---- The tube stage -----------------------------------------------------------------------
+
+#[test]
+fn the_tube_stage_makes_a_second_harmonic_that_the_symmetric_curves_do_not() {
+    let sample_rate = 48_000.0;
+    let window = 4800;
+    let hz = on_bin(200.0, window, sample_rate);
+    let harmonics = |tube: f64, shape: f64, drive: f64, amplitude: f64| {
+        let mut effect = create("basicdrive", sample_rate);
+        set(&effect, "tube", tube);
+        set(&effect, "shape", shape);
+        set(&effect, "drive", drive);
+        let (left, _) = render(&mut effect, &sine(20 * window, hz, sample_rate, amplitude));
+        let measured = &left[19 * window..];
+        [2.0, 3.0, 4.0, 5.0].map(|n| db(amplitude_at(measured, hz * n, sample_rate) / amplitude_at(measured, hz, sample_rate)))
+    };
+    for (drive, amplitude) in [(0.0, 0.25), (6.0, 0.5), (18.0, 0.5)] {
+        let tube = harmonics(1.0, 0.0, drive, amplitude);
+        let soft = harmonics(0.0, 0.0, drive, amplitude);
+        let hard = harmonics(0.0, 1.0, drive, amplitude);
+        println!("drive {drive} dB, level {amplitude}: tube 2nd {:.1} 3rd {:.1} 4th {:.1} 5th {:.1} dB; soft 2nd {:.1} dB, hard 2nd {:.1} dB", tube[0], tube[1], tube[2], tube[3], soft[0], hard[0]);
+        assert!(tube[0] > -36.0 && tube[0] > soft[0] + 40.0 && tube[0] > hard[0] + 40.0, "drive {drive}: 2nd harmonic {:.1} dB against {:.1} and {:.1} dB", tube[0], soft[0], hard[0]);
+    }
+    // A quiet signal bends as the curve says: u + u^2/6 puts the second harmonic at a twelfth
+    // of the level (-61.6 dB for a sine of 0.01), and the level itself is unchanged.
+    let quiet = harmonics(1.0, 0.0, 0.0, 0.01);
+    assert!((quiet[0] - db(0.01 / 12.0)).abs() < 1.0, "second harmonic of a quiet sine: {:.2} dB", quiet[0]);
+    // The switch replaces the curve whatever the Shape is.
+    assert_eq!(harmonics(1.0, 0.0, 12.0, 0.5), harmonics(1.0, 1.0, 12.0, 0.5));
+}
+
+#[test]
+fn the_tube_stage_is_bounded_leaves_no_dc_and_keeps_the_latency() {
+    for sample_rate in crate::RATES {
+        for sag in [0.0, 100.0] {
+            let mut effect = create("basicdrive", sample_rate);
+            set(&effect, "tube", 1.0);
+            set(&effect, "drive", 36.0);
+            set(&effect, "sag", sag);
+            assert_eq!(effect.latency() as usize, LATENCY);
+            let second = sample_rate as usize;
+            // Full scale: a sine, a square wave, noise and a constant.
+            let mut input = sine(2 * second, 100.0, sample_rate, 1.0);
+            let sine_end = input.len();
+            input.extend((0..second).map(|n| if (n / 97) % 2 == 0 { 1.0f32 } else { -1.0 }));
+            input.extend(Noise(8).block(second, 1.0));
+            input.extend(vec![1.0f32; second]);
+            let (left, right) = render(&mut effect, &input);
+            // The stage lies between -1 and 1.83 and the offset that is taken off does too, so
+            // their difference stays below 2.83; the overshoot of the band-limiting comes on top.
+            assert!(left.iter().all(|x| x.is_finite()) && left == right && peak(&left) < 3.4, "{sample_rate} Hz, sag {sag}: peak {}", peak(&left));
+            let last = &left[sine_end - second..sine_end];
+            let mean = last.iter().map(|x| *x as f64).sum::<f64>() / last.len() as f64;
+            assert!(mean.abs() < 2e-3 && rms(last) > 0.4, "{sample_rate} Hz, sag {sag}: mean {mean}, rms {}", rms(last));
+        }
+    }
+}
+
+/// A quiet tone, one second of a loud one, the quiet tone again: the level (dB against the
+/// input) of the quiet tone before, of the loud one at its end, of the quiet one in the 50 ms
+/// after the loud one (from 10 ms on), and one second later.
+fn sag_levels(sag: f64) -> [f64; 4] {
+    let sample_rate = 48_000.0;
+    let hz = 200.0;
+    let (quiet, loud) = (0.02, 0.9);
+    let mut effect = create("basicdrive", sample_rate);
+    set(&effect, "tube", 1.0);
+    set(&effect, "drive", 12.0);
+    set(&effect, "sag", sag);
+    let mut input = sine(48_000, hz, sample_rate, quiet);
+    input.extend(sine(48_000, hz, sample_rate, loud));
+    input.extend(sine(96_000, hz, sample_rate, quiet));
+    let (left, _) = render(&mut effect, &input);
+    let level = |from: usize, frames: usize, amplitude: f64| db(amplitude_at(&left[from + LATENCY..from + LATENCY + frames], hz, sample_rate) / amplitude);
+    [level(43_200, 4800, quiet), level(91_200, 4800, loud), level(96_480, 2400, quiet), level(186_000, 4800, quiet)]
+}
+
+#[test]
+fn sag_lowers_the_gain_while_a_loud_tone_lasts_and_recovers_after_it() {
+    let [before, during, after, later] = sag_levels(100.0);
+    let [plain_before, plain_during, plain_after, plain_later] = sag_levels(0.0);
+    println!("sag 100 %: quiet {before:.2} dB, loud {during:.2} dB, 10-60 ms after {after:.2} dB, 1 s after {later:.2} dB");
+    println!("sag   0 %: quiet {plain_before:.2} dB, loud {plain_during:.2} dB, 10-60 ms after {plain_after:.2} dB, 1 s after {plain_later:.2} dB");
+    // A quiet tone hardly loads the supply: 12 dB of drive is 12 dB of gain either way.
+    assert!((plain_before - 12.0).abs() < 0.1 && (before - plain_before).abs() < 0.8, "quiet: {before:.2} dB against {plain_before:.2} dB");
+    // The loud tone is several dB quieter with sag, and the quiet tone right after it still is
+    // (the supply takes 200 ms to come back), then returns to where it was.
+    assert!(during < plain_during - 3.0 && during > plain_during - 8.0, "loud: {during:.2} dB against {plain_during:.2} dB");
+    assert!(after < before - 2.0, "right after: {after:.2} dB against {before:.2} dB before");
+    assert!((later - before).abs() < 0.1, "recovered: {later:.2} dB against {before:.2} dB");
+    // Without sag the gain of the quiet tone does not depend on what came before it (right
+    // after the loud tone it rides on what is left of the removed offset, a slightly
+    // different point of the curve).
+    assert!((plain_after - plain_before).abs() < 0.6 && (plain_later - plain_before).abs() < 0.01, "sag 0: {plain_after:.3} and {plain_later:.3} dB against {plain_before:.3} dB");
+}
+
+#[test]
+fn sag_of_zero_is_no_sag_and_sag_without_the_tube_stage_does_nothing() {
+    let sample_rate = 48_000.0;
+    let input: Vec<f32> = Noise(4).block(48_000, 1.0).iter().enumerate().map(|(n, x)| x * if (n / 6000) % 2 == 0 { 1.0 } else { 0.05 }).collect();
+    // The three curves: every Sag value gives, bit for bit, what the effect gave before it had one.
+    for shape in [0.0, 1.0, 2.0] {
+        let output = |sag: f64| {
+            let mut effect = create("basicdrive", sample_rate);
+            set(&effect, "shape", shape);
+            set(&effect, "drive", 18.0);
+            set(&effect, "sag", sag);
+            render(&mut effect, &input).0
+        };
+        assert!(output(0.0) == output(100.0), "shape {shape}");
+    }
+    // The tube stage at Sag 0 is a curve without memory (but for the 10 Hz offset removal):
+    // a signal and the same signal after a loud passage come out the same.
+    let mut effect = create("basicdrive", sample_rate);
+    set(&effect, "tube", 1.0);
+    set(&effect, "drive", 18.0);
+    let tone = sine(24_000, 300.0, sample_rate, 0.05);
+    let mut signal = tone.clone();
+    signal.extend(sine(24_000, 300.0, sample_rate, 1.0));
+    signal.extend(vec![0.0f32; 48_000]);
+    signal.extend(&tone);
+    let (left, _) = render(&mut effect, &signal);
+    let (first, second) = (&left[12_000..24_000], &left[96_000 + 12_000..96_000 + 24_000]);
+    let difference = first.iter().zip(second).fold(0.0f64, |worst, (a, b)| worst.max((*a as f64 - *b as f64).abs()));
+    assert!(difference < 1e-4 * peak(first), "difference {difference} at a peak of {}", peak(first));
+    // And with sag the two differ while the loud passage is still in the supply.
+    let mut effect = create("basicdrive", sample_rate);
+    set(&effect, "tube", 1.0);
+    set(&effect, "drive", 18.0);
+    set(&effect, "sag", 100.0);
+    let mut signal = sine(24_000, 300.0, sample_rate, 1.0);
+    signal.extend(&tone);
+    let (sagging, _) = render(&mut effect, &signal);
+    assert!(rms(&sagging[24_100..26_000]) < 0.8 * rms(&first[100..2000]));
+}
+
+#[test]
+fn the_tube_stage_does_not_depend_on_the_block_size_and_its_switches_do_not_click() {
+    let sample_rate = 48_000.0;
+    let input: Vec<f32> = Noise(31).block(40_000, 1.0).iter().enumerate().map(|(n, x)| x * (0.1 + 0.9 * (0.5 + 0.5 * (n as f32 * 0.0007).sin()))).collect();
+    let mut outputs = Vec::new();
+    for block in [1usize, 7, 64, 512, 4096] {
+        let mut effect = create("basicdrive", sample_rate);
+        set(&effect, "tube", 1.0);
+        set(&effect, "drive", 15.0);
+        set(&effect, "sag", 60.0);
+        set(&effect, "tone", 6000.0);
+        set(&effect, "mix", 80.0);
+        let (mut left, mut right) = (input.clone(), input.iter().rev().copied().collect::<Vec<f32>>());
+        run(&mut effect, &mut left, &mut right, block);
+        outputs.push((left, right));
+    }
+    assert!(outputs[1..].iter().all(|output| output == &outputs[0]), "the same output for every block size");
+    assert!(outputs[0].0 != outputs[0].1, "the two channels sag on their own");
+    let input = sine(96_000, 110.0, sample_rate, 0.25);
+    for (tube, id, value) in [(0.0, "tube", 1.0), (1.0, "tube", 0.0), (1.0, "sag", 100.0), (1.0, "drive", 36.0)] {
+        let mut effect = create("basicdrive", sample_rate);
+        set(&effect, "drive", 6.0);
+        set(&effect, "tube", tube);
         let (before, _) = render(&mut effect, &input[..48_000]);
         set(&effect, id, value);
         let (after, _) = render(&mut effect, &input[48_000..]);

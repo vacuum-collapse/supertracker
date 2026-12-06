@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.2.3 — December 2026
+
+A tube stage for Basic Drive. The project format is unchanged.
+
+### Added
+
+- **Basic Drive has a tube stage.** Two new parameters behind the existing ones: **Tube** (on/off) replaces
+  the curve of the Shape by a triode stage, which adds a second harmonic that grows with the level and rounds
+  off one half of the wave before the other, and **Sag** (0–100 %) lets that stage get quieter while the
+  signal is loud and recover within a fifth of a second, as an amplifier does whose power supply gives way.
+  Both are off by default, and every existing setting sounds exactly as before. It is a plain textbook design
+  (three-halves law, grid conduction, a level follower), tested by measurement.
+  See [docs/BUILTIN_EFFECTS.md](docs/BUILTIN_EFFECTS.md#the-basic-effects).
+
 ## 0.2.2 — December 2026
 
 Fixes from an independent code review of 0.2.1. The project format is unchanged.

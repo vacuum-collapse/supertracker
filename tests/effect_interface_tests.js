@@ -67,7 +67,8 @@ const BASIC = [
   { id: 'stfx:basicreverb', name: 'Basic Reverb', parameters: [parameter('size', 'Size', '%', 0, 100, 50), parameter('decay', 'Decay', 's', .2, 20, 1.8, log), parameter('damping', 'Damping', '%', 0, 100, 40),
     parameter('predelay', 'Pre-Delay', 'ms', 0, 200, 10), parameter('lowcut', 'Low Cut', 'Hz', 20, 500, 80, log), parameter('mix', 'Mix', '%', 0, 100, 25)] },
   { id: 'stfx:basicdrive', name: 'Basic Drive', parameters: [parameter('drive', 'Drive', 'dB', 0, 36, 0), parameter('shape', 'Shape', '', 0, 2, 0, choice(['Soft', 'Hard', 'Asymmetric'])),
-    parameter('tone', 'Tone', 'Hz', 500, 20000, 20000, log), parameter('output', 'Output', 'dB', -24, 12, 0), parameter('mix', 'Mix', '%', 0, 100, 100)] }
+    parameter('tone', 'Tone', 'Hz', 500, 20000, 20000, log), parameter('output', 'Output', 'dB', -24, 12, 0), parameter('mix', 'Mix', '%', 0, 100, 100),
+    parameter('tube', 'Tube', '', 0, 1, 0, { toggle: true }), parameter('sag', 'Sag', '%', 0, 100, 0)] }
 ].map(effect => ({ category: 'Basic', sidechain: false, ...effect }));
 
 test('the six basic effects get generated pages, one group in the add list and readable values', () => {
@@ -79,7 +80,7 @@ test('the six basic effects get generated pages, one group in the add list and r
   same(names('stfx:basiclimiter'), [['Main', ['Input Gain', 'Ceiling', 'Release']]]);
   same(names('stfx:basicdelay'), [['Main', ['Time', 'Sync', 'Division', 'Feedback', 'Damping', 'Mode', 'Mix']]]);
   same(names('stfx:basicreverb'), [['Main', ['Size', 'Decay', 'Damping', 'Pre-Delay', 'Low Cut', 'Mix']]]);
-  same(names('stfx:basicdrive'), [['Main', ['Drive', 'Shape', 'Tone', 'Output', 'Mix']]]);
+  same(names('stfx:basicdrive'), [['Main', ['Drive', 'Shape', 'Tone', 'Output', 'Mix', 'Tube', 'Sag']]]);
   for (const effect of BASIC) for (const page of FX.pages(effect.id)) for (const slot of page.slots.filter(Boolean)) assert(slot.name.length <= 12 && /^\d+$/.test(slot.address), `${effect.id} ${slot.name}`);
   const group = FX.categories().find(item => item.name === 'Basic');
   same(group.effects.map(effect => effect.name), ['Basic EQ', 'Basic Compressor', 'Basic Limiter', 'Basic Delay', 'Basic Reverb', 'Basic Drive']);
@@ -92,7 +93,7 @@ test('the six basic effects get generated pages, one group in the add list and r
     ['0 dB', '−0.3 dB', '100 ms'],
     ['250 ms', 'Off', '1/8', '30%', '8 kHz', 'Stereo', '25%'],
     ['50%', '1.8 s', '40%', '10 ms', '80 Hz', '25%'],
-    ['0 dB', 'Soft', '20 kHz', '0 dB', '100%']
+    ['0 dB', 'Soft', '20 kHz', '0 dB', '100%', 'Off', '0%']
   ]);
   same([shown('stfx:basiceq', 'low_gain', 6), shown('stfx:basiceq', 'mid1_q', .3), shown('stfx:basiccomp', 'ratio', 20), shown('stfx:basiccomp', 'attack', .1), shown('stfx:basicdelay', 'time', 2000),
     shown('stfx:basicdelay', 'division', 15), shown('stfx:basicdelay', 'division', 0), shown('stfx:basicdelay', 'mode', 1), shown('stfx:basicdelay', 'sync', 1), shown('stfx:basicreverb', 'decay', .2),
