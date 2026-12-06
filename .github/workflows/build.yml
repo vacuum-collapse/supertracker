@@ -1,7 +1,8 @@
-# Builds SuperTracker on macOS, Linux and Windows.
+# Builds SuperTracker on macOS and Linux.
 # Every push to main and every pull request builds; a tag "v*" also publishes the builds as a release.
-# macOS (Apple Silicon) is the platform the app is used and tested on. The Linux and Windows builds
-# are provided as they come out of the compiler: they are not tested.
+# macOS (Apple Silicon) is the platform the app is used and tested on. The Linux build is provided
+# as it comes out of the compiler: it is not tested. Windows is not supported: the plug-in host
+# talks to its container over Unix sockets.
 name: Build
 
 on:
@@ -24,16 +25,12 @@ jobs:
       matrix:
         include:
           - name: macOS (Apple Silicon)
-            os: macos-14
+            os: macos-latest
             artifact: SuperTracker-macos-arm64
             experimental: false
           - name: Linux (x86_64, untested)
             os: ubuntu-22.04
             artifact: SuperTracker-linux-x86_64-untested
-            experimental: true
-          - name: Windows (x86_64, untested)
-            os: windows-latest
-            artifact: SuperTracker-windows-x86_64-untested
             experimental: true
     steps:
       - uses: actions/checkout@v4
@@ -52,19 +49,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config libxdo-dev libudev-dev
 
-      - name: Build (macOS, Linux)
-        if: runner.os != 'Windows'
+      - name: Build
         run: ./scripts/build.sh
-
-      - name: Build (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          cargo build --release -p st-app
-          CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path crates/plugin-host/Cargo.toml -p stpc-container
-          mkdir -p build/supertracker
-          cp target/release/supertracker.exe target/release/supertracker-plugin-container.exe build/supertracker/
-          cp -R ui build/supertracker/ui
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -77,13 +63,6 @@ jobs:
         run: |
           cp README.md LICENSE NOTICE.md build/supertracker/
           tar -C build -czf "${{ matrix.artifact }}.tar.gz" supertracker
-
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Copy-Item README.md, LICENSE, NOTICE.md build/supertracker/
-          Compress-Archive -Path build/supertracker -DestinationPath "${{ matrix.artifact }}.zip"
 
       - uses: actions/upload-artifact@v4
         with:

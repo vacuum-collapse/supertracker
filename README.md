@@ -43,7 +43,8 @@ An Original Polyend Tracker (the first hardware model) can be the control surfac
 Builds are attached to the [Releases](https://github.com/vacuum-collapse/supertracker/releases).
 
 - **macOS (Apple Silicon)** is the build the app is used and tested with. It is not signed with an Apple developer certificate, so macOS refuses to open it the first time: unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
-- **Linux and Windows** builds are attached when they compile. Nobody has run them: treat them as untested, and please report what happens.
+- **Linux (x86_64)**: a build is attached when it compiles. Nobody has run it: treat it as untested, and please report what happens.
+- **Windows** is not supported: the plug-in host talks to its container process over Unix sockets, which has no Windows counterpart yet.
 
 ## Build
 
