@@ -722,8 +722,13 @@ fn crash_and_hang_inside_a_vst3_plugin_are_contained_and_the_state_restored() {
     let block = run(&victim, &input, 2, 128, &[Event::param(0, plug::PARAM_HANG as u64, 0.5)]);
     assert_eq!(block.outcome.flags, PROCESS_LATE | PROCESS_FALLBACK);
     let started = Instant::now();
+    // A block that falls back in the instant between the loss and this loop seeing it already
+    // reports the given-up event; then the restored plug-in's first block has nothing left to report.
+    let mut loss_reported = false;
     while victim.status() != InstanceStatus::Lost {
-        assert!(run(&victim, &input, 2, 128, &[]).outcome.fell_back());
+        let fallback = run(&victim, &input, 2, 128, &[]).outcome;
+        assert!(fallback.fell_back());
+        loss_reported |= fallback.flags & PROCESS_EVENTS_LOST != 0;
         assert_eq!(run(&bystander, &[], 2, 128, &[]).outcome.flags, PROCESS_OK);
         assert!(started.elapsed() < LONG, "the hung container was never killed");
         std::thread::sleep(Duration::from_millis(1));
@@ -739,7 +744,8 @@ fn crash_and_hang_inside_a_vst3_plugin_are_contained_and_the_state_restored() {
     // by between the loss and the restore, so it was still on the client's books: it is given
     // up with the restored plug-in's first block (which says so), not sent to it.
     let block = run(&victim, &input, 2, 128, &[]);
-    assert_eq!(block.outcome.flags, PROCESS_OK | PROCESS_EVENTS_LOST);
+    let expected = if loss_reported { PROCESS_OK } else { PROCESS_OK | PROCESS_EVENTS_LOST };
+    assert_eq!(block.outcome.flags, expected);
     assert_bits_eq(&block.outputs[0], &scaled(&input[0], 0.25), "restored after the hang");
     assert_eq!(run(&victim, &input, 2, 128, &[]).outcome.flags, PROCESS_OK);
 
