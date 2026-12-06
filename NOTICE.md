@@ -41,3 +41,7 @@ Tracker Community Edition sources). That code carries this notice:
 
 The plug-ins under `Examples/hardware-editors/` link the JUCE framework, which is not included.
 Binaries built from them fall under JUCE's licence (AGPLv3 or a commercial JUCE licence).
+
+## Photo of the Polyend Tracker
+
+The photo of the Polyend Tracker (`docs/images/polyend-tracker.jpg`) is "Polyend Tracker Standalone Audio Workstation" by Polyend, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Polyend_Tracker_Standalone_Audio_Workstation.jpg); modified (cropped, screen replaced with the controller firmware's screen) and shared under that same licence, not the GPL.
