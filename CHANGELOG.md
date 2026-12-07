@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+### Changed
+
+- **The welcome panel no longer offers the demo song.** It offers Start empty with a simple synth and Open a
+  project…. The demo song is still in the Help menu and the command palette.
+
 ## 0.2.3 — December 2026
 
 A tube stage for Basic Drive. The project format is unchanged.

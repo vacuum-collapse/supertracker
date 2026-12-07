@@ -52,11 +52,12 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
 
 (async () => {
   {
-    // A new profile (the host wrote welcome: "pending"): the panel, with its three actions.
+    // A new profile (the host wrote welcome: "pending"): the panel, with its two actions (the demo song is not offered here).
     const h = harness({ settings: { welcome: 'pending' } });
     await h.ui.start({});
     assert(h.has('welcome-panel'));
-    for (const id of ['welcome-demo', 'welcome-synth', 'welcome-open', 'welcome-close']) assert(h.has(id), id);
+    for (const id of ['welcome-synth', 'welcome-open', 'welcome-close']) assert(h.has(id), id);
+    assert(!h.has('welcome-demo'));
     assert.match(h.get('welcome-panel').innerHTML, /⌘K<\/kbd> finds every command/); assert.match(h.get('welcome-panel').innerHTML, /\?<\/kbd> shows the keyboard shortcuts/);
     assert.match(h.get('welcome-panel').innerHTML, /no MIDI clock is sent until you turn it on/); assert.match(h.get('welcome-panel').innerHTML, /a local socket only/);
     // Closing it is remembered in the settings store, and it is not shown again.
@@ -67,12 +68,12 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
   }
   {
     // Each action closes the panel (remembered) and does its thing.
-    for (const [button, action] of [['welcome-demo', ['demo']], ['welcome-synth', ['synth']], ['welcome-open', ['open']]]) {
+    for (const [button, action] of [['welcome-synth', ['synth']], ['welcome-open', ['open']]]) {
       const h = harness({ settings: { welcome: 'pending' } }); await h.ui.start({});
       await h.get(button).click(); await settle();
       assert.deepEqual(JSON.parse(JSON.stringify(h.actions)), [action]); assert(!h.has('welcome-panel')); assert.equal(h.store.welcome, 'done');
     }
-    console.log('PASS Load the demo song, Start empty with a simple synth and Open a project… act and dismiss');
+    console.log('PASS Start empty with a simple synth and Open a project… act and dismiss');
   }
   {
     // Never for an existing profile (no key), a launch that opens a project, a recovered session, or the browser preview.

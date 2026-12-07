@@ -44,8 +44,8 @@ Downloads are on the [Releases](https://github.com/vacuum-collapse/supertracker/
 
 ## First sound
 
-1. Open SuperTracker. The first time, a welcome panel offers **Load the demo song** and **Start empty with a simple synth**. Later you find both in the **Help** menu.
-2. Press **Space** to play the demo. In the empty synth session, click **Keys off** (top right) so it reads **Keys on**, and play notes on the computer keyboard (Z–M and Q–I).
+1. Open SuperTracker. The first time, a welcome panel offers **Start empty with a simple synth**. Later you find it in the **Help** menu.
+2. In the synth session, click **Keys off** (top right) so it reads **Keys on**, and play notes on the computer keyboard (Z–M and Q–I).
 3. A new, empty session is silent, because its one sampler has no sample yet. Load a sound in the Browser (⌘3) or with **File → Load Sample…**, or add a synth with ⌘K → *Add wavetable synth*.
 4. ⌘K finds every command, **?** lists the keyboard shortcuts, and **Help → User Guide** opens [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 5. MIDI clock is off until you turn it on in Settings (⌘,), so nothing is sent to your MIDI gear before that.

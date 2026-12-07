@@ -63,9 +63,8 @@
     const panel = document.createElement('section');
     panel.id = 'welcome-panel'; panel.className = 'welcome-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Welcome to SuperTracker');
     panel.innerHTML = `<header><h2>Welcome to SuperTracker</h2><button id="welcome-close" class="quiet" aria-label="Close" title="Close · not shown again">×</button></header>`
-        + `<p>This session is empty: its one instrument is a sampler without a sample, so notes are silent until you load a sound. Three ways to start:</p>`
-        + `<div class="welcome-actions"><button id="welcome-demo" class="primary">Load the demo song</button>`
-        + `<button id="welcome-synth">Start empty with a simple synth</button><button id="welcome-open">Open a project…</button></div>`
+        + `<p>This session is empty: its one instrument is a sampler without a sample, so notes are silent until you load a sound. Two ways to start:</p>`
+        + `<div class="welcome-actions"><button id="welcome-synth" class="primary">Start empty with a simple synth</button><button id="welcome-open">Open a project…</button></div>`
         + (recent.length ? `<div class="welcome-recent"><span class="eyebrow">Recent</span>${recentRows(3)}</div>` : '')
         + `<p class="welcome-keys"><kbd>⌘K</kbd> finds every command · <kbd>?</kbd> shows the keyboard shortcuts · Help › User Guide</p>`
         + `<p class="welcome-keys">Good to know: connected MIDI keyboards play the selected instrument; no MIDI clock is sent until you turn it on; `
@@ -73,7 +72,6 @@
     document.body.append(panel);
     const act = action => async () => { closeWelcome(); await action(); };
     get('welcome-close').onclick = () => closeWelcome();
-    get('welcome-demo').onclick = act(() => core().projectAction('demo'));
     get('welcome-synth').onclick = act(startWithSynth);
     get('welcome-open').onclick = act(() => core().projectAction('open'));
     for (const button of panel.querySelectorAll('[data-recent]')) button.onclick = act(() => openPath(recent[Number(button.dataset.recent)]));
