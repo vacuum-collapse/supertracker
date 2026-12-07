@@ -215,8 +215,9 @@ async function main() {
     const ready = await request(page, 'ready');
     assert.match(ready.ok.version, /^\d+\.\d+\.\d+$/);
     assert.notEqual(ready.ok.version, 'browser preview');
-    // The library starts with this run's own kit folder; MIDI devices are off for the run.
-    assert.deepEqual(ready.ok.roots.map(root => root.path), [path.join(folder, 'support/Kits')]);
+    // The library starts with this run's own kit folder (and, after it, sample folders that exist on
+    // this computer); MIDI devices are off for the run.
+    assert.equal(ready.ok.roots[0].path, path.join(folder, 'support/Kits'));
     assert.ok(Array.isArray(ready.ok.plugins));
     assert.deepEqual([ready.ok.midi.inputs, ready.ok.midi.outputs], [[], []]);
     assert.match(ready.ok.midi.error, /turned off for this run/);

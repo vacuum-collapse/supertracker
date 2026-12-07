@@ -341,7 +341,11 @@ fn a_stalled_client_blocks_nothing() {
         server.stop();
         assert!(started.elapsed() < Duration::from_millis(500), "stop does not wait for a blocked writer");
         // What the stalled client can still read ends with the end of the stream: no write after close.
-        stalled.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        // macOS refuses a timeout on a socket the other side has already closed; the read below
+        // then ends at once anyway.
+        if let Err(error) = stalled.set_read_timeout(Some(Duration::from_secs(5))) {
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{error}");
+        }
         let mut rest = Vec::new();
         // The end of the stream, or a reset because our own unread requests were discarded with it.
         match stalled.read_to_end(&mut rest) {
