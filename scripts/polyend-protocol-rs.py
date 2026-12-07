@@ -2,7 +2,7 @@
 """Writes crates/st-polyend/src/ids.rs from docs/polyend/protocol.json.
 
 The Rust side of the Polyend Tracker controller link uses only a few messages and enums of the
-protocol: the session messages, TRANSPORT and METERS, and the file transfer (firmware update). They are generated here so that nobody types
+protocol: the session messages, TRANSPORT and METERS, the file transfer (firmware update) and the project import (TP_*). They are generated here so that nobody types
 a message id by hand; a unit test in the crate (`ids::tests`) parses protocol.json again and fails
 when the checked-in module is out of date.
 
@@ -20,10 +20,14 @@ TARGET = ROOT / "crates" / "st-polyend" / "src" / "ids.rs"
 MESSAGES = [
     "HELLO", "HELLO_ACK", "PING", "PONG", "BYE", "ERROR", "RESYNC", "LOG", "TRANSPORT", "METERS",
     "FILE_BEGIN", "FILE_DATA", "FILE_END", "FILE_ABORT", "FILE_STATUS",
+    "TP_LIST_REQ", "TP_LIST", "TP_OPEN", "TP_STATUS", "TP_READ", "TP_DATA", "TP_CLOSE",
 ]
-ENUMS = ["TransportFlags", "ByeReason", "ErrorCode", "Caps", "FileKind", "FileAction", "FileState", "FileError"]
+ENUMS = [
+    "TransportFlags", "ByeReason", "ErrorCode", "Caps", "FileKind", "FileAction", "FileState", "FileError",
+    "ImportListFlags", "ImportState", "ImportError", "ImportKind", "ImportReadStatus",
+]
 # limits beyond maxPayload, as `pub const <SNAKE>: usize`.
-LIMITS = ["fileChunk", "fileWindow", "fileMaxSize", "fileName"]
+LIMITS = ["fileChunk", "fileWindow", "fileMaxSize", "fileName", "importChunk", "maxListItemsPerMessage"]
 
 
 def snake(name: str) -> str:

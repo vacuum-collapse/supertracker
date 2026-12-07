@@ -1,4 +1,4 @@
-# Polyend Tracker controller link: protocol 1.5
+# Polyend Tracker controller link: protocol 1.7
 
 The machine-readable definition is [`protocol.json`](protocol.json): message ids, field layouts, enums, limits.
 This file gives the meaning. When the two disagree, `protocol.json` wins and this file is wrong.
@@ -524,4 +524,11 @@ same non-zero `gesture` is one undo step on the host.
   `overviewTracks` 32 (section 5, "Overview").
 - 1.6 (firmware 0.1.7): `PATTERN_NOTES` (37, host to device), enum `OverviewNote`: the answer to `VIEW_OVERVIEW` for a
   device of 1.6 or later, a byte per step with its note (section 5, "Overview"). No message changed.
+- 1.7 (firmware 0.2.0, Original Tracker): importing a project from the Tracker's card. `TP_LIST_REQ` (120), `TP_OPEN`
+  (122), `TP_READ` (124), `TP_CLOSE` (126) host to device; `TP_LIST` (121), `TP_STATUS` (123), `TP_DATA` (125) device
+  to host; enums `ImportListFlags`, `ImportState`, `ImportError`, `ImportKind`, `ImportReadStatus`; `Caps.PROJECT_IMPORT`
+  (64); limit `importChunk` 1024. The meaning of the messages and the description the device sends are in
+  [`PROJECT_IMPORT.md`](PROJECT_IMPORT.md). No message changed. A host offers the import only to a device that sets
+  `Caps.PROJECT_IMPORT`; firmware before 0.2.0 and the Tracker+ and Mini builds never set it, and such a device
+  ignores the new ids like any id it does not know.
 - The device reports its `caps` (`Caps`) and its `maxPayload`; the host never sends more.

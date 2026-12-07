@@ -104,6 +104,7 @@
     polyendConnect: command => window.STPolyend?.command(command),
     polyendDisconnect: command => window.STPolyend?.command(command),
     polyendStatus: command => window.STPolyend?.command(command),
-    polyendFirmwareUpdate: command => window.STPolyend?.command(command)
+    polyendFirmwareUpdate: command => window.STPolyend?.command(command),
+    importPolyendProject: () => window.STPolyendImport?.start() ?? false
   });
 })();

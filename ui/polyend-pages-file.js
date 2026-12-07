@@ -6,6 +6,10 @@
    - "File - Open Project": a Recent list (projects opened or saved from the Tracker) and the project templates
      (opening one starts a new project from it), Browse (the Mac's Open window), Cancel, Open.
    - "File - Export": Song, Song Stems, Pattern, Patt Stems, MIDI, Back; while an export runs only Cancel.
+   - "File - Import from card" (a device with Caps.PROJECT_IMPORT: firmware 0.2.0 on the Original Tracker; the main page
+     then has Import / from card): the projects on the Tracker's SD card, Cancel, Import. Choosing one imports it as a
+     new session (ui/polyend-import.js); the page shows the progress with Cancel, and a toast says at the end that
+     the conversion is not exact.
 
    Everything goes through the app's session functions (ST.projectAction, ST.perform('importMIDI'), STExport.exportTo,
    project.exportMIDI), so the app's busy checks, plug-in state capture and undo history apply. Unsaved changes are
@@ -156,6 +160,42 @@
     PT.progress(`Exporting ${exporting.label}...`, percent);
   });
 
+  // ---- Import from the Tracker's card (docs/polyend/PROJECT_IMPORT.md) ------------------------------------------------
+  const importer = () => window.STPolyendImport;
+  const canImport = () => { const caps = PT.session.device?.caps; return !!importer() && Number.isInteger(caps) && (caps & enums.Caps.PROJECT_IMPORT) !== 0; };
+  let card = null, cardSerial = 0;   // null, { loading }, { error } or { items: [{ name, text }] }
+  let importing = null;              // { name, text, percent } while an import runs
+  function loadCard() {
+    const serial = ++cardSerial;
+    card = { loading: true };
+    importer().projects().then(found => {
+      if (serial !== cardSerial) return;
+      card = { items: [...(found.workspace ? [{ name: '', text: 'Last open project' }] : []), ...found.projects.map(name => ({ name, text: name }))] };
+      pages.invalidate();
+    }, error => { if (serial === cardSerial) { card = { error: error?.message || String(error) }; pages.invalidate(); } });
+  }
+  async function importFromCard(item) {
+    if (importing || !item) return false;
+    const shown = item.name || 'the last open project';
+    // The unsaved-changes question first: `importing` is set once the import itself runs.
+    const ok = await replace(async () => {
+      importing = { name: shown, text: 'The Tracker opens the project...', percent: 0 }; pages.invalidate();
+      try {
+        const result = await importer().importProject(item.name, { onProgress: now => {
+          if (!importing) return;
+          const text = String(now.text || '').replace('…', '...');
+          const changed = text !== importing.text;
+          importing.text = text; importing.percent = now.percent;
+          PT.progress(`Importing ${shown}`, now.percent);
+          if (changed) pages.invalidate();
+        } });
+        return result.imported;
+      } finally { importing = null; PT.hideToast(); pages.invalidate(); }
+    });
+    if (ok) toast(importer().DEVICE_TOAST, 'info', 4000);
+    return ok;
+  }
+
   // ---- Pages -------------------------------------------------------------------------------------------------------
   function facts(p) {
     const s = st();
@@ -168,7 +208,28 @@
     return { id: 'file:main', layout: LAYOUT.FILE, title: 'File', rightTitle: ctx.p.name || '', text: facts(ctx.p),
       slots: [act('New', 'Project', () => newProject()), act('Open', '', () => { ctx.state.page = 'open'; ctx.state.templates = null; loadTemplates(); pages.invalidate(); }),
         act('Import', 'MIDI', importMidi), act('Save', '', save), act('Save As', '', saveAs),
-        act('Export', '', () => { ctx.state.page = 'export'; pages.invalidate(); })] };
+        act('Export', '', () => { ctx.state.page = 'export'; pages.invalidate(); }),
+        ...(canImport() ? [act('Import', 'from card', () => { ctx.state.page = 'import'; ctx.state.cardSel = 0; loadCard(); pages.invalidate(); })] : [])] };
+  }
+  function importPage(ctx) {
+    const title = 'File - Import from card';
+    if (importing) {
+      return { id: 'file:import:busy', layout: LAYOUT.FILE, title, rightTitle: ctx.p.name || '', text: `Importing ${importing.name}\n${importing.text}`,
+        slots: [null, null, null, null, null, null, null, pages.action('Cancel', () => importer().cancel())] };
+    }
+    const items = card?.items || [];
+    const sel = ctx.state.cardSel = clamp(Number(ctx.state.cardSel) || 0, 0, Math.max(0, items.length - 1));
+    const chosen = items[sel];
+    const close = () => { ctx.state.page = 'main'; cardSerial++; card = null; pages.invalidate(); };
+    const run = async () => { if (chosen && await importFromCard(chosen)) close(); };
+    return { id: 'file:import', layout: LAYOUT.FILE, title, rightTitle: ctx.p.name || '',
+      text: !card || card.loading ? 'Reading the card...' : card.error ? card.error
+        : `${items.length === 1 ? '1 project' : `${items.length} projects`} on the card.\nImport makes a new session.\nThe conversion is not exact.`,
+      lists: [{ list: 0, slotStart: 0, slotSpan: 3, flags: LF.OVER_SLOTS | LF.ACTIVE, title: card?.loading ? 'Projects (reading)' : 'Projects on the card', total: items.length, selected: sel,
+        items: (start, count) => items.slice(start, start + count).map(item => ({ text: item.text, right: '' })),
+        select: index => { ctx.state.cardSel = index; PT.soon(); } }],
+      slots: [null, null, null, null, null, null, pages.action('Cancel', close), pages.action('Import', run, { inactive: !chosen })],
+      key: (key, keyState) => { if (keyState === KS.PRESS && key === KEY.INSERT) return run(); } };
   }
   let templates = null, templateSerial = 0;
   function loadTemplates() {
@@ -231,11 +292,12 @@
   pages.define(SC.FILE, ctx => {
     if (ctx.state.page === 'open') return openPage(ctx);
     if (ctx.state.page === 'export' || exporting) return exportPage(ctx);
+    if (importing || (ctx.state.page === 'import' && canImport())) return importPage(ctx);
     ctx.state.page = 'main';
     return mainPage(ctx);
   }, { keep: [] });
   // The File key always starts at the main page, as stock.
-  PT.hook('screen', msg => { if (msg.screen === SC.FILE && !(msg.flags & 1) && !exporting) state().page = 'main'; });
+  PT.hook('screen', msg => { if (msg.screen === SC.FILE && !(msg.flags & 1) && !exporting && !importing) state().page = 'main'; });
 
   Object.assign(pages, { file: { known, recent, remember, EXPORTS } });
 })();

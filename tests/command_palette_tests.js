@@ -43,7 +43,7 @@ function harness(){
  const h=harness();assert.deepEqual(h.ids('save project').slice(0,2),['save','saveAs']);assert.equal(h.ids('stop')[0],'stop');assert.equal(h.ids('play stop')[0],'play');
  assert.equal(h.ids('import sample')[0],'loadSample');assert.equal(h.ids('record synth')[0],'recordInput');assert.equal(h.ids('line in record')[0],'recordInput');assert.equal(h.ids('multiple inputs')[0],'lineInputs');assert.equal(h.ids('render stems')[0],'export');assert.equal(h.ids('export audio')[0],'export');
  // Label matches outrank aliases, and equal scores retain catalogue order.
- assert.equal(h.ids('audio')[0],'settings');const all=h.ids('');assert.deepEqual(h.ids('  — /  '),all);assert.deepEqual(h.ids('track'),['bounceTrack','addTrack','duplicateTrack','renameTrack','freezeTrack','unfreezeTrack','ungroupTrack','addGroupTrack','moveTrackLeft','moveTrackRight','toggleTrackCollapsed','addNoteColumn','removeNoteColumn','assignInstrument','muteTrack','soloTrack','automateParameter','lineInputs','groupTracks','dissolveGroup','hideEmptyTracks','hideEmptyScope','expandAllTracks','deleteTracks','deleteGroup','padKeys','clearMuteSolo','polyendConnect','polyendDisconnect','polyendStatus','polyendFirmwareUpdate']);assert(h.ids('track').every(id=>all.includes(id)));assert.deepEqual(h.ids('track'),h.ids('track'));
+ assert.equal(h.ids('audio')[0],'settings');const all=h.ids('');assert.deepEqual(h.ids('  — /  '),all);assert.deepEqual(h.ids('track'),['bounceTrack','addTrack','duplicateTrack','renameTrack','freezeTrack','unfreezeTrack','ungroupTrack','addGroupTrack','moveTrackLeft','moveTrackRight','toggleTrackCollapsed','addNoteColumn','removeNoteColumn','assignInstrument','muteTrack','soloTrack','automateParameter','importPolyendProject','lineInputs','groupTracks','dissolveGroup','hideEmptyTracks','hideEmptyScope','expandAllTracks','deleteTracks','deleteGroup','padKeys','clearMuteSolo','polyendConnect','polyendDisconnect','polyendStatus','polyendFirmwareUpdate']);assert(h.ids('track').every(id=>all.includes(id)));assert.deepEqual(h.ids('track'),h.ids('track'));
  console.log('PASS exact/prefix label ranking, narrow workflow aliases, and stable catalogue ties');
 }
 {
@@ -51,7 +51,7 @@ function harness(){
  h.query('track');const first=h.active().id;assert.equal(h.search.attributes['aria-activedescendant'],first);assert(h.items.every(item=>item.tabIndex===-1));assert.equal(h.items.filter(item=>item.selected==='true').length,1);
  assert.equal(h.key('ArrowDown').prevented,true);assert.equal(h.active().dataset.command,'addTrack');assert.equal(h.search.attributes['aria-activedescendant'],h.active().id);
  h.key('ArrowUp');assert.equal(h.active().id,first);h.key('ArrowUp');assert.equal(h.active().id,first);
- for(let i=0;i<30;i++)h.key('ArrowDown');assert.equal(h.active().dataset.command,'polyendFirmwareUpdate');h.key('Enter');assert.deepEqual(h.performed,['polyendFirmwareUpdate']);assert.equal(h.closed,1);
+ for(let i=0;i<31;i++)h.key('ArrowDown');assert.equal(h.active().dataset.command,'polyendFirmwareUpdate');h.key('Enter');assert.deepEqual(h.performed,['polyendFirmwareUpdate']);assert.equal(h.closed,1);
  console.log('PASS arrows stay bounded and combobox active descendant always identifies the sole selected option');
 }
 {

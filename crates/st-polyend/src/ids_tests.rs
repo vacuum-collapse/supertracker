@@ -24,7 +24,14 @@ fn matches_protocol_json() {
     assert_eq!(protocol["version"]["major"], PROTO_MAJOR as u64);
     assert_eq!(protocol["version"]["minor"], PROTO_MINOR as u64);
     assert_eq!(protocol["limits"]["maxPayload"], MAX_PAYLOAD as u64);
-    for (key, value) in [("fileChunk", FILE_CHUNK), ("fileWindow", FILE_WINDOW), ("fileMaxSize", FILE_MAX_SIZE), ("fileName", FILE_NAME)] {
+    for (key, value) in [
+        ("fileChunk", FILE_CHUNK),
+        ("fileWindow", FILE_WINDOW),
+        ("fileMaxSize", FILE_MAX_SIZE),
+        ("fileName", FILE_NAME),
+        ("importChunk", IMPORT_CHUNK),
+        ("maxListItemsPerMessage", MAX_LIST_ITEMS_PER_MESSAGE),
+    ] {
         assert_eq!(protocol["limits"][key], value as u64, "limits.{key}");
     }
     for (name, id) in [
@@ -43,6 +50,13 @@ fn matches_protocol_json() {
         ("FILE_END", msg::FILE_END),
         ("FILE_ABORT", msg::FILE_ABORT),
         ("FILE_STATUS", msg::FILE_STATUS),
+        ("TP_LIST_REQ", msg::TP_LIST_REQ),
+        ("TP_LIST", msg::TP_LIST),
+        ("TP_OPEN", msg::TP_OPEN),
+        ("TP_STATUS", msg::TP_STATUS),
+        ("TP_READ", msg::TP_READ),
+        ("TP_DATA", msg::TP_DATA),
+        ("TP_CLOSE", msg::TP_CLOSE),
     ] {
         assert_eq!(message(&protocol, name)["id"], id as u64, "{name}");
         assert_eq!(msg::name(id), Some(name));
@@ -71,7 +85,15 @@ fn matches_protocol_json() {
     ] {
         assert_eq!(enum_value(&protocol, "ErrorCode", key), value as u64, "ErrorCode.{key}");
     }
-    for (key, value) in [("PADS", caps::PADS), ("LEDS", caps::LEDS), ("JOG", caps::JOG), ("DISPLAY", caps::DISPLAY), ("SD", caps::SD), ("DIN_MIDI", caps::DIN_MIDI)] {
+    for (key, value) in [
+        ("PADS", caps::PADS),
+        ("LEDS", caps::LEDS),
+        ("JOG", caps::JOG),
+        ("DISPLAY", caps::DISPLAY),
+        ("SD", caps::SD),
+        ("DIN_MIDI", caps::DIN_MIDI),
+        ("PROJECT_IMPORT", caps::PROJECT_IMPORT),
+    ] {
         assert_eq!(enum_value(&protocol, "Caps", key), value as u64, "Caps.{key}");
     }
     assert_eq!(enum_value(&protocol, "FileKind", "FIRMWARE"), file_kind::FIRMWARE as u64);
@@ -101,8 +123,35 @@ fn matches_protocol_json() {
     ] {
         assert_eq!(enum_value(&protocol, "FileError", key), value as u64, "FileError.{key}");
     }
+    for (key, value) in [("WORKSPACE", import_list_flags::WORKSPACE), ("NO_CARD", import_list_flags::NO_CARD)] {
+        assert_eq!(enum_value(&protocol, "ImportListFlags", key), value as u64, "ImportListFlags.{key}");
+    }
+    for (key, value) in [("CLOSED", import_state::CLOSED), ("OPEN", import_state::OPEN), ("ERROR", import_state::ERROR)] {
+        assert_eq!(enum_value(&protocol, "ImportState", key), value as u64, "ImportState.{key}");
+    }
+    for (key, value) in [
+        ("NONE", import_error::NONE),
+        ("NO_CARD", import_error::NO_CARD),
+        ("NOT_FOUND", import_error::NOT_FOUND),
+        ("UNREADABLE", import_error::UNREADABLE),
+        ("BUSY", import_error::BUSY),
+    ] {
+        assert_eq!(enum_value(&protocol, "ImportError", key), value as u64, "ImportError.{key}");
+    }
+    for (key, value) in [("INFO", import_kind::INFO), ("PATTERN", import_kind::PATTERN), ("INSTRUMENT", import_kind::INSTRUMENT), ("SAMPLE", import_kind::SAMPLE)] {
+        assert_eq!(enum_value(&protocol, "ImportKind", key), value as u64, "ImportKind.{key}");
+    }
+    for (key, value) in [
+        ("OK", import_read_status::OK),
+        ("NOT_OPEN", import_read_status::NOT_OPEN),
+        ("NO_SUCH_ITEM", import_read_status::NO_SUCH_ITEM),
+        ("READ_ERROR", import_read_status::READ_ERROR),
+        ("BAD_OFFSET", import_read_status::BAD_OFFSET),
+    ] {
+        assert_eq!(enum_value(&protocol, "ImportReadStatus", key), value as u64, "ImportReadStatus.{key}");
+    }
     // Every enum the module has, completely: a key added to protocol.json needs the script.
-    for (name, count) in [("TransportFlags", 6), ("ByeReason", 4), ("ErrorCode", 7), ("Caps", 6), ("FileKind", 1), ("FileAction", 2), ("FileState", 6), ("FileError", 9)] {
+    for (name, count) in [("TransportFlags", 6), ("ByeReason", 4), ("ErrorCode", 7), ("Caps", 7), ("FileKind", 1), ("FileAction", 2), ("FileState", 6), ("FileError", 9), ("ImportListFlags", 2), ("ImportState", 3), ("ImportError", 5), ("ImportKind", 4), ("ImportReadStatus", 5)] {
         assert_eq!(protocol["enums"][name].as_object().unwrap().len(), count, "{name}: run scripts/polyend-protocol-rs.py");
     }
 }

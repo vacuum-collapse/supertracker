@@ -1,5 +1,5 @@
 //! The payloads the Rust side encodes or decodes itself: the session messages, `TRANSPORT` and
-//! `METERS`. Every other message is made and read by the page (`ui/polyend-*.js`) and passes
+//! `METERS` (the project import's `TP_*` messages are in [`crate::import`]). Every other message is made and read by the page (`ui/polyend-*.js`) and passes
 //! through the service as bytes. Field layouts are those of `docs/polyend/protocol.json`
 //! ([`LAYOUTS`] is checked against it).
 
@@ -16,6 +16,14 @@ pub const LAYOUTS: &[(&str, &[(&str, &str)])] = &[
     ("BYE", &[("reason", "u8")]),
     ("TRANSPORT", &[("flags", "u8"), ("patternId", "u16"), ("row", "u16"), ("songSlot", "u16"), ("queuedPattern", "u16"), ("bpm100", "u32"), ("seconds10", "u32")]),
     ("METERS", &[("masterL", "u8"), ("masterR", "u8"), ("trackStart", "u16"), ("peaks", "bytes")]),
+    // Project import (`crate::import`).
+    ("TP_LIST_REQ", &[("start", "u16")]),
+    ("TP_LIST", &[("start", "u16"), ("total", "u16"), ("flags", "u8"), ("names", "str[]")]),
+    ("TP_OPEN", &[("name", "str")]),
+    ("TP_STATUS", &[("state", "u8"), ("error", "u8"), ("detail", "u16")]),
+    ("TP_READ", &[("req", "u16"), ("kind", "u8"), ("index", "u16"), ("offset", "u32")]),
+    ("TP_DATA", &[("req", "u16"), ("kind", "u8"), ("index", "u16"), ("offset", "u32"), ("total", "u32"), ("status", "u8"), ("data", "bytes")]),
+    ("TP_CLOSE", &[]),
 ];
 
 /// The most track peaks one `METERS` carries.

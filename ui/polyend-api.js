@@ -11,6 +11,7 @@
     switch (type) {
       case 'polyend.status': PT.status(payload || {}); paintSettings(); return;
       case 'polyend.firmware': firmwareEvent(payload || {}); return;
+      case 'polyend.importProgress': window.STPolyendImport?.progress(payload || {}); return;
       case 'polyend.frames':
         // Frames of an earlier link session describe a device cache that no longer exists.
         if (payload?.session !== undefined && session.id !== null && payload.session !== session.id) return;

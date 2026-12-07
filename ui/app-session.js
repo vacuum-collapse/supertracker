@@ -420,7 +420,7 @@
   }
 
   Object.assign(app, {
-    acceptProject, scheduleAutosave, settleRecordedAutomation, captureNativeEdits, projectAction,
+    acceptProject, scheduleAutosave, settleRecordedAutomation, captureNativeEdits, projectAction, replaceSession,
     midiFileAction, quitBlocker, flushEditsForQuit, hostQuitRequested
   });
 })();

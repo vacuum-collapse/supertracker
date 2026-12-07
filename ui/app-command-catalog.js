@@ -31,6 +31,7 @@
       ['open', 'Open project…', '⌘O'], ['save', 'Save project', '⌘S'], ['saveAs', 'Save project as…', '⌘⇧S'],
       ['export', 'Export song, pattern or stems…', '⌘⇧E', ['export audio', 'render audio', 'render stems']],
       ['importMIDI', 'Import MIDI file…', ''], ['exportMIDI', 'Export song as MIDI…', ''],
+      ['importPolyendProject', 'Import Project from Polyend Tracker…', '', ['polyend', 'tracker', 'sd card', 'import project', 'hardware', 'ptf', 'convert']],
       ['pluginRecovery', 'Review interrupted plug-ins', ''], ['relinkMedia', 'Relink missing project media…', ''],
       ['lineInputs', 'Line inputs · route hardware to tracks…', '',
           ['line in', 'multiple inputs', 'audio input', 'hardware return']],

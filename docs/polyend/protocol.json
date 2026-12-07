@@ -1,7 +1,7 @@
 {
   "name": "stc",
   "title": "SuperTracker <-> Polyend Tracker controller link",
-  "version": { "major": 1, "minor": 6 },
+  "version": { "major": 1, "minor": 7 },
   "limits": {
     "maxPayload": 2048,
     "trackWindow": 16,
@@ -33,7 +33,8 @@
     "fileChunk": 1024,
     "fileWindow": 8,
     "fileMaxSize": 4194304,
-    "fileName": 31
+    "fileName": 31,
+    "importChunk": 1024
   },
   "wire": {
     "frame": "COBS( msgId:u8 | seq:u8 | payload | crc16:u16le ) 0x00",
@@ -60,7 +61,7 @@
     },
     "KeyState": { "RELEASE": 0, "PRESS": 1, "HOLD": 2 },
     "Mods": { "SHIFT": 1, "REC": 2, "PATTERN": 4, "NOTE": 8, "INSTR": 16, "FX1": 32, "FX2": 64, "EDIT": 128 },
-    "Caps": { "PADS": 1, "LEDS": 2, "JOG": 4, "DISPLAY": 8, "SD": 16, "DIN_MIDI": 32 },
+    "Caps": { "PADS": 1, "LEDS": 2, "JOG": 4, "DISPLAY": 8, "SD": 16, "DIN_MIDI": 32, "PROJECT_IMPORT": 64 },
     "ErrorCode": { "CRC": 1, "FRAMING": 2, "SEQUENCE": 3, "UNKNOWN_MESSAGE": 4, "BAD_PAYLOAD": 5, "VERSION": 6, "OVERFLOW": 7 },
     "ByeReason": { "QUIT": 0, "DISABLED": 1, "POWER_OFF": 2, "FIRMWARE_UPDATE": 3 },
     "ProjectFlags": {
@@ -112,6 +113,11 @@
     "FileAction": { "STORE": 0, "FLASH": 1 },
     "FileState": { "READY": 0, "PROGRESS": 1, "STORED": 2, "FLASHING": 3, "ERROR": 4, "CANCELLED": 5 },
     "FileError": { "NONE": 0, "NO_CARD": 1, "BAD_NAME": 2, "WRITE": 3, "CRC": 4, "BUSY": 5, "TOO_LARGE": 6, "SEQUENCE": 7, "NOT_FIRMWARE": 8 },
+    "ImportListFlags": { "WORKSPACE": 1, "NO_CARD": 2 },
+    "ImportState": { "CLOSED": 0, "OPEN": 1, "ERROR": 2 },
+    "ImportError": { "NONE": 0, "NO_CARD": 1, "NOT_FOUND": 2, "UNREADABLE": 3, "BUSY": 4 },
+    "ImportKind": { "INFO": 1, "PATTERN": 2, "INSTRUMENT": 3, "SAMPLE": 4 },
+    "ImportReadStatus": { "OK": 0, "NOT_OPEN": 1, "NO_SUCH_ITEM": 2, "READ_ERROR": 3, "BAD_OFFSET": 4 },
     "MeterSource": { "NONE": 65535, "MASTER_LEFT": 65520, "MASTER_RIGHT": 65521 },
     "MarkerKind": { "START": 1, "END": 2, "LOOP_START": 3, "LOOP_END": 4, "SEL_START": 5, "SEL_END": 6, "PLAYHEAD": 7, "SLICE": 8, "SLICE_SELECTED": 9, "GRAIN": 10 },
     "ToastKind": { "INFO": 0, "ERROR": 1, "PROGRESS": 2, "HIDE": 3 },
@@ -224,6 +230,14 @@
     { "id": 113, "name": "FILE_DATA", "dir": "h2d", "fields": [ ["offset", "u32"], ["data", "bytes"] ] },
     { "id": 114, "name": "FILE_END", "dir": "h2d", "fields": [ ["action", "u8"] ] },
     { "id": 115, "name": "FILE_ABORT", "dir": "h2d", "fields": [] },
-    { "id": 116, "name": "FILE_STATUS", "dir": "d2h", "fields": [ ["state", "u8"], ["error", "u8"], ["received", "u32"] ] }
+    { "id": 116, "name": "FILE_STATUS", "dir": "d2h", "fields": [ ["state", "u8"], ["error", "u8"], ["received", "u32"] ] },
+
+    { "id": 120, "name": "TP_LIST_REQ", "dir": "h2d", "fields": [ ["start", "u16"] ] },
+    { "id": 121, "name": "TP_LIST", "dir": "d2h", "fields": [ ["start", "u16"], ["total", "u16"], ["flags", "u8"], ["names", "str[]"] ] },
+    { "id": 122, "name": "TP_OPEN", "dir": "h2d", "fields": [ ["name", "str"] ] },
+    { "id": 123, "name": "TP_STATUS", "dir": "d2h", "fields": [ ["state", "u8"], ["error", "u8"], ["detail", "u16"] ] },
+    { "id": 124, "name": "TP_READ", "dir": "h2d", "fields": [ ["req", "u16"], ["kind", "u8"], ["index", "u16"], ["offset", "u32"] ] },
+    { "id": 125, "name": "TP_DATA", "dir": "d2h", "fields": [ ["req", "u16"], ["kind", "u8"], ["index", "u16"], ["offset", "u32"], ["total", "u32"], ["status", "u8"], ["data", "bytes"] ] },
+    { "id": 126, "name": "TP_CLOSE", "dir": "h2d", "fields": [] }
   ]
 }

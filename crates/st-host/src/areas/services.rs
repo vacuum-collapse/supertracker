@@ -122,8 +122,7 @@ pub fn install(
         Some(midi) => Some(super::midi::install(commands, session, settings, events.clone(), audio, midi)?),
         None => None,
     };
-    let _ = support;
-    let polyend = options.polyend.as_ref().map(|polyend| super::polyend::install(commands, session, settings, events.clone(), audio, polyend));
+    let polyend = options.polyend.as_ref().map(|polyend| super::polyend::install(commands, session, settings, events.clone(), audio, support, polyend));
     let agent = options.agent.as_ref().map(|agent| super::agent::install(commands, session, settings, events, agent));
     if let Some(agent) = &agent {
         let agent = agent.clone();

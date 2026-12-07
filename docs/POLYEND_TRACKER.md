@@ -763,9 +763,10 @@ input gain** (SuperTracker records at unity); no radio; no Auto Name.
 
 | Page | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
-| File | New / Project | Open | Import / MIDI | Save | Save As | Export | | |
+| File | New / Project | Open | Import / MIDI | Save | Save As | Export | Import / from card (firmware 0.2.0, Original Tracker) | |
 | File - Open Project | Browse / on Mac | (list "Recent" over 1-3) | | (list "Templates" over 4-6) | | | Cancel | Open |
 | File - Export | Export / Song | Export / Song Stems | Export / Pattern | Export / Patt Stems | Export / MIDI | | | Back |
+| File - Import from card | (list "Projects on the card" over 1-3) | | | | | | Cancel | Import |
 
 - The text box shows the project's name, its file (or "not known on the Tracker"), unsaved changes, tempo and
   counts. The File key always opens the main page.
@@ -778,6 +779,69 @@ input gain** (SuperTracker records at unity); no radio; no Auto Name.
   next to the known project file; without one the Mac's export window asks first. Section 7 explains why.
 - Different from stock: Import is MIDI (not .mod / .it); Export has MIDI instead of .it and Samples; the Open
   browser has no SD card list, no Delete or New Folder.
+- **Import / from card** reads a project of the stock firmware from the Tracker's SD card (5.9.1).
+
+### 5.9.1 Import a project from the Tracker's card
+
+The Tracker can read a project that the stock firmware saved on its SD card and send it to SuperTracker, which
+turns it into a new, unsaved session. The card is not changed. This needs controller firmware 0.2.0 or later on
+an **Original Tracker**. The Tracker+ and Tracker Mini builds do not offer it, and synth instruments of the
+Tracker+ and the Tracker Mini are not supported.
+
+**From the Tracker:** File, then **Import / from card** (button 7). The page lists the projects on the card, with
+"Last open project" first when the card holds the working copy of the project that was open last in the stock
+firmware. Choose one with the jog wheel and press **Import** (8) or Insert. The Tracker shows the progress, with
+Cancel on button 8, and ends with the toast "Imported. Conversion is not exact."
+
+**From the app:** File › **Import Project from Polyend Tracker…**, or the same command in the palette
+(`Cmd+K`). A dialog lists the same projects; **Import** starts, and the progress dialog has Cancel.
+
+Either way, unsaved changes are asked about first (Save, Discard, Cancel), as before New and Open. The samples
+arrive over USB, so a project with long samples takes a while.
+
+**The conversion is not exact.** After every import the app shows this notice:
+
+> **Imported from a Polyend Tracker project.** The conversion is not exact: SuperTracker's audio engine is not
+> the Tracker's, so levels, filters, envelopes, delay and reverb will sound close but not the same. Synth
+> instruments of the Tracker+ and the Tracker Mini are not supported.
+
+Below it the app lists what it left out or only approximated in this project: effects by their name and how often
+they occur, unsupported instruments, missing samples, and anything the Tracker could not describe.
+
+What is converted:
+
+| In the Tracker project | In SuperTracker |
+|---|---|
+| Tempo, swing, rows per beat | Tempo, swing, rows per beat |
+| Tracks, their names, levels and mutes | One track each. A fader at 0 dB on the Tracker is a fader at 0 dB in SuperTracker |
+| Patterns, their lengths, the song order | Patterns named by their Tracker number, the song sequence. A Break pattern effect ends the pattern at its row |
+| Delay and reverb settings | The send delay (time or tempo division, feedback, ping-pong, its filter as the tone, the return level) and reverb (size, damping, pre-delay, the return level). A return at 0 dB is SuperTracker's default return level |
+| Sample instruments | Sampler instruments: play mode, start, end and loop points, level, pan, tune, the volume envelope, the filter with its envelope, up to two LFOs, overdrive, bit depth |
+| Slice, wavetable and granular instruments | The sampler's Slice, Wavetable and Granular modes with the slice points, the wavetable window and position, the grain length, position, shape and direction |
+| MIDI instruments | External MIDI instruments on the same channel; their notes get the channel's velocity. Choose the MIDI output yourself |
+| Notes, note off, cut | Notes without a gate, OFF, CUT. A fade is an OFF |
+| Volume | The velocity of the note. The Tracker's volume takes the place of the instrument's level, so the velocity is the volume relative to that level. Louder than velocity 127 allows, or changed while the note sounds: the instrument's level follows in an automation lane until the next note |
+| Chance, roll, micro-move, reverse, sample position, slice, glide | The step effects probability, ratchet, microtiming, reverse, offset, slice, glide on the same row |
+| Gate length | The note's gate |
+| Pan, tune, finetune, filter cutoff, resonance, delay and reverb send, overdrive, bit depth, wavetable and granular position | An automation lane with steps (instrument pan, tune, cutoff and so on). It has the effect's value, in place of the instrument's own, from the effect's row until the Tracker drops it: at the next note of the track, or where another effect or Effect off takes its column. From there it has the playing instrument's own value again |
+
+A Tracker effect holds until the next note. SuperTracker's step effects for pan, pitch, cutoff, resonance and the
+sends last one row, so a lane is what keeps a long note sounding as on the Tracker. Look for these effects in
+the Automation view, not in the effect columns. A roll also holds until the next note, as SuperTracker's ratchet
+does; where the Tracker ends it earlier, the import writes a ratchet of 1 on that row.
+
+What is not converted, and listed in the notice when a project uses it: tempo and swing effects, the LFO rate
+effects, the random effects, the MIDI effects, a roll slower than one hit a row, a filter effect of another type
+than the instrument's filter, chance, micro-move, glide and gate length on a step without a note, envelopes on
+anything but volume and cutoff, a third LFO, the delay and hold stages of an envelope, an instrument's glide
+time. A backward loop plays as a ping-pong loop. Glide takes the interval from the previous note, not the time. A
+volume that needs more than twice the instrument's level plays at that highest level. A step holds two effects:
+if a "slice" instrument's selected slice does not fit on a step that already has two, it is left out there and
+counted.
+
+The samples are written as WAV files into `Polyend Imports` in SuperTracker's support folder, one folder per
+import. Save the session: Save copies them into the project's media folder like any other sample. The folders
+in `Polyend Imports` are not removed by the app; delete them when the sessions made from them are saved.
 
 ### 5.10 Master (Master key)
 
@@ -962,6 +1026,9 @@ an answer. Different from stock: no "Auto Name" button.
 
 **Listed as not verified on hardware when this was written (before the firmware ran on a Tracker; not re-checked item by item):**
 
+- Importing a project from the Tracker's card (5.9.1): tested with a scripted device and hand-written project
+  descriptions only; not yet tried on a real Tracker, and no converted project was compared by ear with the
+  Tracker playing it.
 - The firmware update over USB (3.6): the host half is tested against an in-memory device only; firmware 0.1.1,
   which has the device half, has not run on a Tracker yet.
 - The boot loader accepting this image, and the start after it. The image uses the CE vector table, flash
@@ -1066,7 +1133,8 @@ There is no traffic recorder in the app.
 | Firmware protocol copy | `controller/protocol/protocol.json` (checked against this repository's `docs/polyend/protocol.json`) |
 | Native link | `crates/st-polyend`, `crates/st-host/src/areas/polyend.rs` (Appendix A) |
 | Page logic | `ui/polyend-protocol.js` (generated), `ui/polyend-core.js`, `ui/polyend-pattern.js`, `ui/polyend-song.js`, `ui/polyend-pages.js`, `ui/polyend-pages-*.js`, `ui/polyend-api.js` |
-| Docs | `docs/polyend/PROTOCOL.md`, `protocol.json`, `PAGES.md`, `golden-frames.json` |
+| Project import | `crates/st-polyend/src/import.rs` (reading the card over the link), `ui/polyend-import.js` (the conversion, the dialogs), `docs/polyend/PROJECT_IMPORT.md` (the description the Tracker sends) |
+| Docs | `docs/polyend/PROTOCOL.md`, `protocol.json`, `PAGES.md`, `PROJECT_IMPORT.md`, `golden-frames.json` |
 
 ### Tests
 
@@ -1196,6 +1264,9 @@ Without an audio engine, a stopped `TRANSPORT` (pattern 0, nothing queued) is se
 | `polyend.status` | `{}` | status |
 | `polyend.send` | `{frames: ["<hex of msgId + payload>", …]}` | `{queued: n}` |
 | `polyend.firmwareUpdate` | `{path?: string, flash?: bool}`. `path`: a `.ptf` file, or a folder (its newest controller firmware for the connected model: `PolyendTracker_STC_*.ptf`, `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`); absent: the setting `firmwareDir`. A file named for another Tracker than the connected one, and any file for a device whose `fwVersion` names no model, is refused. `flash` (default `true`): start the Tracker's update once the file is stored. `~/` is expanded | `{started: true, name, size, path}` once the file and the session are checked; the transfer then runs on the service's threads (`polyend.firmware` events) |
+| `polyend.projects` | `{}` | `{supported, card, workspace, projects: [name], message?}`: the projects on the Tracker's card. `workspace`: the card also holds the working copy of the project that was open last. `supported: false` with a `message` for a device without `Caps.PROJECT_IMPORT` |
+| `polyend.importProject` | `{name?: string}`. Empty or absent: the working copy | `{name, info, patterns, instruments, folder, files, missing, problems}` once the whole project is read ([polyend/PROJECT_IMPORT.md](polyend/PROJECT_IMPORT.md)). Its samples are WAV files in `Polyend Imports` in the support folder. Progress in `polyend.importProgress` |
+| `polyend.importCancel` | `{}` | `{cancelled: bool}`. The running `polyend.importProject` answers with an error and removes what it wrote |
 | `polyend.firmwareAbort` | `{}` | `{aborted: true, name}`. Sends `FILE_ABORT`, or cancels the Tracker's countdown; `polyend.firmware` then reports `cancelled`. Refused when nothing runs or the Tracker is already updating |
 
 `configure`, `connect`, `disconnect` and `firmwareUpdate` (it reads the file) are blocking commands. `configure {enabled: false}` and `disconnect`
@@ -1254,7 +1325,7 @@ The status has this shape:
 | `polyend.frames` | `{session, frames: ["<hex of msgId + payload>", …]}` |
 
 `polyend.frames` carries every message the device sent except `HELLO_ACK` and `PONG` (and `FILE_STATUS` while a
-firmware transfer runs: the host consumes those), so `ERROR`, `RESYNC`, `LOG` and `BYE` arrive too. All frames
+firmware transfer runs, and the project import's `TP_LIST`, `TP_STATUS` and `TP_DATA`: the host consumes those), so `ERROR`, `RESYNC`, `LOG` and `BYE` arrive too. All frames
 decoded from one read come in one event, in order. `seq` and the CRC are not included.
 
 | Event | Payload |
@@ -1265,6 +1336,27 @@ decoded from one read come in one event, in order. `seq` and the CRC are not inc
 (`FILE_END` sent), `stored`, then with `flash` `flashing` and `done` (with `device`, once the Tracker is back with
 its new firmware), without `flash` `done` right after `stored`. It ends with `error` (`error` says why) or
 `cancelled` (`reason`) instead when that happens.
+
+| Event | Payload |
+|---|---|
+| `polyend.importProgress` | `{phase, done, total, name, error?}` |
+
+`phase` is, in order: `open`, `info`, `patterns` and `instruments` (`done` of `total` items), `samples` (`done` of
+`total` bytes, at most 10 a second), `done`. It ends with `cancelled` or `error` (`error` says why) instead when
+that happens.
+
+### Project import over the link
+
+`polyend.importProject` runs on the thread of its request. It sends `TP_OPEN`, then reads `INFO`, every `PATTERN`,
+every `INSTRUMENT` and every `SAMPLE` with `TP_READ`, four slices of at most 1024 bytes at a time, and sends
+`TP_CLOSE` whatever the outcome. A slice that is not answered within 3 s, or answered `READ_ERROR`, is asked for
+again, three times; after that the import fails with a sentence that names the item. Answers may arrive in any
+order and more than once. The sizes are checked: an item larger than its limit (512 MB for a sample), a slice
+longer than 1024 bytes or past the end of its item, and an item whose size changes between slices stop the import.
+A `PATTERN` of another version than 1, or an `INSTRUMENT` that is not JSON, is left out and named in `problems`.
+A `SAMPLE` that is not a RIFF/WAVE file is not written, and its instrument is listed in `missing`. The requests go
+through the same queue as the page's frames, a few bytes each, so `TRANSPORT` and `METERS` keep going out. One
+import runs at a time, and none while a firmware transfer runs (and no firmware transfer during an import).
 
 ### Firmware update over the link
 
@@ -1305,6 +1397,8 @@ TMPDIR=/private/tmp SUPERTRACKER_AUDIO_DEVICE=null cargo test -p st-host --test 
 | `crates/st-polyend/tests/session.rs` | Against `st_polyend::fake`: off by default, session start, explicit port, probing, no device, version mismatch, ping timeout and reconnect, `RESYNC` and bad frames, ordering and `seq`, `maxPayload`, fast-path coalescing, frame batching, `BYE` on disconnect, disable and shutdown, unplug and replug |
 | `crates/st-polyend/tests/pty.rs` | The real termios transport against a device played behind a pseudo terminal |
 | `crates/st-polyend/tests/firmware.rs` | Firmware update against the fake device's file half: Store and Flash, chunk sizes and offsets, the window and ack-driven sending, every device error, the local checks, stall and `FILE_ABORT`, `polyend.firmwareAbort` and the countdown, a lost connection and `RESYNC`, the expected end of the session and `done` with the new version, a device that does not come back, page traffic interleaved, the newest file of a folder and the setting, a 900 KB file |
+| `crates/st-polyend/src/import.rs` (unit tests), `crates/st-polyend/tests/import.rs` | The project import: the `TP_*` layouts, the item reader (slices out of order, repeated, late, `READ_ERROR`, sizes, short slices), step data, the WAV check; against the fake device's card: the list in parts, a whole project with its samples, a device without the capability, errors of `TP_OPEN`, cancel, one at a time, the session ending in the middle |
+| `tests/polyend_import_tests.js` | The page: the conversion of a description to a project with its report (every rule, odd input), the dialog flow of the palette command, "Import from card" on the File page |
 | `tests/polyend_firmware_tests.js` | The page: `polyend.firmware` as toasts (not mirrored to the device), the palette command and the settings button, `STPolyend.updateFirmware`, the agent methods `polyendFirmwareUpdate` and `polyendStatus` |
 | `crates/st-host/tests/polyend.rs` | Through the bridge, with the engine on the null device |
 
@@ -1318,6 +1412,9 @@ No controller was connected, so none of this has run against the real firmware o
 - The firmware update over the link: no firmware with the device half (0.1.1) has run yet. The timeouts, the
   acknowledgement per chunk, the error forms and the end of the session after `FLASHING` are what the fake device
   does, written from PROTOCOL.md; the real throughput is unknown.
+- The project import: no firmware with the device half (0.2.0) has run against this host yet. The waits, the four
+  slices at a time and the checks are what the fake device does, written from PROJECT_IMPORT.md; the real
+  throughput is unknown.
 - `TIOCEXCL` on a real `cu.usbmodem` port. Pseudo terminals ignore it.
 - Real throughput, latency, and the behaviour of the 4096-frame queue under load.
 - The probe fallback on a machine without `ioreg`.

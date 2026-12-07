@@ -27,6 +27,14 @@
 //! `BYE FIRMWARE_UPDATE`, or the port going away) is expected: the status shows
 //! `state: "updating"` without an error while the service looks for the device as usual, and the
 //! first session after it reports the new firmware (`polyend.firmware` `done`).
+//!
+//! # Project import
+//!
+//! [`PolyendService::projects`] and [`PolyendService::import_project`] run on the caller's thread
+//! (a worker thread of the host): they queue their `TP_*` requests like the page's frames and wait
+//! for the answers, which the reading thread hands over (`TP_LIST`, `TP_STATUS` and `TP_DATA` never
+//! reach the page). One runs at a time, and not beside a firmware transfer. The requests are a
+//! few bytes each, so `TRANSPORT` and `METERS` go out as always ([`crate::import`]).
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -41,7 +49,8 @@ use serde_json::{json, Value};
 
 use crate::firmware::{self, Effects, FirmwareAction, FirmwareStarted, FirmwareUpdate, Timings, Transfer};
 use crate::framing::{encode, to_hex, Decoder};
-use crate::ids::{bye_reason, msg, MAX_PAYLOAD, PROTO_MAJOR};
+use crate::ids::{bye_reason, caps, msg, MAX_PAYLOAD, PROTO_MAJOR};
+use crate::import::{self, ImportTimings, Wire};
 use crate::messages::{self, DeviceInfo, Meters, TransportState};
 use crate::model::{Identity, Model};
 use crate::serial::is_usb_modem;
@@ -189,6 +198,9 @@ pub struct PolyendOptions {
     /// How long the port is left alone after the device said `BYE FIRMWARE_UPDATE`, so the boot
     /// loader can take over the USB connection (2 s).
     pub update_settle: Duration,
+    /// The waits of a project import (list 3 s, open 20 s, a slice 3 s and 3 more tries, 4 slices
+    /// at once).
+    pub import: ImportTimings,
 }
 
 impl PolyendOptions {
@@ -221,6 +233,7 @@ impl PolyendOptions {
             firmware: Timings::default(),
             update_timeout: Duration::from_secs(180),
             update_settle: Duration::from_secs(2),
+            import: ImportTimings::default(),
         }
     }
 }
@@ -270,6 +283,26 @@ struct Updating {
     since: Instant,
 }
 
+/// The project import that runs (or the listing of the card), and the device's answers for it.
+#[derive(Default)]
+struct ImportBox {
+    /// A listing or an import runs: `TP_*` answers are kept for it.
+    busy: bool,
+    /// `polyend.importCancel` was asked for.
+    cancel: bool,
+    /// The `TP_LIST`, `TP_STATUS` and `TP_DATA` frames that arrived, in order.
+    frames: VecDeque<(u8, Vec<u8>)>,
+}
+
+/// Payload of `polyend.importProject`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ImportProject {
+    /// A name from `polyend.projects`; empty or absent: the working copy of the project that
+    /// was open last in the stock firmware.
+    pub name: String,
+}
+
 #[derive(Default)]
 struct Link {
     writer: Option<Box<dyn PortWriter>>,
@@ -286,6 +319,8 @@ struct Shared {
     out_changed: Condvar,
     link: Mutex<Link>,
     firmware: Mutex<Firmware>,
+    import: Mutex<ImportBox>,
+    import_changed: Condvar,
     stopping: AtomicBool,
 }
 
@@ -293,9 +328,11 @@ struct Shared {
 ///
 /// Events: `polyend.status` ([`Status`], on every change) and `polyend.frames`
 /// (`{session, frames: [hex]}`: the messages the device sent, `msgId` and payload as lowercase
-/// hex, all those of one read in one event; `HELLO_ACK` and `PONG` are kept here, and
-/// `FILE_STATUS` while a firmware transfer runs) and `polyend.firmware` (the transfer's progress:
-/// `{state, name, flash, sent, total, percent, error?, reason?, device?}`).
+/// hex, all those of one read in one event; `HELLO_ACK` and `PONG` are kept here, `FILE_STATUS`
+/// while a firmware transfer runs, and the project import's `TP_LIST`, `TP_STATUS` and `TP_DATA`
+/// always), `polyend.firmware` (the transfer's progress:
+/// `{state, name, flash, sent, total, percent, error?, reason?, device?}`) and
+/// `polyend.importProgress` (`{phase, done, total, name, error?}`).
 pub struct PolyendService {
     shared: Arc<Shared>,
     threads: Mutex<Vec<JoinHandle<()>>>,
@@ -314,6 +351,8 @@ impl PolyendService {
                 out_changed: Condvar::new(),
                 link: Mutex::new(Link::default()),
                 firmware: Mutex::new(Firmware::default()),
+                import: Mutex::new(ImportBox::default()),
+                import_changed: Condvar::new(),
                 stopping: AtomicBool::new(false),
                 options,
             }),
@@ -352,6 +391,7 @@ impl PolyendService {
         self.shared.stopping.store(true, Ordering::SeqCst);
         self.shared.control_changed.notify_all();
         self.shared.out_changed.notify_all();
+        self.shared.import_changed.notify_all();
         let threads: Vec<JoinHandle<()>> = lock(&self.threads).drain(..).collect();
         for handle in threads {
             let _ = handle.join();
@@ -571,6 +611,9 @@ impl PolyendService {
             out.max_payload
         };
         let started = FirmwareStarted { started: true, name: file.name.clone(), size: file.data.len(), path: path.display().to_string() };
+        if lock(&self.shared.import).busy {
+            return Err(Error("A project is being imported from the Tracker's card. Wait until it is done, or cancel it.".into()));
+        }
         let mut slot = lock(&self.shared.firmware);
         if slot.transfer.is_some() {
             return Err(Error("A firmware transfer to the Tracker is already running.".into()));
@@ -601,6 +644,83 @@ impl PolyendService {
         }
     }
 
+    /// Starts a listing or an import: a session with a device that can do it, nothing else of the
+    /// kind running. `Ok(None)`: the device cannot (no `Caps.PROJECT_IMPORT`).
+    fn import_link(&self) -> Result<Option<ImportLink>, Error> {
+        const NOT_CONNECTED: &str = "No Polyend Tracker is connected. Connect it with USB and turn on its controller firmware first.";
+        let session = {
+            let control = lock(&self.shared.control);
+            if control.status.state.is_some() {
+                return Err(Error("The Tracker is updating its firmware. Wait until it is back.".into()));
+            }
+            match (&control.status.device, control.status.connected) {
+                (Some(device), true) if device.caps & caps::PROJECT_IMPORT == 0 => return Ok(None),
+                (Some(_), true) => control.status.session,
+                _ => return Err(Error(NOT_CONNECTED.into())),
+            }
+        };
+        let max_payload = {
+            let out = lock(&self.shared.out);
+            if out.active.is_none() {
+                return Err(Error(NOT_CONNECTED.into()));
+            }
+            out.max_payload
+        };
+        {
+            let slot = lock(&self.shared.firmware);
+            if slot.transfer.is_some() || slot.updating.is_some() {
+                return Err(Error("A firmware transfer to the Tracker is running. Import the project when it is done.".into()));
+            }
+        }
+        let mut import = lock(&self.shared.import);
+        if import.busy {
+            return Err(Error("The Tracker's card is already being read for an import. Wait until that is done, or cancel it.".into()));
+        }
+        *import = ImportBox { busy: true, cancel: false, frames: VecDeque::new() };
+        Ok(Some(ImportLink { shared: self.shared.clone(), session, max_payload }))
+    }
+
+    /// Command `polyend.projects`: the projects on the Tracker's card,
+    /// `{supported, card, workspace, projects: [name]}`. `workspace`: the card also holds the
+    /// working copy of the project that was open last in the stock firmware. A device that
+    /// cannot (firmware before 0.2.0, a Tracker+ or Mini): `supported: false` and a `message`.
+    pub fn projects(&self, _: serde::de::IgnoredAny) -> Result<Value, Error> {
+        match self.import_link()? {
+            Some(link) => import::list(&link, &self.shared.options.import),
+            None => Ok(json!({ "supported": false, "card": false, "workspace": false, "projects": [], "message": import::NOT_SUPPORTED })),
+        }
+    }
+
+    /// Command `polyend.importProject`: reads the project `name` (empty: the working copy) from
+    /// the Tracker's card and writes its samples as WAV files into a new folder under
+    /// `samples_base`. Returns the description for the page:
+    /// `{name, info, patterns, instruments, folder, files, missing, problems}`
+    /// ([`crate::import`]). Blocks until it is done; `polyend.importProgress` events
+    /// `{phase, done, total, name}` report it, and [`import_cancel`](Self::import_cancel) ends it.
+    pub fn import_project(&self, name: &str, samples_base: &Path) -> Result<Value, Error> {
+        let Some(link) = self.import_link()? else { return Err(Error(import::NOT_SUPPORTED.into())) };
+        (self.shared.options.log)(&format!("importing {} from the Tracker's card", if name.is_empty() { "the working copy".to_string() } else { format!("\"{name}\"") }));
+        let result = import::import(&link, &self.shared.options.import, name, samples_base);
+        if let Err(error) = &result {
+            (self.shared.options.log)(&format!("project import: {error}"));
+            link.progress(json!({ "phase": if lock(&self.shared.import).cancel { "cancelled" } else { "error" }, "done": 0, "total": 0, "name": name, "error": error.0 }));
+        }
+        result
+    }
+
+    /// Command `polyend.importCancel`: ends the import that runs; its `polyend.importProject`
+    /// answers with an error. `{cancelled}`: whether one was running.
+    pub fn import_cancel(&self, _: serde::de::IgnoredAny) -> Result<Value, Error> {
+        let mut import = lock(&self.shared.import);
+        let running = import.busy;
+        if running {
+            import.cancel = true;
+        }
+        drop(import);
+        self.shared.import_changed.notify_all();
+        Ok(json!({ "cancelled": running }))
+    }
+
     /// Waits (up to two seconds) until the reading thread has closed the port.
     fn wait_closed(&self) {
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -621,7 +741,89 @@ impl Drop for PolyendService {
     }
 }
 
+/// The session's side of an import ([`Wire`]). Dropping it ends the import's claim on the answers.
+struct ImportLink {
+    shared: Arc<Shared>,
+    session: u32,
+    max_payload: usize,
+}
+
+impl Drop for ImportLink {
+    fn drop(&mut self) {
+        *lock(&self.shared.import) = ImportBox::default();
+    }
+}
+
+impl ImportLink {
+    /// Whether the session the import started in still runs.
+    fn alive(&self) -> Result<(), Error> {
+        let control = lock(&self.shared.control);
+        if control.status.connected && control.status.session == self.session && !control.shutdown {
+            Ok(())
+        } else {
+            Err(Error("The connection to the Tracker was lost during the import.".into()))
+        }
+    }
+}
+
+impl Wire for ImportLink {
+    fn send(&self, message: Vec<u8>) -> Result<(), Error> {
+        self.alive()?;
+        let mut out = lock(&self.shared.out);
+        if out.active.is_none() {
+            return Err(Error("The connection to the Tracker was lost during the import.".into()));
+        }
+        out.queue.push_back(message);
+        drop(out);
+        self.shared.out_changed.notify_all();
+        Ok(())
+    }
+
+    fn wait(&self, timeout: Duration) -> Result<Vec<(u8, Vec<u8>)>, Error> {
+        let deadline = Instant::now() + timeout;
+        let mut import = lock(&self.shared.import);
+        loop {
+            if import.cancel {
+                return Err(Error("The import was cancelled.".into()));
+            }
+            if !import.frames.is_empty() {
+                return Ok(import.frames.drain(..).collect());
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(Vec::new());
+            }
+            // The session is looked at now and then: its end does not signal this wait.
+            drop(import);
+            self.alive()?;
+            import = lock(&self.shared.import);
+            if import.cancel || !import.frames.is_empty() {
+                continue;
+            }
+            import = self.shared.import_changed.wait_timeout(import, left.min(Duration::from_millis(20))).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+        }
+    }
+
+    fn progress(&self, event: Value) {
+        (self.shared.options.events)("polyend.importProgress", event);
+    }
+
+    fn max_payload(&self) -> usize {
+        self.max_payload
+    }
+}
+
 impl Shared {
+    /// A `TP_LIST`, `TP_STATUS` or `TP_DATA` frame: kept for the import that runs, else dropped.
+    fn import_frame(&self, id: u8, payload: Vec<u8>) {
+        let mut import = lock(&self.import);
+        if import.busy {
+            import.frames.push_back((id, payload));
+            drop(import);
+            self.import_changed.notify_all();
+        }
+    }
+
     fn emit_status(&self, status: Status) {
         (self.options.events)("polyend.status", json!(status));
     }
@@ -1091,6 +1293,8 @@ fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, usb_
                         msg::HELLO_ACK => {}
                         // The transfer's own answers.
                         msg::FILE_STATUS if transfer => file.push((frame.msg_id, frame.payload)),
+                        // The project import's answers: never the page's.
+                        msg::TP_LIST | msg::TP_STATUS | msg::TP_DATA => shared.import_frame(frame.msg_id, frame.payload),
                         id => {
                             if id == msg::ERROR && transfer {
                                 file.push((id, frame.payload.clone()));

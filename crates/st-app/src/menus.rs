@@ -92,6 +92,7 @@ pub const MENUS: &[MenuSpec] = &[
             command("Rename Session…", "renameProject"),
             Separator,
             command("Import MIDI File…", "importMIDI"),
+            command("Import Project from Polyend Tracker…", "importPolyendProject"),
             command("Import Audio Clip…", "importAudio"),
             command("Load Sample…", "loadSample"),
             Separator,
@@ -308,7 +309,7 @@ mod tests {
         assert_eq!(titles, ["SuperTracker", "File", "Edit", "View", "Transport", "Pattern", "Track", "Instrument", "Window", "Help"]);
         assert_eq!(MENUS.iter().filter(|menu| menu.role == Role::Application).count(), 1);
         // The number of command items in the menu bar.
-        assert_eq!(commands().len(), 105);
+        assert_eq!(commands().len(), 106);
     }
 
     #[test]

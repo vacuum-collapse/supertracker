@@ -403,7 +403,7 @@ function harness({ scripts = [] } = {}) {
   win.document = doc;
   for (const file of ['app.js', 'note-repeat.js', 'pattern-tools.js', 'song-model.js', 'song-sequence.js', 'send-effects.js', 'plugin-pages.js', 'nks-controls.js',
     'instrument-effects.js', 'sampler.js', ...scripts,
-    'polyend-protocol.js', 'polyend-core.js', 'polyend-pattern.js', 'polyend-song.js', 'polyend-api.js', 'polyend-pages.js', ...pageScripts()]) web.load(context, file);
+    'polyend-protocol.js', 'polyend-core.js', 'polyend-pattern.js', 'polyend-song.js', 'polyend-api.js', 'polyend-import.js', 'polyend-pages.js', ...pageScripts()]) web.load(context, file);
   const advance = (ms = 0) => { const end = clock.now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const next = timers[0]; if (!next || next.at > end) break; timers.shift(); clock.now = Math.max(clock.now, next.at); next.fn(); } clock.now = end; };
   const h = { context, win, ST: win.ST, state: win.ST.state, app: win.STApp, PT: win.STPolyendParts, API: win.STPolyend, proto, calls, clock, advance, element, replies, sessionId: 0 };
   h.emit = (type, payload) => win.nativeEvent({ type, payload });

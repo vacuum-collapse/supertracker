@@ -4,7 +4,7 @@
 /// `version.major`: a device with another major version is refused.
 pub const PROTO_MAJOR: u8 = 1;
 /// `version.minor`.
-pub const PROTO_MINOR: u8 = 6;
+pub const PROTO_MINOR: u8 = 7;
 /// `limits.maxPayload`: the largest payload of one frame, in bytes.
 pub const MAX_PAYLOAD: usize = 2048;
 /// `limits.fileChunk`.
@@ -15,6 +15,10 @@ pub const FILE_WINDOW: usize = 8;
 pub const FILE_MAX_SIZE: usize = 4194304;
 /// `limits.fileName`.
 pub const FILE_NAME: usize = 31;
+/// `limits.importChunk`.
+pub const IMPORT_CHUNK: usize = 1024;
+/// `limits.maxListItemsPerMessage`.
+pub const MAX_LIST_ITEMS_PER_MESSAGE: usize = 24;
 
 /// Message ids (`messages[].id`).
 pub mod msg {
@@ -48,6 +52,20 @@ pub mod msg {
     pub const FILE_ABORT: u8 = 115;
     /// `FILE_STATUS` (d2h).
     pub const FILE_STATUS: u8 = 116;
+    /// `TP_LIST_REQ` (h2d).
+    pub const TP_LIST_REQ: u8 = 120;
+    /// `TP_LIST` (d2h).
+    pub const TP_LIST: u8 = 121;
+    /// `TP_OPEN` (h2d).
+    pub const TP_OPEN: u8 = 122;
+    /// `TP_STATUS` (d2h).
+    pub const TP_STATUS: u8 = 123;
+    /// `TP_READ` (h2d).
+    pub const TP_READ: u8 = 124;
+    /// `TP_DATA` (d2h).
+    pub const TP_DATA: u8 = 125;
+    /// `TP_CLOSE` (h2d).
+    pub const TP_CLOSE: u8 = 126;
 
     /// The names of the message ids above, for logs.
     pub fn name(id: u8) -> Option<&'static str> {
@@ -67,6 +85,13 @@ pub mod msg {
             FILE_END => Some("FILE_END"),
             FILE_ABORT => Some("FILE_ABORT"),
             FILE_STATUS => Some("FILE_STATUS"),
+            TP_LIST_REQ => Some("TP_LIST_REQ"),
+            TP_LIST => Some("TP_LIST"),
+            TP_OPEN => Some("TP_OPEN"),
+            TP_STATUS => Some("TP_STATUS"),
+            TP_READ => Some("TP_READ"),
+            TP_DATA => Some("TP_DATA"),
+            TP_CLOSE => Some("TP_CLOSE"),
             _ => None,
         }
     }
@@ -132,6 +157,8 @@ pub mod caps {
     pub const SD: u32 = 16;
     /// `Caps.DIN_MIDI`.
     pub const DIN_MIDI: u32 = 32;
+    /// `Caps.PROJECT_IMPORT`.
+    pub const PROJECT_IMPORT: u32 = 64;
 }
 
 /// Enum `FileKind`.
@@ -184,6 +211,64 @@ pub mod file_error {
     pub const SEQUENCE: u8 = 7;
     /// `FileError.NOT_FIRMWARE`.
     pub const NOT_FIRMWARE: u8 = 8;
+}
+
+/// Enum `ImportListFlags`.
+pub mod import_list_flags {
+    /// `ImportListFlags.WORKSPACE`.
+    pub const WORKSPACE: u8 = 1;
+    /// `ImportListFlags.NO_CARD`.
+    pub const NO_CARD: u8 = 2;
+}
+
+/// Enum `ImportState`.
+pub mod import_state {
+    /// `ImportState.CLOSED`.
+    pub const CLOSED: u8 = 0;
+    /// `ImportState.OPEN`.
+    pub const OPEN: u8 = 1;
+    /// `ImportState.ERROR`.
+    pub const ERROR: u8 = 2;
+}
+
+/// Enum `ImportError`.
+pub mod import_error {
+    /// `ImportError.NONE`.
+    pub const NONE: u8 = 0;
+    /// `ImportError.NO_CARD`.
+    pub const NO_CARD: u8 = 1;
+    /// `ImportError.NOT_FOUND`.
+    pub const NOT_FOUND: u8 = 2;
+    /// `ImportError.UNREADABLE`.
+    pub const UNREADABLE: u8 = 3;
+    /// `ImportError.BUSY`.
+    pub const BUSY: u8 = 4;
+}
+
+/// Enum `ImportKind`.
+pub mod import_kind {
+    /// `ImportKind.INFO`.
+    pub const INFO: u8 = 1;
+    /// `ImportKind.PATTERN`.
+    pub const PATTERN: u8 = 2;
+    /// `ImportKind.INSTRUMENT`.
+    pub const INSTRUMENT: u8 = 3;
+    /// `ImportKind.SAMPLE`.
+    pub const SAMPLE: u8 = 4;
+}
+
+/// Enum `ImportReadStatus`.
+pub mod import_read_status {
+    /// `ImportReadStatus.OK`.
+    pub const OK: u8 = 0;
+    /// `ImportReadStatus.NOT_OPEN`.
+    pub const NOT_OPEN: u8 = 1;
+    /// `ImportReadStatus.NO_SUCH_ITEM`.
+    pub const NO_SUCH_ITEM: u8 = 2;
+    /// `ImportReadStatus.READ_ERROR`.
+    pub const READ_ERROR: u8 = 3;
+    /// `ImportReadStatus.BAD_OFFSET`.
+    pub const BAD_OFFSET: u8 = 4;
 }
 
 #[cfg(test)]

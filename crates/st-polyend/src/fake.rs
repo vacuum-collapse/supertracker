@@ -9,6 +9,10 @@
 //! CRC-32 and Intel HEX at `FILE_END`, answers `STORED` or an error, and for FLASH counts down,
 //! sends `FLASHING` and `BYE FIRMWARE_UPDATE`, goes away and comes back with new firmware
 //! ([`FileBehaviour`]).
+//!
+//! And the device half of the project import (`TP_*`, firmware 0.2.0; `docs/polyend/PROJECT_IMPORT.md`):
+//! a card of projects whose items a test gives as bytes ([`ImportCard`]). It answers only when
+//! its `HELLO_ACK` sets `Caps.PROJECT_IMPORT`; [`default_info`] is a firmware that does not.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -16,7 +20,11 @@ use std::time::{Duration, Instant};
 
 use crate::firmware::{crc32, looks_like_hex, valid_name_for};
 use crate::framing::{encode, Decoder, Frame, FrameError};
-use crate::ids::{bye_reason, error_code, file_action, file_error, file_state, msg, FILE_CHUNK, FILE_MAX_SIZE, PROTO_MAJOR, PROTO_MINOR};
+use crate::ids::{
+    bye_reason, caps, error_code, file_action, file_error, file_state, import_error, import_list_flags, import_read_status, import_state, msg, FILE_CHUNK, FILE_MAX_SIZE, IMPORT_CHUNK,
+    MAX_LIST_ITEMS_PER_MESSAGE, PROTO_MAJOR, PROTO_MINOR,
+};
+use crate::import::{Data, List, ProjectStatus};
 use crate::messages::DeviceInfo;
 use crate::model::Model;
 use crate::transport::{Connection, Discovery, PortReader, PortWriter, Transport};
@@ -28,6 +36,71 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The device a fake answers `HELLO` with unless told otherwise.
 pub fn default_info() -> DeviceInfo {
     DeviceInfo { fw_version: "0.1.0".into(), build_id: "test".into(), proto_major: PROTO_MAJOR, proto_minor: PROTO_MINOR, serial: 4242, caps: 0x3F, max_payload: 2048 }
+}
+
+/// [`default_info`] as firmware 0.2.0 reports itself: with `Caps.PROJECT_IMPORT`.
+pub fn import_info() -> DeviceInfo {
+    DeviceInfo { fw_version: "0.2.0".into(), caps: 0x3F | caps::PROJECT_IMPORT, ..default_info() }
+}
+
+/// The card the fake device imports projects from, and how it misbehaves.
+#[derive(Debug, Clone)]
+pub struct ImportCard {
+    /// An SD card is in.
+    pub card: bool,
+    /// The saved projects, as the device lists them.
+    pub projects: Vec<String>,
+    /// The card holds the working copy of the last open project.
+    pub workspace: bool,
+    /// The items of the project (whichever is opened): `(kind, index)` → bytes.
+    pub items: HashMap<(u8, u16), Vec<u8>>,
+    /// `TP_OPEN` fails with this `(ImportError, detail)`.
+    pub open_error: Option<(u8, u16)>,
+    /// `TP_OPEN` is not answered.
+    pub never_opens: bool,
+    /// The slice `(kind, index, offset)` answers `READ_ERROR` this many times before its bytes.
+    pub read_errors: HashMap<(u8, u16, u32), u32>,
+    /// The next this many `TP_READ` are not answered.
+    pub silent_reads: u32,
+    /// Every `TP_DATA` is sent twice.
+    pub duplicate: bool,
+    /// Every other `TP_DATA` waits until the answer to the next `TP_READ` went out (out of order).
+    pub swap: bool,
+    /// The most bytes of one `TP_DATA`.
+    pub chunk: usize,
+}
+
+impl Default for ImportCard {
+    fn default() -> Self {
+        ImportCard {
+            card: true,
+            projects: Vec::new(),
+            workspace: false,
+            items: HashMap::new(),
+            open_error: None,
+            never_opens: false,
+            read_errors: HashMap::new(),
+            silent_reads: 0,
+            duplicate: false,
+            swap: false,
+            chunk: IMPORT_CHUNK,
+        }
+    }
+}
+
+#[derive(Default)]
+struct ImportState {
+    card: ImportCard,
+    /// The project that is open (`""`: the working copy).
+    open: Option<String>,
+    /// Every `TP_OPEN` name, in order.
+    opens: Vec<String>,
+    /// Every `TP_READ`: `(req, kind, index, offset)`.
+    reads: Vec<(u16, u8, u16, u32)>,
+    closes: usize,
+    /// A `TP_DATA` that waits for the next one ([`ImportCard::swap`]).
+    held: Option<Vec<u8>>,
+    answered: usize,
 }
 
 /// How the fake device handles a file transfer. The default: a card is in, every chunk is
@@ -137,6 +210,7 @@ struct DeviceState {
     pong: bool,
     seq: u8,
     file: FileState,
+    import: ImportState,
 }
 
 /// The device side of a fake port.
@@ -170,6 +244,7 @@ impl FakeDevice {
                     pong: true,
                     seq: 0,
                     file: FileState::default(),
+                    import: ImportState::default(),
                 }),
                 Condvar::new(),
             )),
@@ -276,6 +351,138 @@ impl FakeDevice {
     /// How often it started an update.
     pub fn flashes(&self) -> usize {
         lock(&self.state.0).file.flashes
+    }
+
+    /// The card it imports projects from.
+    pub fn set_import_card(&self, card: ImportCard) {
+        lock(&self.state.0).import.card = card;
+    }
+
+    /// Changes the card.
+    pub fn change_import_card(&self, change: impl FnOnce(&mut ImportCard)) {
+        change(&mut lock(&self.state.0).import.card);
+    }
+
+    /// Every `TP_OPEN` name received, in order.
+    pub fn import_opens(&self) -> Vec<String> {
+        lock(&self.state.0).import.opens.clone()
+    }
+
+    /// Every `TP_READ` received: `(req, kind, index, offset)`.
+    pub fn import_reads(&self) -> Vec<(u16, u8, u16, u32)> {
+        lock(&self.state.0).import.reads.clone()
+    }
+
+    /// How often `TP_CLOSE` arrived.
+    pub fn import_closes(&self) -> usize {
+        lock(&self.state.0).import.closes
+    }
+
+    /// The project that is open (`Some("")`: the working copy).
+    pub fn import_open(&self) -> Option<String> {
+        lock(&self.state.0).import.open.clone()
+    }
+
+    /// The device half of the project import; called with the state locked. A firmware without
+    /// `Caps.PROJECT_IMPORT` ignores the messages, as section 2 of PROTOCOL.md says.
+    fn import_message(&self, state: &mut DeviceState, frame: &Frame) {
+        if state.hello_ack.as_ref().is_none_or(|info| info.caps & caps::PROJECT_IMPORT == 0) {
+            return;
+        }
+        let card = state.import.card.clone();
+        let payload = &frame.payload;
+        let u16_at = |at: usize| payload.get(at..at + 2).map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+        match frame.msg_id {
+            msg::TP_LIST_REQ => {
+                let start = u16_at(0) as usize;
+                let list = if card.card {
+                    let names = card.projects.iter().skip(start).take(MAX_LIST_ITEMS_PER_MESSAGE).cloned().collect();
+                    List { start: start as u16, total: card.projects.len() as u16, flags: if card.workspace { import_list_flags::WORKSPACE } else { 0 }, names }
+                } else {
+                    List { start: start as u16, total: 0, flags: import_list_flags::NO_CARD, names: Vec::new() }
+                };
+                push(state, &list.message());
+            }
+            msg::TP_OPEN => {
+                let length = payload.first().copied().unwrap_or(0) as usize;
+                let name = String::from_utf8_lossy(payload.get(1..1 + length).unwrap_or_default()).into_owned();
+                state.import.opens.push(name.clone());
+                state.import.open = None;
+                state.import.held = None;
+                if card.never_opens {
+                    return;
+                }
+                let error = if state.file.incoming.is_some() {
+                    Some((import_error::BUSY, 0))
+                } else if !card.card {
+                    Some((import_error::NO_CARD, 0))
+                } else if let Some(error) = card.open_error {
+                    Some(error)
+                } else if (name.is_empty() && !card.workspace) || (!name.is_empty() && !card.projects.contains(&name)) {
+                    Some((import_error::NOT_FOUND, 0))
+                } else {
+                    None
+                };
+                let status = match error {
+                    Some((error, detail)) => ProjectStatus { state: import_state::ERROR, error, detail },
+                    None => {
+                        state.import.open = Some(name);
+                        ProjectStatus { state: import_state::OPEN, error: import_error::NONE, detail: 0 }
+                    }
+                };
+                push(state, &status.message());
+            }
+            msg::TP_READ => {
+                let (req, kind, index) = (u16_at(0), payload.get(2).copied().unwrap_or(0), u16_at(3));
+                let offset = payload.get(5..9).map_or(0, |bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+                state.import.reads.push((req, kind, index, offset));
+                if state.import.card.silent_reads > 0 {
+                    state.import.card.silent_reads -= 1;
+                    return;
+                }
+                let mut data = Data { req, kind, index, offset, total: 0, status: import_read_status::OK, data: Vec::new() };
+                let failing = state.import.card.read_errors.get_mut(&(kind, index, offset)).filter(|left| **left > 0);
+                if state.import.open.is_none() {
+                    data.status = import_read_status::NOT_OPEN;
+                } else if let Some(left) = failing {
+                    *left -= 1;
+                    data.status = import_read_status::READ_ERROR;
+                } else {
+                    match card.items.get(&(kind, index)) {
+                        None => data.status = import_read_status::NO_SUCH_ITEM,
+                        Some(item) if offset as usize > item.len() => {
+                            data.total = item.len() as u32;
+                            data.status = import_read_status::BAD_OFFSET;
+                        }
+                        Some(item) => {
+                            data.total = item.len() as u32;
+                            let end = (offset as usize + card.chunk.clamp(1, IMPORT_CHUNK)).min(item.len());
+                            data.data = item[offset as usize..end].to_vec();
+                        }
+                    }
+                }
+                let message = data.message();
+                state.import.answered += 1;
+                if card.swap && state.import.held.is_none() && state.import.answered % 2 == 1 {
+                    state.import.held = Some(message);
+                    return;
+                }
+                push(state, &message);
+                if card.duplicate {
+                    push(state, &message);
+                }
+                if let Some(held) = state.import.held.take() {
+                    push(state, &held);
+                }
+            }
+            msg::TP_CLOSE => {
+                state.import.closes += 1;
+                state.import.open = None;
+                state.import.held = None;
+                push(state, &ProjectStatus { state: import_state::CLOSED, error: import_error::NONE, detail: 0 }.message());
+            }
+            _ => {}
+        }
     }
 
     /// The device half of the file transfer; called with the state locked.
@@ -515,9 +722,14 @@ impl FakeDevice {
                         state.seq = 0;
                         // A new session drops a transfer that was running (the firmware clears its state).
                         state.file.incoming = None;
+                        // And closes the project of an import.
+                        state.import.open = None;
+                        state.import.held = None;
                         reply = state.hello_ack.as_ref().map(|info| [&[msg::HELLO_ACK][..], &info.encode()].concat());
                     } else if (msg::FILE_BEGIN..=msg::FILE_ABORT).contains(&frame.msg_id) {
                         self.file_message(&mut state, &frame);
+                    } else if (msg::TP_LIST_REQ..=msg::TP_CLOSE).contains(&frame.msg_id) {
+                        self.import_message(&mut state, &frame);
                     } else if frame.msg_id == msg::PING && state.pong {
                         let mut pong = vec![msg::PONG];
                         pong.extend_from_slice(&frame.payload[..frame.payload.len().min(4)]);

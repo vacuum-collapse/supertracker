@@ -3,14 +3,25 @@
 //! [`install`] creates the [`PolyendService`], registers `polyend.configure`, `polyend.connect`,
 //! `polyend.disconnect` (blocking: they wait for the port to close), `polyend.status` and
 //! `polyend.send` (quick), `polyend.firmwareUpdate` (blocking: it reads and checks the file, then
-//! the transfer runs on the service's threads) and `polyend.firmwareAbort`, and starts the
-//! service's threads. The port is opened only while support is on in the settings (section
+//! the transfer runs on the service's threads) and `polyend.firmwareAbort`, `polyend.projects` and
+//! `polyend.importProject` (blocking: they read the Tracker's card over the link) and
+//! `polyend.importCancel`, and starts the service's threads. The port is opened only while support is on in the settings (section
 //! `polyend`: `{enabled, port, firmwareDir?}`, off by default); `SUPERTRACKER_NO_POLYEND=1` keeps
 //! it off whatever the settings say.
 //!
 //! Events: `polyend.status` (on every change), `polyend.frames` (`{session, frames: [hex]}`,
 //! the device's messages for `ui/polyend-*.js`) and `polyend.firmware` (the progress of a firmware
 //! update over the link: `{state, name, flash, sent, total, percent, error?, reason?, device?}`).
+//! `polyend.importProgress` (`{phase, done, total, name, error?}`) reports a project import.
+//!
+//! # Imported samples
+//!
+//! `polyend.importProject` writes the samples of the project it reads into a new folder under
+//! [`IMPORT_FOLDER`] in the support folder, next to `Recordings`: the import makes an unsaved
+//! session, and that is where audio of a session without a file lives. The instruments name those
+//! files by absolute path, like a recorded take. Saving the session collects them into the
+//! project's `.media` folder like any other sample, so the saved project does not depend on the
+//! support folder.
 //!
 //! # Fast path
 //!
@@ -20,6 +31,7 @@
 //! not zero (then once more with the zeros). The page never sends these two.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -53,6 +65,10 @@ pub struct PolyendOptions {
 
 const SETTINGS_SECTION: &str = "polyend";
 
+/// The folder in the support folder that holds the samples of imported Tracker projects, one
+/// folder per import.
+pub const IMPORT_FOLDER: &str = "Polyend Imports";
+
 /// Payload of `polyend.send`.
 #[derive(Debug, Deserialize)]
 struct SendRequest {
@@ -62,7 +78,7 @@ struct SendRequest {
 
 /// Creates the controller service, registers the `polyend.*` commands, starts the service and
 /// the fast path.
-pub fn install(commands: &mut Commands, session: &Session, settings: &Arc<Settings>, events: EventSink, audio: Option<&Arc<Audio>>, options: &PolyendOptions) -> Arc<PolyendService> {
+pub fn install(commands: &mut Commands, session: &Session, settings: &Arc<Settings>, events: EventSink, audio: Option<&Arc<Audio>>, support: &Path, options: &PolyendOptions) -> Arc<PolyendService> {
     let stored: st_polyend::PolyendSettings = settings.get(SETTINGS_SECTION);
     let save: st_polyend::SaveSettings = Box::new({
         let settings = settings.clone();
@@ -81,6 +97,12 @@ pub fn install(commands: &mut Commands, session: &Session, settings: &Arc<Settin
         .register("polyend.status", PolyendService::status)
         .register_blocking("polyend.firmwareUpdate", PolyendService::firmware_update_command)
         .register("polyend.firmwareAbort", PolyendService::firmware_abort)
+        .register_blocking("polyend.projects", PolyendService::projects)
+        .register_blocking("polyend.importProject", {
+            let folder: PathBuf = support.join(IMPORT_FOLDER);
+            move |service: &PolyendService, request: st_polyend::ImportProject| service.import_project(request.name.trim(), &folder)
+        })
+        .register("polyend.importCancel", PolyendService::import_cancel)
         .register("polyend.send", send);
     service.start();
     // The project's tempo (x 100) for TRANSPORT while there is no engine status to read it from:

@@ -748,10 +748,12 @@ Layout `FILE`; the File key always opens the main page.
 
 | Page | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
-| File | New / Project | Open | Import / MIDI | Save | Save As | Export | | |
+| File | New / Project | Open | Import / MIDI | Save | Save As | Export | Import / from card (a device with `Caps.PROJECT_IMPORT`) | |
 | File - Open Project | Browse / on Mac | (list 0 "Recent" over 0-2, OVER_SLOTS) | | (list 1 "Templates" over 3-5, OVER_SLOTS) | | | Cancel | Open |
 | File - Export | Export / Song | Export / Song Stems | Export / Pattern | Export / Patt Stems | Export / MIDI | | | Back |
 | File - Export (running) | | | | | | | | Cancel |
+| File - Import from card | (list 0 "Projects on the card" over 0-2, OVER_SLOTS) | | | | | | Cancel | Import |
+| File - Import from card (running) | | | | | | | | Cancel |
 
 - Main page: right title = project name; `PAGE_TEXT` = "Name: ...", "File: <path>" (or "not known on the Tracker"),
   "Unsaved changes" / "No unsaved changes", "Tempo: 120.0 BPM", "Patterns: n  Tracks: n  Instruments: n". The
@@ -761,6 +763,12 @@ Layout `FILE`; the File key always opens the main page.
   Don't Save clears the dirty flag and answers the app's own question with Discard should it still come up (as AI
   control's openProject does). Then `ST.projectAction('open' | 'new')` / `ST.perform('importMIDI')`, so the app's
   busy checks, plug-in capture and engine reset apply. Import MIDI's file chooser opens on the Mac.
+- **Import from card** ([PROJECT_IMPORT.md](PROJECT_IMPORT.md)): the list is `polyend.projects`, "Last open project"
+  first when the card holds the working copy; while it is read the list's title is "Projects (reading)" and the
+  text "Reading the card..."; a card that cannot be read puts the reason in the text. Import (or Insert) asks about
+  unsaved changes like Open, then runs `STPolyendImport.importProject(name)`: the page shows "Importing <name>" and
+  the phase, a `TOAST PROGRESS` follows `polyend.importProgress`, Cancel calls `polyend.importCancel`. At the end
+  the toast "Imported. Conversion is not exact." and the main page; the app shows the full notice.
 - **Open**: Recent = projects opened or saved with a path from the Tracker (device preference, newest first, 16);
   Templates = `project.templates.list` (Open = a new project from it). Open opens the selection of the list moved
   last (`INSERT` too); the text box shows the selected path. Browse opens the Mac's Open window.

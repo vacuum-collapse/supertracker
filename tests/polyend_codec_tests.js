@@ -277,7 +277,16 @@ function goldenExamples() {
     PAGE_TEXT: [{ pageId: 50, text: 'Project: Night drive', text2: 'Saved 12:04' }, { pageId: 51, text: 'Line one\nLine two', text2: 'a\nb\nc' }],
     TITLE: [{ pageId: 50, title: 'File', rightTitle: 'Night drive' }],
     RESYNC: [{}],
-    FILE_ABORT: [{}]
+    FILE_ABORT: [{}],
+    // Project import (protocol 1.7, docs/polyend/PROJECT_IMPORT.md)
+    TP_LIST_REQ: [{ start: 0 }],
+    TP_LIST: [{ start: 0, total: 2, flags: K.ImportListFlags.WORKSPACE, names: ['Night drive', 'old song'] }, { start: 0, total: 0, flags: K.ImportListFlags.NO_CARD, names: [] }],
+    TP_OPEN: [{ name: 'Night drive' }, { name: '' }],
+    TP_STATUS: [{ state: K.ImportState.OPEN, error: K.ImportError.NONE, detail: 0 }, { state: K.ImportState.ERROR, error: K.ImportError.UNREADABLE, detail: K.ImportKind.PATTERN }],
+    TP_READ: [{ req: 7, kind: K.ImportKind.PATTERN, index: 3, offset: 1024 }],
+    TP_DATA: [{ req: 7, kind: K.ImportKind.PATTERN, index: 3, offset: 1024, total: 1028, status: K.ImportReadStatus.OK, data: [1, 2, 3, 4] },
+      { req: 8, kind: K.ImportKind.SAMPLE, index: 47, offset: 0, total: 0, status: K.ImportReadStatus.NO_SUCH_ITEM, data: [] }],
+    TP_CLOSE: [{}]
   };
   // PATTERN_CELLS: every mask 1..127 (all field combinations with and without EXTRA), single empty cells, runs
   // across row ends and a run longer than 127.

@@ -235,3 +235,74 @@ fn a_firmware_update_runs_through_the_bridge_and_reports_the_new_firmware() {
     assert!(host.request("polyend.firmwareUpdate", json!({"file": "x"})).is_err());
     fixture.services.services.shutdown();
 }
+
+/// The project import through the bridge: a device without the capability is not offered it; one
+/// with it lists its card, and a project becomes a description with its samples as WAV files in
+/// the support folder's `Polyend Imports`.
+#[test]
+fn a_project_is_imported_from_the_trackers_card_through_the_bridge() {
+    use st_polyend::fake::{import_info, ImportCard};
+    use st_polyend::ids::import_kind;
+    let folder = TempDir::new("polyend-import");
+    let support = folder.path().join("support");
+    let fixture = start_with(&support, false);
+    let host = &fixture.host;
+    let ready = host.request("ready", json!({})).unwrap();
+    for command in ["polyend.projects", "polyend.importProject", "polyend.importCancel"] {
+        assert!(ready["commands"].as_array().unwrap().contains(&json!(command)), "{command} is implemented");
+    }
+    assert!(host.request("polyend.projects", json!({})).unwrap_err().starts_with("No Polyend Tracker is connected."));
+    assert_eq!(host.request("polyend.importCancel", json!({})), Ok(json!({"cancelled": false})));
+
+    // Firmware 0.1.x: no capability bit, so the import is not offered.
+    host.request("polyend.configure", json!({"enabled": true})).unwrap();
+    wait_for("the session", || status(host)["connected"] == true);
+    let old = host.request("polyend.projects", json!({})).unwrap();
+    assert_eq!((old["supported"].clone(), old["projects"].clone()), (json!(false), json!([])));
+    assert_eq!(old["message"], "Importing a project from the Tracker's card needs controller firmware 0.2.0 or later on an Original Tracker.");
+    assert_eq!(host.request("polyend.importProject", json!({"name": "song"})).unwrap_err(), old["message"].as_str().unwrap());
+
+    // Firmware 0.2.0 with a card.
+    let mut wave = Vec::new();
+    wave.extend_from_slice(b"RIFF");
+    wave.extend_from_slice(&3036u32.to_le_bytes());
+    wave.extend_from_slice(b"WAVEfmt ");
+    wave.extend_from_slice(&16u32.to_le_bytes());
+    wave.extend_from_slice(&[1, 0, 1, 0, 0x44, 0xAC, 0, 0, 0x88, 0x58, 1, 0, 2, 0, 16, 0]);
+    wave.extend_from_slice(b"data");
+    wave.extend_from_slice(&3000u32.to_le_bytes());
+    wave.extend((0..3000).map(|at| (at % 200) as u8));
+    let mut pattern = vec![1, 1, 2, 0];
+    pattern.extend_from_slice(&[48, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0]);
+    let mut card = ImportCard { projects: vec!["song".into()], workspace: true, ..ImportCard::default() };
+    let info = json!({"format": 1, "name": "song", "bpm": 98.5, "tracks": [{"name": "Track 1"}], "song": [1], "patterns": [{"index": 1, "length": 2}], "instruments": [{"index": 0, "name": "kick", "kind": "sample"}], "fx": [], "notes": {"empty": 255}});
+    card.items.insert((import_kind::INFO, 0), serde_json::to_vec(&info).unwrap());
+    card.items.insert((import_kind::PATTERN, 1), pattern);
+    card.items.insert((import_kind::INSTRUMENT, 0), serde_json::to_vec(&json!({"index": 0, "name": "kick", "kind": "sample", "sample": {"bytes": wave.len()}, "play": "oneshot"})).unwrap());
+    card.items.insert((import_kind::SAMPLE, 0), wave.clone());
+    fixture.device.set_import_card(card);
+    fixture.device.set_hello_ack(Some(import_info()));
+    host.request("polyend.disconnect", json!({})).unwrap();
+    host.request("polyend.connect", json!({})).unwrap();
+    wait_for("the 0.2.0 session", || status(host)["device"]["fwVersion"] == "0.2.0" && status(host)["connected"] == true);
+
+    assert_eq!(host.request("polyend.projects", json!({})), Ok(json!({"supported": true, "card": true, "workspace": true, "projects": ["song"]})));
+    let imported = host.request("polyend.importProject", json!({"name": "song"})).unwrap();
+    assert_eq!(imported["info"], info);
+    assert_eq!(imported["patterns"], json!([{"index": 1, "length": 2, "tracks": [[[48, 0, 0, 0, 0, 0], null]]}]));
+    assert_eq!(imported["instruments"][0]["play"], "oneshot");
+    let path = support.join("Polyend Imports").join("song").join("00 kick.wav");
+    assert_eq!(imported["files"], json!([{"index": 0, "path": path, "bytes": wave.len()}]));
+    assert_eq!(imported["folder"], json!(support.join("Polyend Imports").join("song")));
+    assert_eq!(std::fs::read(&path).unwrap(), wave);
+    assert_eq!((imported["missing"].clone(), imported["problems"].clone()), (json!([]), json!([])));
+    let phases: Vec<String> = host.events().into_iter().filter(|(name, _)| name == "polyend.importProgress").map(|(_, payload)| payload["phase"].as_str().unwrap().to_string()).collect();
+    assert_eq!(phases.first().map(String::as_str), Some("open"));
+    assert_eq!(phases.last().map(String::as_str), Some("done"));
+    // The working copy: no name. A name that is not on the card says so.
+    let working = host.request("polyend.importProject", json!({})).unwrap();
+    assert_eq!(working["folder"], json!(support.join("Polyend Imports").join("song 2")));
+    assert_eq!(fixture.device.import_opens(), vec!["song".to_string(), String::new()]);
+    assert_eq!(host.request("polyend.importProject", json!({"name": "nothing"})).unwrap_err(), "The Tracker did not find that project on its card.");
+    fixture.services.services.shutdown();
+}
