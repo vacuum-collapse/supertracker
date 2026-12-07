@@ -29,9 +29,13 @@ pub const MAX_CHORD_NOTES: usize = 8;
 string_enum! {
     /// A step effect. Values use the unit of the parameter they set; `Plugin` is a parameter lock
     /// on a plug-in of the step's track.
+    ///
+    /// An effect that sets a value (volume, pan, pitch, cutoff, resonance, delay, reverb,
+    /// position, the filter types, finetune, drive, bit depth, the slide, the LFO rates, a
+    /// plug-in lock) holds from its step until the next note of its track. The others shape
+    /// the note of their own step (fade: the notes that sound).
     pub enum StepEffectKind {
-        /// A factor 0..1 on the track's volume (its fader, or its volume lane), from this step
-        /// until the next Volume step effect or until play, a seek or a song pattern change.
+        /// A factor 0..1 on the track's volume (its fader, or its volume lane).
         Volume = "volume",
         /// Track pan.
         Pan = "pan",
@@ -63,6 +67,28 @@ string_enum! {
         Slice = "slice",
         /// Wavetable or grain position, 0..1.
         Position = "position",
+        /// The filter as a low-pass at this cutoff, Hz (whatever the instrument's filter type).
+        LowPass = "lowpass",
+        /// The filter as a high-pass at this cutoff, Hz.
+        HighPass = "highpass",
+        /// The filter as a band-pass at this cutoff, Hz.
+        BandPass = "bandpass",
+        /// Fine tuning in cents, added to the pitch.
+        Finetune = "finetune",
+        /// Drive, 0..1, in place of the instrument's.
+        Drive = "drive",
+        /// Bit depth, 2..16, in place of the instrument's.
+        BitDepth = "bitDepth",
+        /// Pitch slide, semitones per row while it holds (negative: down).
+        Slide = "slide",
+        /// Fades the notes that sound on the track to silence over this many rows.
+        Fade = "fade",
+        /// The note glides from the pitch of the note before it over this many rows.
+        Portamento = "portamento",
+        /// Rate of LFO 1, Hz, in place of the instrument's.
+        LfoRate = "lfoRate",
+        /// Rate of LFO 2, Hz.
+        Lfo2Rate = "lfo2Rate",
         /// Plug-in parameter lock: `instanceID`, `address` and a normalized `value`.
         Plugin = "plugin",
     }

@@ -189,6 +189,14 @@ pub struct Voice {
     pub onset_frame: f64,
     pub elapsed: f64,
     pub glide: f64,
+    /// The Portamento step effect: semitones away from the note at its start, and the frames
+    /// over which that goes to zero.
+    pub slide_from: f64,
+    pub slide_frames: f64,
+    /// The Fade step effect: the gain it has brought the voice to (1 = none) and its step per
+    /// frame (0 = no fade runs).
+    pub fade: f32,
+    pub fade_step: f32,
     pub lfo_phase: f64,
     pub lfo2_phase: f64,
     pub lifetime: f64,
@@ -299,6 +307,10 @@ impl Voice {
         onset_frame: 0.0,
         elapsed: 0.0,
         glide: 0.0,
+        slide_from: 0.0,
+        slide_frames: 0.0,
+        fade: 1.0,
+        fade_step: 0.0,
         lfo_phase: 0.0,
         lfo2_phase: 0.0,
         lifetime: 0.0,
@@ -364,6 +376,9 @@ pub struct Scheduled {
     pub arp: i32,
     pub slice: i32,
     pub sequence_track: i32,
+    /// Portamento: semitones from the note at its start, frames to reach it (0: none).
+    pub slide_from: f32,
+    pub slide_frames: f32,
 }
 
 impl Scheduled {
@@ -381,6 +396,8 @@ impl Scheduled {
         arp: 0,
         slice: -1,
         sequence_track: -1,
+        slide_from: 0.0,
+        slide_frames: 0.0,
     };
 }
 

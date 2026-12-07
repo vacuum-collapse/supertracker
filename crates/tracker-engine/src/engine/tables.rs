@@ -73,6 +73,17 @@ pub struct TrackState {
     /// Which of them each effect column (FX 1, FX 2) set last: a new effect in a column on a
     /// step without a note ends what that column held.
     pub held: [u64; 2],
+    /// The bits of `row_locks` set by the step effects of 0.2.4 (filter type, finetune, drive,
+    /// bit depth, slides, LFO rates): they hold until the next note in every song, also in one
+    /// that keeps the rules of older projects.
+    pub held_new: u64,
+    /// The filter type a filter-type step effect holds (`ST_FILTER_*`); -1: the instrument's.
+    pub filter_type: i32,
+    /// Cents added to the pitch by the Finetune step effect.
+    pub fine: f32,
+    /// Semitones per row the pitch slides by (the Slide step effects), and what it came to.
+    pub slide_rate: f32,
+    pub slide: f32,
     pub instrument_mask: u64,
     /// The Volume step effect's factor under the volume (fader or lane), 0..2; 1 = none. Held
     /// until the next Volume step effect or a reset point (play, seek, pattern transitions);
@@ -93,6 +104,11 @@ impl Default for TrackState {
             instrument: [f32::NAN; INSTRUMENT_TARGETS],
             row_locks: 0,
             held: [0; 2],
+            held_new: 0,
+            filter_type: -1,
+            fine: 0.0,
+            slide_rate: 0.0,
+            slide: 0.0,
             instrument_mask: 0,
             fx_volume: 1.0,
         }
@@ -109,6 +125,11 @@ pub struct LaneEventState {
 
 /// The bit of the Volume step effect's factor in [`TrackState::held`].
 pub const HELD_TRIM: u64 = 1 << 62;
+/// The bits of the values that are no automation targets: the filter type, the finetune and
+/// the slide a step effect holds.
+pub const HELD_FILTER_TYPE: u64 = 1 << 48;
+pub const HELD_FINE: u64 = 1 << 49;
+pub const HELD_SLIDE: u64 = 1 << 50;
 
 #[derive(Clone, Copy, Default)]
 pub struct PluginRowLock {
@@ -131,6 +152,8 @@ pub struct TablesState {
     pub mod_wheel: Vec<f32>,
     pub lane_ratchets: Vec<RatchetState>,
     pub plugin_row_locks: Vec<PluginRowLock>,
+    /// Some track slides its pitch (a Slide step effect holds): looked at every frame.
+    pub sliding: bool,
     pub bus_l: FloatBlock,
     pub bus_r: FloatBlock,
     pub bus_touched: Vec<u8>,
@@ -194,6 +217,7 @@ impl ChannelTables {
                 mod_wheel: vec![0.0; channel_count],
                 lane_ratchets: vec![RatchetState::default(); tracks as usize],
                 plugin_row_locks: vec![PluginRowLock::default(); tracks as usize * 2],
+                sliding: false,
                 bus_l: FloatBlock::new(bus_count * BUS_STRIDE)?,
                 bus_r: FloatBlock::new(bus_count * BUS_STRIDE)?,
                 bus_touched: vec![0; bus_count],

@@ -21,9 +21,20 @@
     microtiming: 'Microtiming',
     arpeggio: 'Arpeggio',
     slice: 'Sample slice',
-    position: 'Wavetable position'
+    position: 'Wavetable position',
+    lowpass: 'Low-pass filter at',
+    highpass: 'High-pass filter at',
+    bandpass: 'Band-pass filter at',
+    finetune: 'Finetune (cents)',
+    drive: 'Drive',
+    bitDepth: 'Bit depth',
+    slide: 'Pitch slide (semitones per row)',
+    fade: 'Fade out (rows)',
+    portamento: 'Glide from the previous note (rows)',
+    lfoRate: 'LFO 1 rate (Hz)',
+    lfo2Rate: 'LFO 2 rate (Hz)'
   };
-  const noteEffects = new Set(['probability', 'glide', 'microtiming', 'arpeggio', 'slice']);
+  const noteEffects = new Set(['probability', 'glide', 'microtiming', 'arpeggio', 'slice', 'portamento']);
   let current = null;
   const canonicalAddress = value => typeof value === 'string'
       && value.length <= 20

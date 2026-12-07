@@ -204,7 +204,7 @@
          "object",
          "null"
         ],
-        "description": "Step effect, e.g. \"probability 50%\", \"ratchet 3\", \"pitch -12\", \"cutoff 800Hz\", \"pan -30%\", \"reverse\", \"arpeggio 37\" (+3 +7), \"microtiming 25%\", \"volume 80%\", \"slice 4\", \"glide -12\", \"delay 40%\", \"reverb 30%\", \"offset 25%\", \"resonance 50%\". null removes it."
+        "description": "Step effect, e.g. \"probability 50%\", \"ratchet 3\", \"pitch -12\", \"cutoff 800Hz\", \"pan -30%\", \"reverse\", \"arpeggio 37\" (+3 +7), \"microtiming 25%\", \"volume 80%\", \"slice 4\", \"glide -12\", \"delay 40%\", \"reverb 30%\", \"offset 25%\", \"resonance 50%\". Since 0.2.4 also: \"lowpass 800Hz\", \"highpass 200Hz\", \"bandpass 1.2kHz\" (the filter of the note, of that type), \"finetune -25ct\", \"drive 40%\", \"bitDepth 8\", \"slide -3\" (semitones per row while it holds), \"fade 2 rows\" (the sounding note fades out), \"portamento 1.5 rows\" (glide from the previous note), \"lfoRate 6Hz\", \"lfo2Rate 0.5Hz\". null removes it."
        },
        "fx2": {
         "type": [
@@ -212,7 +212,7 @@
          "object",
          "null"
         ],
-        "description": "Step effect, e.g. \"probability 50%\", \"ratchet 3\", \"pitch -12\", \"cutoff 800Hz\", \"pan -30%\", \"reverse\", \"arpeggio 37\" (+3 +7), \"microtiming 25%\", \"volume 80%\", \"slice 4\", \"glide -12\", \"delay 40%\", \"reverb 30%\", \"offset 25%\", \"resonance 50%\". null removes it."
+        "description": "Step effect, e.g. \"probability 50%\", \"ratchet 3\", \"pitch -12\", \"cutoff 800Hz\", \"pan -30%\", \"reverse\", \"arpeggio 37\" (+3 +7), \"microtiming 25%\", \"volume 80%\", \"slice 4\", \"glide -12\", \"delay 40%\", \"reverb 30%\", \"offset 25%\", \"resonance 50%\". Since 0.2.4 also: \"lowpass 800Hz\", \"highpass 200Hz\", \"bandpass 1.2kHz\" (the filter of the note, of that type), \"finetune -25ct\", \"drive 40%\", \"bitDepth 8\", \"slide -3\" (semitones per row while it holds), \"fade 2 rows\" (the sounding note fades out), \"portamento 1.5 rows\" (glide from the previous note), \"lfoRate 6Hz\", \"lfo2Rate 0.5Hz\". null removes it."
        },
        "clear": {
         "type": "boolean",

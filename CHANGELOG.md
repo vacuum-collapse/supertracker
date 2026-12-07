@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Eleven step effects.** Low-pass, high-pass and band-pass (a step chooses the filter type of its note, not only
+  the cutoff), finetune in cents, drive, bit depth, pitch slide (semitones per row), LFO 1 and LFO 2 rate, fade
+  out (the sounding note goes to silence over a time) and glide from the previous note over a time. Each is a
+  plain version in plain units, measured by the engine's tests. They have typed codes (F, I, N, J, K, V, U, Z, M;
+  the LFO rates are in the picker), are in AI control and in the Polyend Tracker's FX list (which now has room
+  for 21 plug-in macros). See [docs/USER_GUIDE.md](docs/USER_GUIDE.md#how-long-a-step-effect-lasts).
+
 - **Import a project from a Polyend Tracker's SD card.** A Tracker that runs the controller firmware 0.2.0 reads a
   project of the stock firmware from its card and sends it over USB; SuperTracker makes a new, unsaved session
   from it: tempo, tracks, patterns, the song order, sample, slice, wavetable, granular and MIDI instruments, notes

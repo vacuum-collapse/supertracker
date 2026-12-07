@@ -45,6 +45,21 @@ test('the palette command says which rule a song plays by and switches an older 
   assert.equal(h.state.project.stepEffects, 'row');
 });
 
+test('the effects added in 0.2.4 are in the effect table with their ranges, codes and device entries', async () => {
+  const h = session();
+  const ranges = Object.fromEntries(['lowpass', 'highpass', 'bandpass', 'finetune', 'drive', 'bitDepth', 'slide', 'fade', 'portamento', 'lfoRate', 'lfo2Rate'].map(type => [type, [...h.ST.FX[type]].slice(0, 2)]));
+  assert.deepEqual(ranges, { lowpass: [20, 20000], highpass: [20, 20000], bandpass: [20, 20000], finetune: [-100, 100], drive: [0, 1], bitDepth: [2, 16], slide: [-24, 24], fade: [.1, 16],
+    portamento: [0, 16], lfoRate: [.01, 100], lfo2Rate: [.01, 100] });
+  const text = (type, value) => h.app.fxCodeText({ type, value });
+  assert.deepEqual([text('lowpass', 800), text('finetune', -25), text('slide', 3), text('fade', 2), text('portamento', 1.5), text('drive', .4), text('bitDepth', 8)], ['F800', 'J-25', 'U03', 'Z200', 'M150', 'K40', 'V08']);
+  // The device's FX list: one entry each, below the plug-in macros' ids, and every device value in the app's range.
+  for (const type of Object.keys(ranges)) {
+    const entry = h.PT.FX_BY_KEY.get(type);
+    assert.ok(entry && entry.type > 17 && entry.type < 32, type); // plug-in macros start at 32
+    for (const d of [entry.min, entry.max]) { const host = h.PT.fxToHost(type, d); assert.ok(host >= h.ST.FX[type][0] - 1e-9 && host <= h.ST.FX[type][1] + 1e-9, `${type} ${d}`); }
+  }
+});
+
 (async () => {
   let failed = 0;
   for (const { name, run } of tests) {

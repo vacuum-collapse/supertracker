@@ -112,8 +112,22 @@
       microtiming: 'µTM',
       arpeggio: 'ARP',
       slice: 'SLC',
-      position: 'POS'
+      position: 'POS',
+      lowpass: 'LPF',
+      highpass: 'HPF',
+      bandpass: 'BPF',
+      finetune: 'FIN',
+      drive: 'DRV',
+      bitDepth: 'BIT',
+      slide: 'SLD',
+      fade: 'FAD',
+      portamento: 'POR',
+      lfoRate: 'LF1',
+      lfo2Rate: 'LF2'
     };
+    // Values that are not shares of 1: shown as they are (rows and Hz with a decimal when they have one).
+    if (['finetune', 'bitDepth', 'slide', 'lowpass', 'highpass', 'bandpass'].includes(fx.type)) return short[fx.type] + ' ' + Math.round(Number(fx.value) || 0);
+    if (['fade', 'portamento', 'lfoRate', 'lfo2Rate'].includes(fx.type)) return short[fx.type] + ' ' + Math.round((Number(fx.value) || 0) * 100) / 100;
     if (fx.type === 'arpeggio') return 'ARP ' + Math.round(fx.value).toString(16).toUpperCase().padStart(2, '0');
     if (fx.type === 'position') return 'POS ' + Math.round(clamp(Number(fx.value) || 0, 0, 1) * 100);
     return (short[fx.type] || fx.type.slice(0, 3))

@@ -31,7 +31,8 @@ test('FX table: stock letters, device ranges, and every device value survives de
   const h = session(), PT = h.PT;
   const letters = Object.fromEntries(PT.FX_TABLE.map(entry => [entry.key, entry.letter]));
   assert.deepEqual(letters, { volume: 'V', pan: 'P', pitch: 'U', cutoff: 'L', resonance: 'Q', delay: 's', reverb: 't', probability: 'C', ratchet: 'R',
-    reverse: 'r', offset: 'o', glide: 'G', microtiming: 'm', arpeggio: 'A', slice: 'S', position: 'p', plugin: 'X' });
+    reverse: 'r', offset: 'o', glide: 'G', microtiming: 'm', arpeggio: 'A', slice: 'S', position: 'p', plugin: 'X',
+    lowpass: 'F', highpass: 'H', bandpass: 'B', finetune: 'f', drive: 'D', bitDepth: 'b', slide: 'u', fade: 'z', portamento: 'g', lfoRate: 'y', lfo2Rate: 'Y' });
   const F = h.proto.enums.FxFormat;
   for (const [key, format] of [['pan', F.SIGNED], ['pitch', F.SIGNED], ['glide', F.SIGNED], ['reverse', F.DIRECTION], ['arpeggio', F.HEX], ['volume', F.INT]]) assert.equal(PT.FX_BY_KEY.get(key).format, format, key);
   assert.equal(new Set(PT.FX_TABLE.map(entry => entry.type)).size, PT.FX_TABLE.length, 'unique wire types');
@@ -1014,18 +1015,20 @@ async function macroRig({ pigCount = 12, scripts = [], pigSteps = 0 } = {}) {
   h.E = h.proto.enums; h.B = h.E.CellBits;
   const id = h.ST.pattern().id;
   const cursor = async (track, row = 0, column = h.E.Column.FX1) => dev.send('CURSOR', { patternId: id, track, row, column, flags: 1, selTrack0: NONE });
-  const macros = () => dev.fx.slice(16);
+  // The standard effects: the 16 of 0.2.3 and the 11 added in 0.2.4.
+  const macros = () => dev.fx.slice(STANDARD_COUNT);
   const names = () => macros().map(entry => `${String.fromCharCode(entry.letter)}:${entry.name}`);
   const typeOf = (instanceID, address) => h.PT.locks.wireType(instanceID, address);
   return { h, dev, id, cursor, macros, names, typeOf };
 }
 
-test('macros: the cursor track\'s NKS macros follow the 16 standard effects (digits, names, current value as default); a sampler track lists none', async () => {
+const STANDARD_COUNT = 27;
+test('macros: the cursor track\'s NKS macros follow the standard effects (digits, names, current value as default); a sampler track lists none', async () => {
   const { h, dev, cursor, macros, names } = await macroRig();
-  const standard = dev.fx.slice(0, 16).map(entry => [entry.type, String.fromCharCode(entry.letter)]);
+  const standard = dev.fx.slice(0, STANDARD_COUNT).map(entry => [entry.type, String.fromCharCode(entry.letter)]);
   assert.deepEqual(standard, plain(h.PT.STANDARD_FX.map(entry => [entry.type, entry.letter])), 'standard effects keep order and ids');
-  assert.equal(standard.length, 16);
-  assert.equal(dev.fx.length, 16, 'track 0 (sampler): no macros, no legacy X');
+  assert.equal(standard.length, STANDARD_COUNT);
+  assert.equal(dev.fx.length, STANDARD_COUNT, 'track 0 (sampler): no macros, no legacy X');
   const before = dev.sent('FX_TABLE').length;
   await cursor(1);
   assert.deepEqual(names(), ['1:Cutoff', '2:Reso', '3:Env', '4:Wave']);
@@ -1036,7 +1039,7 @@ test('macros: the cursor track\'s NKS macros follow the 16 standard effects (dig
   await cursor(1, 5); await cursor(1, 6);
   assert.equal(dev.sent('FX_TABLE').length, before + 1, 'no resend without a change');
   await cursor(0);
-  assert.equal(dev.fx.length, 16, 'back on the sampler track: none');
+  assert.equal(dev.fx.length, STANDARD_COUNT, 'back on the sampler track: none');
   assert.deepEqual(dev.errors, []);
 });
 

@@ -36,6 +36,9 @@ pub struct NoteOn {
     pub preview_pitch: f32,
     /// Mapped gate end in beats; negative = none.
     pub sequence_track: i32,
+    /// Portamento: semitones from the note at its start, and the frames to reach it (0: none).
+    pub slide_from: f32,
+    pub slide_frames: f32,
 }
 
 impl NoteOn {
@@ -56,6 +59,8 @@ impl NoteOn {
             preview: false,
             preview_pitch: 0.0,
             sequence_track: -1,
+            slide_from: 0.0,
+            slide_frames: 0.0,
         }
     }
 }
@@ -1158,6 +1163,8 @@ impl<'a> Rt<'a> {
         v.gate = gate;
         v.onset_frame = total_frames;
         v.glide = glide as f64;
+        v.slide_from = n.slide_from as f64;
+        v.slide_frames = n.slide_frames as f64;
         v.arp = arp;
         v.rng = e.rng | 1;
         v.lfo_rng = (v.rng ^ 0x7f4a7c15) | 1;
@@ -1332,6 +1339,8 @@ impl<'a> Rt<'a> {
                 preview: true,
                 preview_pitch: pitch,
                 sequence_track: -1,
+                slide_from: 0.0,
+                slide_frames: 0.0,
             });
         }
     }
@@ -1499,6 +1508,13 @@ impl<'a> Rt<'a> {
         let mut pitch = (v.note as f32 + v.p.tune + t.pitch + bend + m.pitch) as f64;
         if v.glide != 0.0 {
             pitch += v.glide * (1.0 - (-v.lifetime / (sample_rate * 0.1)).exp());
+        }
+        // The step effects of 0.2.4: finetune and slide of the track, the note's portamento.
+        if t.fine != 0.0 || t.slide != 0.0 {
+            pitch += (t.fine * 0.01 + t.slide) as f64;
+        }
+        if v.slide_frames > 0.0 && v.lifetime < v.slide_frames {
+            pitch += v.slide_from * (1.0 - v.lifetime / v.slide_frames);
         }
         if v.arp != 0 {
             let stage = (e.total_frames / (sample_rate * 60.0 / p.bpm / 12.0)) as i32 % 3;
@@ -1679,7 +1695,7 @@ impl<'a> Rt<'a> {
         cutoff = v.cutoff_smooth;
         let resonance = if t.resonance >= 0.0 { t.resonance } else { v.p.resonance };
         filter_coefficients(v, cutoff, resonance, sample_rate);
-        let (k, a1, a2, a3, kind) = (v.filter_k, v.filter_a1, v.filter_a2, v.filter_a3, v.p.filter_type);
+        let (k, a1, a2, a3, kind) = (v.filter_k, v.filter_a1, v.filter_a2, v.filter_a3, if t.filter_type >= 0 { t.filter_type } else { v.p.filter_type });
         l = filter(l, &mut v.filter_l1, &mut v.filter_l2, k, a1, a2, a3, kind);
         r = filter(r, &mut v.filter_r1, &mut v.filter_r2, k, a1, a2, a3, kind);
         if v.p.drive > 0.00001 {
@@ -1699,7 +1715,16 @@ impl<'a> Rt<'a> {
         v.volume_smooth += (v.p.volume - v.volume_smooth) * 0.005;
         v.pan_smooth += (v.p.pan - v.pan_smooth) * 0.005;
         let pan = clamp(v.pan_smooth + m.pan, -1.0, 1.0);
-        let gain = env * v.velocity * v.volume_smooth * m.volume;
+        let mut gain = env * v.velocity * v.volume_smooth * m.volume;
+        if v.fade_step > 0.0 {
+            // The Fade step effect: a straight line to silence, then the voice ends.
+            v.fade -= v.fade_step;
+            if v.fade <= 0.0 {
+                sink.kill(v, index);
+                return (0.0, 0.0);
+            }
+            gain *= v.fade;
+        }
         if pan != v.pan_law_pan {
             v.pan_law_pan = pan;
             v.pan_law_l = (1.0 - pan).sqrt();

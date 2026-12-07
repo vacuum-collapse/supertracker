@@ -27,11 +27,13 @@ struct RowFX {
     slice: i32,
     /// -1 not rolled yet, else the row's single probability roll.
     roll: i32,
+    /// Portamento: rows to glide from the previous note (0: none).
+    portamento: f32,
 }
 
 impl RowFX {
     const NONE: RowFX =
-        RowFX { probability: 1.0, offset: 0.0, micro: 0.0, glide: 0.0, ratchet: 1, reverse: -1, arp: 0, slice: -1, roll: -1 };
+        RowFX { probability: 1.0, offset: 0.0, micro: 0.0, glide: 0.0, ratchet: 1, reverse: -1, arp: 0, slice: -1, roll: -1, portamento: 0.0 };
 }
 
 /// One note (or chord) to schedule over a row: `schedule_hits`' arguments.
@@ -52,6 +54,9 @@ struct Hits<'s> {
     glide: f32,
     arp: i32,
     slice: i32,
+    /// Portamento: semitones from the note at its start, frames to reach it.
+    slide_from: f32,
+    slide_frames: f32,
 }
 
 const UNISON: [i32; ST_MAX_CHORD] = [0; ST_MAX_CHORD];
@@ -72,6 +77,15 @@ fn position_bits(fx_type: i32) -> u64 {
     } else {
         0
     }
+}
+
+/// Holds an instrument target of the track at `value` (a step effect); returns its bit.
+#[inline]
+fn set_instrument_target(t: &mut TrackState, target: i32, value: f32) -> u64 {
+    let slot = (target - ST_TARGET_ATTACK) as usize;
+    t.instrument[slot] = value;
+    t.instrument_mask |= 1u64 << slot;
+    1u64 << target
 }
 
 /// The lane's value at pattern position `pos` (rows).
@@ -275,6 +289,17 @@ impl<'a> Rt<'a> {
                 if held(ST_TARGET_RESONANCE) {
                     state.resonance = old.resonance;
                 }
+                state.held_new = old.held_new;
+                if locks & HELD_FILTER_TYPE != 0 {
+                    state.filter_type = old.filter_type;
+                }
+                if locks & HELD_FINE != 0 {
+                    state.fine = old.fine;
+                }
+                if locks & HELD_SLIDE != 0 {
+                    state.slide_rate = old.slide_rate;
+                    state.slide = old.slide;
+                }
                 for target in ST_TARGET_ATTACK..=ST_TARGET_LAST_INSTRUMENT {
                     if held(target) {
                         let slot = (target - ST_TARGET_ATTACK) as usize;
@@ -331,6 +356,16 @@ impl<'a> Rt<'a> {
         if has(ST_TARGET_RESONANCE) {
             t.resonance = -1.0;
         }
+        if mask & HELD_FILTER_TYPE != 0 {
+            t.filter_type = -1;
+        }
+        if mask & HELD_FINE != 0 {
+            t.fine = 0.0;
+        }
+        if mask & HELD_SLIDE != 0 {
+            t.slide_rate = 0.0;
+            t.slide = 0.0;
+        }
         for target in ST_TARGET_ATTACK..=ST_TARGET_LAST_INSTRUMENT {
             if has(target) {
                 let slot = (target - ST_TARGET_ATTACK) as usize;
@@ -341,6 +376,7 @@ impl<'a> Rt<'a> {
         t.row_locks &= !mask;
         t.held[0] &= !mask;
         t.held[1] &= !mask;
+        t.held_new &= !mask;
         for &(target, value) in events.iter().take(count) {
             let event = STEvent { type_: ST_EVENT_PARAMETER, track, target, value: value as f64, ..STEvent::default() };
             emit_event(&self.e.out, self.sh, event);
@@ -422,6 +458,8 @@ impl<'a> Rt<'a> {
                 arp: hits.arp,
                 slice: hits.slice,
                 sequence_track: hits.lane,
+                slide_from: hits.slide_from,
+                slide_frames: hits.slide_frames,
                 ..Scheduled::NEW
             };
             self.e.scheduled_count += 1;
@@ -434,9 +472,11 @@ impl<'a> Rt<'a> {
     /// automation target for this row and, for a mixer value, reports it to the host.
     fn apply_fx(&mut self, track: i32, fx: STStepFX, column: usize) {
         let hold = self.p.fx_hold;
+        let bpm = self.p.bpm;
         let Some(t) = self.tb.track_state.get_mut(track as u32 as usize) else { return };
         let x = finite(fx.value, 0.0);
         let mut target = -1;
+        let mut added = 0u64;
         let locks_before = t.row_locks;
         match fx.type_ {
             ST_FX_VOLUME => {
@@ -492,14 +532,44 @@ impl<'a> Rt<'a> {
                 t.instrument_mask |= 1u64 << grain;
                 t.row_locks |= 1u64 << ST_TARGET_GRAIN_POSITION;
             }
+            ST_FX_LOWPASS | ST_FX_HIGHPASS | ST_FX_BANDPASS => {
+                t.cutoff = clamp(x, 20.0, 22000.0);
+                t.filter_type = fx.type_ - ST_FX_LOWPASS + ST_FILTER_LOWPASS;
+                target = ST_TARGET_CUTOFF;
+                added = HELD_FILTER_TYPE | (1u64 << ST_TARGET_CUTOFF);
+            }
+            ST_FX_FINETUNE => {
+                t.fine = clamp(x, -1200.0, 1200.0);
+                added = HELD_FINE;
+            }
+            ST_FX_SLIDE_UP | ST_FX_SLIDE_DOWN => {
+                // Semitones per row; `ST_FX_SLIDE_UP` takes a negative value as a slide down.
+                let rate = clamp(x, -48.0, 48.0);
+                t.slide_rate = if fx.type_ == ST_FX_SLIDE_UP { rate } else { -rate };
+                added = HELD_SLIDE;
+            }
+            ST_FX_DRIVE => added = set_instrument_target(t, ST_TARGET_DRIVE, clamp(x, 0.0, 1.0)),
+            ST_FX_BIT_DEPTH => added = set_instrument_target(t, ST_TARGET_BIT_DEPTH, clamp(x, 2.0, 16.0).round()),
+            ST_FX_LFO_RATE | ST_FX_LFO2_RATE => {
+                // The rate in Hz; a tempo-synced LFO takes it as the beats of one cycle.
+                let rate = clamp(x, 0.01, 100.0);
+                let beats = clamp((bpm / 60.0) as f32 / rate, 1.0 / 64.0, 64.0);
+                let (rate_target, beats_target) = if fx.type_ == ST_FX_LFO_RATE { (ST_TARGET_LFO_RATE, ST_TARGET_LFO_BEATS) } else { (ST_TARGET_LFO2_RATE, ST_TARGET_LFO2_BEATS) };
+                added = set_instrument_target(t, rate_target, rate) | set_instrument_target(t, beats_target, beats);
+            }
             _ => {}
         }
         if target >= 0 {
             t.row_locks |= 1u64 << target;
         }
+        if added != 0 {
+            // The effects of 0.2.4 hold until the next note in every song.
+            t.row_locks |= added;
+            t.held_new |= added;
+        }
         if hold {
             // The column that set a target last holds it.
-            let set = t.row_locks & !locks_before | if target >= 0 { 1u64 << target } else { 0 } | position_bits(fx.type_);
+            let set = t.row_locks & !locks_before | if target >= 0 { 1u64 << target } else { 0 } | position_bits(fx.type_) | added;
             t.held[column & 1] |= set;
             t.held[(column & 1) ^ 1] &= !set;
         }
@@ -621,6 +691,23 @@ impl<'a> Rt<'a> {
         }
     }
 
+    /// The Fade step effect: the sequenced voices of the track's first note column go to silence
+    /// in a straight line over `rows` rows and end there. A plug-in or MIDI note is released.
+    fn fade_lane_voices(&mut self, lane: i32, channel: i32, rows: f32) {
+        let frames = (rows as f64 * self.e.row_duration).max(1.0);
+        for index in 0..MAX_VOICES {
+            let v = &mut self.e.voices[index];
+            if !(v.active && v.sequenced && v.sequence_track == lane && v.track == channel) {
+                continue;
+            }
+            if v.external {
+                self.release(index);
+            } else if v.fade_step == 0.0 {
+                v.fade_step = (1.0 / frames) as f32;
+            }
+        }
+    }
+
     /// Extra note columns of track t on this row: each is its own lane on the track's channel.
     /// OFF/CUT end only that column's notes (and its queued hits); a note releases only that
     /// column's gateless notes (noteOn) and takes the row's note FX (ratchet, probability with
@@ -667,6 +754,8 @@ impl<'a> Rt<'a> {
                 glide: fx.glide,
                 arp: fx.arp,
                 slice: fx.slice,
+                slide_from: 0.0,
+                slide_frames: 0.0,
             });
         }
     }
@@ -687,7 +776,15 @@ impl<'a> Rt<'a> {
         }
         let sp = &s.p;
         let channel = t;
-        if self.p.fx_hold {
+        let slides = |fx: STStepFX| fx.type_ == ST_FX_SLIDE_UP || fx.type_ == ST_FX_SLIDE_DOWN;
+        if !self.p.fx_hold {
+            // A song with the rules of older projects: the effects of 0.2.4 still hold until
+            // the next note.
+            if sp.note >= 0 {
+                let held = self.tb.track_state.get(channel as u32 as usize).map_or(0, |state| state.held_new);
+                self.release_held(channel, held);
+            }
+        } else {
             if sp.note >= 0 {
                 // A note ends everything the track's step effects hold; its own effects follow.
                 self.release_held(channel, u64::MAX);
@@ -697,7 +794,11 @@ impl<'a> Rt<'a> {
                 // column held, for the note that sounds. The other column goes on.
                 for (column, fx) in [sp.fx1, sp.fx2].into_iter().enumerate() {
                     if fx.type_ != ST_FX_NONE || s.plugin_fx[column].present {
-                        let held = self.tb.track_state.get(channel as u32 as usize).map_or(0, |state| state.held[column]);
+                        let mut held = self.tb.track_state.get(channel as u32 as usize).map_or(0, |state| state.held[column]);
+                        if slides(fx) {
+                            // A slide after a slide goes on from where the pitch is.
+                            held &= !HELD_SLIDE;
+                        }
                         self.release_held(channel, held);
                         self.release_plugin_locks(channel, column as i32);
                     }
@@ -734,6 +835,7 @@ impl<'a> Rt<'a> {
         // sticky rate then stops). Only empty rows continue a held ratchet (see trigger_row).
         let mut fx_row = RowFX::NONE;
         let (mut has_offset, mut has_glide, mut has_arp) = (false, false, false);
+        let mut fade_rows = 0.0f32;
         for (column, fx) in [sp.fx1, sp.fx2].into_iter().enumerate() {
             match fx.type_ {
                 ST_FX_SLICE => fx_row.slice = clamp(finite(fx.value, 1.0), 1.0, 128.0) as i32 - 1,
@@ -753,10 +855,15 @@ impl<'a> Rt<'a> {
                     fx_row.arp = clamp(finite(fx.value, 0.0), 0.0, 255.0) as i32;
                     has_arp = true;
                 }
+                ST_FX_PORTAMENTO => fx_row.portamento = clamp(finite(fx.value, 0.0), 0.0, 64.0),
+                ST_FX_FADE => fade_rows = clamp(finite(fx.value, 1.0), 0.01, 64.0),
                 _ => self.apply_fx(channel, fx, column),
             }
         }
         let RowFX { ratchet, reverse, slice, offset, glide, arp, .. } = fx_row;
+        if fade_rows > 0.0 {
+            self.fade_lane_voices(t, channel, fade_rows);
+        }
         if sp.note == -3 {
             if let Some(held) = self.tb.lane_ratchets.get_mut(t as u32 as usize) {
                 held.handled = true;
@@ -827,6 +934,12 @@ impl<'a> Rt<'a> {
             return;
         }
         let instrument = if sp.instrument >= 0 { sp.instrument } else { self.track_instrument(t) };
+        // Portamento: from the pitch of the note before this one on the track.
+        let previous = self.tb.lane_ratchets.get(t as u32 as usize).filter(|held| held.known).map(|held| held.step.note);
+        let (slide_from, slide_frames) = match previous {
+            Some(previous) if fx_row.portamento > 0.0 && previous != sp.note => ((previous - sp.note) as f32, (fx_row.portamento as f64 * self.e.row_duration) as f32),
+            _ => (0.0, 0.0),
+        };
         if let Some(held) = self.tb.lane_ratchets.get_mut(t as u32 as usize) {
             held.handled = true;
             held.rate = ratchet;
@@ -861,6 +974,8 @@ impl<'a> Rt<'a> {
                 glide,
                 arp,
                 slice,
+                slide_from,
+                slide_frames,
             });
         }
         if columns {
@@ -926,6 +1041,8 @@ impl<'a> Rt<'a> {
             glide: r.glide,
             arp: r.arp,
             slice: r.slice,
+            slide_from: 0.0,
+            slide_frames: 0.0,
         });
     }
 
@@ -941,7 +1058,7 @@ impl<'a> Rt<'a> {
         if !p.fx_hold {
             self.clear_plugin_locks();
             for state in self.tb.track_state.iter_mut() {
-                state.row_locks = 0;
+                state.row_locks &= state.held_new;
             }
         }
         let row = self.e.row;
@@ -963,6 +1080,7 @@ impl<'a> Rt<'a> {
                 }
             }
         }
+        self.tb.sliding = self.tb.track_state.iter().any(|state| state.slide_rate != 0.0);
         // An early note is skipped only by the very next row trigger.
         self.forget_early_inputs();
         self.index_plugin_locks();
@@ -975,6 +1093,15 @@ impl<'a> Rt<'a> {
             return;
         }
         self.emit_plugin_locks();
+        if self.tb.sliding && self.e.row_duration > 0.0 {
+            // The Slide step effects: semitones per row, for as long as they hold.
+            let per_frame = (1.0 / self.e.row_duration) as f32;
+            for state in self.tb.track_state.iter_mut() {
+                if state.slide_rate != 0.0 {
+                    state.slide = clamp(state.slide + state.slide_rate * per_frame, -96.0, 96.0);
+                }
+            }
+        }
         if self.e.automation_pattern != self.e.pattern {
             self.reset_automation_events();
             self.e.automation_pattern = self.e.pattern;
@@ -1068,6 +1195,8 @@ impl<'a> Rt<'a> {
                         preview: false,
                         preview_pitch: 0.0,
                         sequence_track: s.sequence_track,
+                        slide_from: s.slide_from,
+                        slide_frames: s.slide_frames,
                     });
                 }
                 if let Some(slot) = self.e.scheduled.get_mut(group * 64 + bit) {

@@ -435,7 +435,8 @@ instrument becomes current on every track change; steps are not looked at). Curs
 behave as the app does.
 
 **Plug-in macros as step FX.** A step's two FX columns can hold parameter locks of the track's instrument plug-in
-("step FX for the plug-in's macros"). After the 16 standard effects the FX list (FX1 / FX2 held) lists the macros
+("step FX for the plug-in's macros"). After the 27 standard effects (the 16 of 0.2.3 and Low-pass, High-pass, Band-pass, Finetune, Overdrive, Bit Depth,
+Pitch Slide, Fade Out, Glide Time, LFO 1 Rate and LFO 2 Rate) the FX list (FX1 / FX2 held) lists the macros
 of the plug-in on the cursor track: its NKS macro pages in page order, else its plug-in parameter pages. The first
 ten read `1`..`9`, `0` in the cell (e.g. `3 64` = macro 3 at 64) and plain in the list ("3 - Cutoff"); later ones
 get letters the standard effects do not use and their number in the name ("a - 11 Attack"). To create a lock: put
@@ -445,7 +446,7 @@ parameters snap to their steps). Delete clears it, Fill writes ramps, a selectio
 Locks already in the shown pattern are always in the list, also those of other tracks' plug-ins ("T5 Cutoff", with
 the macro digit of their own track, `X` when the parameter is on none of its pages), so they never show as unknown;
 picking one of those on another track is refused ("That macro belongs to another track's plug-in"). Limits: two locks
-per step (the two FX columns), at most 48 FX entries in all (32 for macros; locks in the pattern come first), and a
+per step (the two FX columns), at most 48 FX entries in all (21 for macros; locks in the pattern come first), and a
 lock holds its parameter until the next note on its track, like every step effect that sets a value (in a song
 made before SuperTracker 0.2.4: for that one row).
 

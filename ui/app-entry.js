@@ -32,7 +32,16 @@
     ['T', 'pitch', 'Pitch (transpose)', 'semis', '−24…24 semitones'],
     ['W', 'position', 'Wavetable position', 'percent', '0–100%'],
     ['X', 'plugin', 'Plug-in parameter lock (value)', 'percent', '0–100% of an existing lock; choose the parameter with Enter'],
-    ['Y', 'probability', 'Probability (maybe)', 'percent', '0–100% chance']
+    ['Y', 'probability', 'Probability (maybe)', 'percent', '0–100% chance'],
+    ['F', 'lowpass', 'Low-pass filter at', 'hz', '20–20000 Hz'],
+    ['I', 'highpass', 'High-pass filter at', 'hz', '20–20000 Hz'],
+    ['N', 'bandpass', 'Band-pass filter at', 'hz', '20–20000 Hz'],
+    ['J', 'finetune', 'Finetune', 'cents', '−100…100 cents'],
+    ['K', 'drive', 'Drive', 'percent', '0–100%'],
+    ['M', 'portamento', 'Glide from the previous note', 'percent', 'time, 0–1600% of a row'],
+    ['U', 'slide', 'Pitch slide', 'semis', '−24…24 semitones per row'],
+    ['V', 'bitDepth', 'Bit depth', 'count', '2–16 bits'],
+    ['Z', 'fade', 'Fade out', 'percent', 'time, 10–1600% of a row']
   ].map(([code, type, label, unit, range]) => ({ code, type, label, unit, range }));
   const BY_CODE = new Map(FX_CODES.map(c => [c.code, c])), BY_TYPE = new Map(FX_CODES.map(c => [c.type, c]));
   const fxCode = type => BY_TYPE.get(type) || null;
@@ -70,7 +79,7 @@
   }
   function unitText(info, value) {
     const n = typedOf(info, value);
-    return info.unit === 'percent' ? n + '%' : info.unit === 'semis' ? (n > 0 ? '+' : '') + n + ' st' : info.unit === 'hz' ? n + ' Hz'
+    return info.unit === 'percent' ? n + '%' : info.unit === 'semis' ? (n > 0 ? '+' : '') + n + ' st' : info.unit === 'cents' ? (n > 0 ? '+' : '') + n + ' ct' : info.unit === 'hz' ? n + ' Hz'
         : info.unit === 'hex' ? `+${n >> 4} +${n & 15}` : String(n);
   }
   function fxTitle(fx) {
@@ -106,7 +115,7 @@
     }
     if (digits && info.unit !== 'hex' && !/^-?\d+$/.test(digits)) return { error: `${info.label} takes ${info.range}.` };
     let typed;
-    if (!digits) typed = info.type === 'reverse' ? 1 : info.type === 'ratchet' ? 2 : info.type === 'cutoff' ? 1000
+    if (!digits) typed = info.type === 'reverse' ? 1 : info.type === 'ratchet' ? 2 : info.unit === 'hz' ? 1000
         : info.type === 'plugin' ? typedOf(info, existing.value) : Math.round((typedRange(info)[0] + typedRange(info)[1]) / 2);
     else typed = info.unit === 'hex' ? parseInt(digits, 16) : Number(digits);
     const [min, max] = typedRange(info);
@@ -201,7 +210,7 @@
         const target = steps[current.row] || { note: -3, instrument: state.project.tracks[current.track].instrument, velocity: 100, gate: 0 };
         steps[current.row] = { ...target, [key]: parsed.fx };
       });
-      if (!(step?.note >= 0) && ['probability', 'glide', 'microtiming', 'arpeggio', 'slice'].includes(info.type)) {
+      if (!(step?.note >= 0) && ['probability', 'glide', 'microtiming', 'arpeggio', 'slice', 'portamento'].includes(info.type)) {
         app.toast(`${info.label} modifies a note trigger. Add a note on this row to hear it.`, 'info');
       }
     }
@@ -272,7 +281,7 @@
     // FX columns: a code letter, then the value.
     const typing = here && entry?.code;
     const info = typing ? BY_CODE.get(entry.code) : null;
-    if (typing && (info.unit === 'hex' ? /^[0-9a-fA-F]$/.test(key) : /^[0-9]$/.test(key) || key === '-' && !entry.text && info.unit === 'semis'
+    if (typing && (info.unit === 'hex' ? /^[0-9a-fA-F]$/.test(key) : /^[0-9]$/.test(key) || key === '-' && !entry.text && (info.unit === 'semis' || info.unit === 'cents')
         || key === '-' && !entry.text && info.type === 'pan')) {
       e.preventDefault();
       entry.text += key.toUpperCase();

@@ -42,7 +42,19 @@
     { type: 14, key: 'arpeggio', letter: 'A', format: FMT.HEX, min: 0, max: 255, def: 0x37, name: 'Arpeggio', ...same },
     { type: 15, key: 'slice', letter: 'S', format: FMT.INT, min: 1, max: 128, def: 1, name: 'Slice', ...same },
     { type: 16, key: 'position', letter: 'p', format: FMT.INT, min: 0, max: 100, def: 0, name: 'Wavetable Position', ...pct },
-    { type: 17, key: 'plugin', letter: 'X', format: FMT.INT, min: 0, max: 100, def: 50, name: 'Plug-in Lock', ...pct }
+    { type: 17, key: 'plugin', letter: 'X', format: FMT.INT, min: 0, max: 100, def: 50, name: 'Plug-in Lock', ...pct },
+    // Added in 0.2.4 (ui/app-state.js). The filter cutoffs use the scale of Cutoff; fade and glide time are in
+    // tenths of a row, the LFO rates in tenths of a Hz.
+    ...[[18, 'lowpass', 'F', 'Low-pass'], [19, 'highpass', 'H', 'High-pass'], [20, 'bandpass', 'B', 'Band-pass']].map(([type, key, letter, name]) => ({ type, key, letter, format: FMT.INT, min: 0, max: 100, def: 100, name,
+      toDevice: v => 100 * Math.log(Math.max(20, v) / 20) / Math.log(1000), toHost: d => Math.round(20 * Math.pow(1000, d / 100)) })),
+    { type: 21, key: 'finetune', letter: 'f', format: FMT.SIGNED, min: -100, max: 100, def: 0, name: 'Finetune', ...same },
+    { type: 22, key: 'drive', letter: 'D', format: FMT.INT, min: 0, max: 100, def: 50, name: 'Overdrive', ...pct },
+    { type: 23, key: 'bitDepth', letter: 'b', format: FMT.INT, min: 2, max: 16, def: 8, name: 'Bit Depth', ...same },
+    { type: 24, key: 'slide', letter: 'u', format: FMT.SIGNED, min: -24, max: 24, def: 1, name: 'Pitch Slide', ...same },
+    { type: 25, key: 'fade', letter: 'z', format: FMT.INT, min: 1, max: 160, def: 10, name: 'Fade Out', toDevice: v => v * 10, toHost: d => d / 10 },
+    { type: 26, key: 'portamento', letter: 'g', format: FMT.INT, min: 0, max: 160, def: 10, name: 'Glide Time', toDevice: v => v * 10, toHost: d => d / 10 },
+    { type: 27, key: 'lfoRate', letter: 'y', format: FMT.INT, min: 1, max: 1000, def: 50, name: 'LFO 1 Rate', toDevice: v => v * 10, toHost: d => d / 10 },
+    { type: 28, key: 'lfo2Rate', letter: 'Y', format: FMT.INT, min: 1, max: 1000, def: 50, name: 'LFO 2 Rate', toDevice: v => v * 10, toHost: d => d / 10 }
   ];
   const FX_BY_TYPE = new Map(FX_TABLE.map(entry => [entry.type, entry]));
   const FX_BY_KEY = new Map(FX_TABLE.map(entry => [entry.key, entry]));

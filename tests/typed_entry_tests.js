@@ -96,7 +96,9 @@ test('grid FX columns: code + value enters effects in their units; invalid codes
   h.state.row = 4; h.type('b1'); assert.equal(h.step(0, 4).fx1.type, 'reverse');
   h.state.row = 5; h.type('t-12'); assert.deepEqual(JSON.parse(JSON.stringify(h.step(0, 5).fx1)), { type: 'pitch', value: -12 });
   h.state.row = 6; const before = h.state.undo.length;
-  h.type('j'); assert.match(h.toasts.at(-1), /No effect code “J”/); assert.equal(h.state.undo.length, before);
+  // (Every letter is a code since 0.2.4: there is no "no such code" hint to get from a letter any more.)
+  h.state.row = 9; h.type('j-25'); assert.deepEqual(JSON.parse(JSON.stringify(h.step(0, 9).fx1)), { type: 'finetune', value: -25 });
+  assert.ok(h.state.undo.length > before); h.state.row = 6;
   h.type('r9'); assert.equal(h.step(0, 6), null, 'Ratchet 9 is out of range'); assert.match(h.toasts.at(-1), /Ratchet.*1–8/);
   h.state.row = 7; h.state.column = 3; h.type('r'); assert.equal(h.app.gridEntry?.code, 'R', JSON.stringify([h.state.row, h.state.column, h.toasts.at(-1)])); h.key('Escape');
   assert.equal(h.app.gridEntry, null, 'Escape abandons a half-typed effect'); assert.equal(h.step(0, 7), null);
@@ -142,7 +144,12 @@ test('step editor parsing: FX codes and names, instrument numbers and name prefi
   assert.match(parseInstrument('zzzz').error, /No instrument name/);
   const codes = h.app.FX_CODES.map(c => c.code);
   assert.equal(new Set(codes).size, codes.length, 'codes are unique');
-  for (const type of Object.keys(h.ST.FX)) assert(h.app.fxCode(type), `${type} has a code`);
+  // The two LFO rates are chosen in the picker: the alphabet is used up, and their values have decimals.
+  for (const type of Object.keys(h.ST.FX)) assert(h.app.fxCode(type) || ['lfoRate', 'lfo2Rate'].includes(type), `${type} has a code`);
+  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('F800').fx)), { type: 'lowpass', value: 800 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('I').fx)), { type: 'highpass', value: 1000 });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('U-3').fx)), { type: 'slide', value: -3 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('Z200').fx)), { type: 'fade', value: 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('M150').fx)), { type: 'portamento', value: 1.5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('V8').fx)), { type: 'bitDepth', value: 8 });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('K50').fx)), { type: 'drive', value: .5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('N2400').fx)), { type: 'bandpass', value: 2400 });
   assert(h.ST.commands.some(c => c[0] === 'effectCodes'));
 });
 

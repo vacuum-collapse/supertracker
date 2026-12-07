@@ -290,6 +290,17 @@ Each typed value is one Undo step, and the cursor then moves on by the edit step
 | W | Wavetable position | 0–100% |
 | X | Plug-in parameter lock | 0–100% of a lock already on the step (choose the parameter with the picker) |
 | Y | Probability (maybe) | 0–100% |
+| F | Low-pass filter at this cutoff | 20–20000 Hz |
+| I | High-pass filter at this cutoff | 20–20000 Hz |
+| N | Band-pass filter at this cutoff | 20–20000 Hz |
+| J | Finetune | −100…100 cents |
+| K | Drive | 0–100% |
+| M | Glide from the previous note: the time it takes | 0–1600% of a row |
+| U | Pitch slide | −24…24 semitones per row |
+| V | Bit depth | 2–16 bits |
+| Z | Fade out: the time it takes | 10–1600% of a row |
+
+Two more effects are chosen in the Step effect picker and have no code: **LFO 1 rate** and **LFO 2 rate** (0.01–100 Hz).
 
 The letters follow Renoise where it has the same command (A, B, G, R, Y, Q, P, L). `Cmd+K` → **Effect codes reference** and the shortcut sheet list them.
 
@@ -329,7 +340,7 @@ Tools act on the selection, or on the cursor track's whole pattern when nothing 
 
 A step effect belongs to one of two groups.
 
-**Effects that set a value** hold from their step until the next note on their track: volume, pan, pitch, cutoff, resonance, delay send, reverb send, position and every plug-in parameter effect. This is the one rule, as in every tracker:
+**Effects that set a value** hold from their step until the next note on their track: volume, pan, pitch, cutoff, resonance, delay send, reverb send, position, the three filter effects (low-pass, high-pass, band-pass), finetune, drive, bit depth, pitch slide, the two LFO rates and every plug-in parameter effect. This is the one rule, as in every tracker:
 
 - A step with a note ends everything the track's effects hold, then applies its own effects. Ending means the value goes back to where it is without the effect: the track's fader, pan and sends, the instrument's own setting, the value you last set a plug-in parameter to. If an automation lane drives that parameter, the lane takes over again there.
 - A step without a note changes the note that sounds. Its effect takes the place of what its own column (FX 1 or FX 2) held; the other column goes on. If both columns set the same parameter, the later one wins and holds it from then on; on one step, FX 2 wins.
@@ -338,7 +349,21 @@ A step effect belongs to one of two groups.
 - Play, a seek and a song pattern change start from the plain values, as they always did. An edit made while the song plays keeps what is held.
 - Volume is a factor under the fader (fader 50% with a volume effect of 50% plays at 25%), and a volume lane keeps running under it.
 
-**Effects that shape how a note starts** act on the note of their own step and hold nothing: probability, ratchet, reverse, offset, glide, microtiming, arpeggio and slice. (A ratchet repeats over the empty rows after it; reverse and offset on a step without a note steer the sample that plays.)
+**Effects that shape how a note starts** act on the note of their own step and hold nothing: probability, ratchet, reverse, offset, glide, glide from the previous note, microtiming, arpeggio and slice. (A ratchet repeats over the empty rows after it; reverse and offset on a step without a note steer the sample that plays.) **Fade out** is a command: it acts once, on the notes that sound when its step plays.
+
+What the effects added in 0.2.4 do. Each is a plain, textbook version in plain units; none copies the curves of another instrument.
+
+| Effect | What it does |
+|---|---|
+| Low-pass, high-pass, band-pass | The note's filter is of that type at the given cutoff, whatever type the instrument's filter has. The resonance stays the instrument's (or the resonance effect's). The plain cutoff effect keeps the instrument's filter type |
+| Finetune | Cents added to the pitch |
+| Drive, bit depth | In place of the instrument's drive and bit depth |
+| Pitch slide | The pitch moves by this many semitones every row for as long as the effect holds, in a straight line. A slide of 0 stops where it is. A slide after a slide in the same column goes on from there; any other effect in that column, or the next note, returns to the note's pitch |
+| Fade out | The notes that sound on the track go to silence in a straight line over the given time and end there. A note of a plug-in or MIDI instrument is released |
+| Glide from the previous note | The note starts at the pitch of the note before it on the track and reaches its own in a straight line (in semitones) over the given time. The first note of a track has nothing to glide from |
+| LFO 1 rate, LFO 2 rate | The LFO's rate in Hz, in place of the instrument's. A tempo-synced LFO takes it too |
+
+These effects hold until the next note in every song, also in one that keeps the older rules. In Slice mode, a note that chooses its slice by its pitch ignores finetune, slide and glide time, as it ignores the pitch.
 
 Songs saved by SuperTracker 0.2.3 and earlier keep the rules they were written under, so they sound as they were saved: there a Volume effect holds until the next Volume effect, and the other value effects and plug-in parameter effects last one row. The palette command **Step effects hold until the next note** tells you which rule a song plays by, and switches an older song over (Undo switches back).
 

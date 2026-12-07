@@ -109,6 +109,31 @@ pub const ST_FX_MICROTIMING: i32 = 13;
 pub const ST_FX_ARPEGGIO: i32 = 14;
 pub const ST_FX_SLICE: i32 = 15;
 pub const ST_FX_POSITION: i32 = 16;
+/// The filter as a low-pass at this cutoff (Hz), whatever the instrument's filter type is.
+pub const ST_FX_LOWPASS: i32 = 17;
+/// The filter as a high-pass at this cutoff (Hz).
+pub const ST_FX_HIGHPASS: i32 = 18;
+/// The filter as a band-pass at this cutoff (Hz).
+pub const ST_FX_BANDPASS: i32 = 19;
+/// Fine tuning in cents, added to the pitch.
+pub const ST_FX_FINETUNE: i32 = 20;
+/// Drive, 0..1, in place of the instrument's.
+pub const ST_FX_DRIVE: i32 = 21;
+/// Bit depth, 2..16 bits, in place of the instrument's.
+pub const ST_FX_BIT_DEPTH: i32 = 22;
+/// The pitch rises by this many semitones per row while the effect holds (negative: it falls).
+pub const ST_FX_SLIDE_UP: i32 = 23;
+/// The pitch falls by this many semitones per row while the effect holds.
+pub const ST_FX_SLIDE_DOWN: i32 = 24;
+/// The notes that sound on the track fade to silence over this many rows, then end.
+pub const ST_FX_FADE: i32 = 25;
+/// The note starts at the pitch of the note before it on the track and reaches its own after
+/// this many rows (a straight line in semitones).
+pub const ST_FX_PORTAMENTO: i32 = 26;
+/// The rate of LFO 1 in Hz, in place of the instrument's (also for a tempo-synced LFO).
+pub const ST_FX_LFO_RATE: i32 = 27;
+/// The rate of LFO 2 in Hz.
+pub const ST_FX_LFO2_RATE: i32 = 28;
 
 pub const ST_EVENT_NOTE_ON: i32 = 1;
 pub const ST_EVENT_NOTE_OFF: i32 = 2;

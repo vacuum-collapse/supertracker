@@ -11,7 +11,9 @@
    - Rows are 0-based. Notes: "C-4", "C4", "C#4", "Db3", MIDI numbers (60 = C-4), "OFF", "CUT".
    - Step FX are readable strings: "probability 50%", "ratchet 3", "pitch -12", "cutoff 800Hz",
      "pan -30%", "reverse", "arpeggio 37" (hex nibbles = +3 +7), "microtiming 25%", "slice 4",
-     "position 50%" (wavetable position).
+     "position 50%" (wavetable position), and since 0.2.4 "lowpass 800Hz", "highpass 200Hz", "bandpass 1.2kHz",
+     "finetune -25ct", "drive 40%", "bitDepth 8", "slide -3" (semitones per row), "fade 2 rows", "portamento 1.5 rows",
+     "lfoRate 6Hz", "lfo2Rate 0.5Hz".
      Percent types take percent numbers ("probability 50" = 50%).
    - Instrument/track values accept native numbers or strings with units: "800 Hz", "1.2 kHz",
      "-6 dB", "20 ms", "50%", "30% L", "+7 st", "C-3".
@@ -71,11 +73,22 @@
     ratchet: { unit: '', scale: 1, aliases: ['rat', 'retrig', 'repeat'] },
     reverse: { unit: '', scale: 1, flag: true, aliases: ['rvs', 'rev'] },
     offset: { unit: '%', scale: 100, aliases: ['off', 'sampleoffset', 'start'] },
-    glide: { unit: 'st', scale: 1, signed: true, aliases: ['gld', 'portamento', 'slide'] },
+    glide: { unit: 'st', scale: 1, signed: true, aliases: ['gld'] },
     microtiming: { unit: '%', scale: 100, aliases: ['micro', 'µtm', 'utm', 'late', 'nudge'] },
     arpeggio: { unit: 'hex', scale: 1, aliases: ['arp'] },
     slice: { unit: '', scale: 1, aliases: ['slc'] },
-    position: { unit: '%', scale: 100, aliases: ['pos', 'wavetable', 'wtpos', 'wavetableposition'] }
+    position: { unit: '%', scale: 100, aliases: ['pos', 'wavetable', 'wtpos', 'wavetableposition'] },
+    lowpass: { unit: 'Hz', scale: 1, aliases: ['lpf', 'lp'] },
+    highpass: { unit: 'Hz', scale: 1, aliases: ['hpf', 'hp'] },
+    bandpass: { unit: 'Hz', scale: 1, aliases: ['bpf', 'bp'] },
+    finetune: { unit: 'ct', scale: 1, signed: true, aliases: ['fine', 'cents', 'detune'] },
+    drive: { unit: '%', scale: 100, aliases: ['overdrive', 'drv'] },
+    bitDepth: { unit: '', scale: 1, aliases: ['bitdepth', 'bits', 'crush'] },
+    slide: { unit: 'st', scale: 1, signed: true, aliases: ['pitchslide', 'bend'] },
+    fade: { unit: 'rows', scale: 1, aliases: ['fadeout'] },
+    portamento: { unit: 'rows', scale: 1, aliases: ['porta', 'glidetime'] },
+    lfoRate: { unit: 'Hz', scale: 1, aliases: ['lforate', 'lfo'] },
+    lfo2Rate: { unit: 'Hz', scale: 1, aliases: ['lfo2rate', 'lfo2'] }
   };
   // Tables looked up with caller-supplied keys have no prototype: "constructor" or "toString" is not an effect.
   const FX_ALIAS = Object.create(null);
@@ -90,7 +103,7 @@
     if (spec.flag) return value >= .5 ? fx.type : `${fx.type} off`;
     if (spec.unit === 'hex') return `${fx.type} ${Math.round(value).toString(16).toUpperCase().padStart(2, '0')}`;
     const shown = round(value * spec.scale, spec.unit === '%' ? 1 : 3);
-    return `${fx.type} ${spec.signed && shown > 0 ? '+' : ''}${shown}${spec.unit === '%' ? '%' : spec.unit === 'Hz' ? 'Hz' : ''}`;
+    return `${fx.type} ${spec.signed && shown > 0 ? '+' : ''}${shown}${spec.unit === '%' ? '%' : spec.unit === 'Hz' ? 'Hz' : spec.unit === 'ct' ? 'ct' : spec.unit === 'rows' ? ' rows' : ''}`;
   }
   function parseFX(value, slot) {
     if (value === null) return null;
@@ -124,7 +137,7 @@
       if (!/^[0-9a-f]{1,2}$/.test(rest)) fail(`${slot}: write arpeggio as two hex digits ("arpeggio 37" = +3 +7) or "arpeggio +3 +7".`);
       return checkFX(type, parseInt(rest, 16), slot, value);
     }
-    const number = /^([+-]?\d*\.?\d+)\s*(%|hz|khz|st|semitones?|x|×)?$/.exec(rest.replace('−', '-'));
+    const number = /^([+-]?\d*\.?\d+)\s*(%|hz|khz|st|semitones?|x|×|ct|cents?|rows?|bits?)?$/.exec(rest.replace('−', '-'));
     if (!number) fail(`${slot}: could not read the value in "${value}". Example: "${type} ${spec.unit === '%' ? '50%' : spec.unit === 'Hz' ? '800Hz' : spec.unit === 'st' ? '-12' : '3'}".`);
     let raw = Number(number[1]);
     if (number[2] === 'khz') raw *= 1000;

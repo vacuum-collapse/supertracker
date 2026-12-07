@@ -68,8 +68,11 @@ Prints the JSON result; exits 1 with the error message on failure.
   or `chord: [0,4,7]` / `"minor"`.
 - Step FX: `probability 50%`, `ratchet 3`, `pitch -12`, `cutoff 800Hz`, `pan -30%`, `reverse`,
   `arpeggio 37` (+3 +7), `microtiming 25%`, `volume 80%`, `slice 4`, `glide -12`, `delay 40%`,
-  `reverb 30%`, `offset 25%`, `resonance 50%`. Percent types take percent numbers. An effect that sets a value
-  (volume, pan, pitch, cutoff, resonance, delay, reverb, position, a plug-in parameter) holds from its step until
+  `reverb 30%`, `offset 25%`, `resonance 50%`, `lowpass 800Hz`, `highpass 200Hz`, `bandpass 1.2kHz`,
+  `finetune -25ct`, `drive 40%`, `bitDepth 8`, `slide -3` (semitones per row), `fade 2 rows`,
+  `portamento 1.5 rows`, `lfoRate 6Hz`, `lfo2Rate 0.5Hz`. Percent types take percent numbers. An effect that sets a value
+  (volume, pan, pitch, cutoff, resonance, delay, reverb, position, the filter types, finetune, drive, bit depth,
+  slide, the LFO rates, a plug-in parameter) holds from its step until
   the next note on its track; on a step without a note it changes the sounding note. The others shape the note
   of their own step.
 - Values with units: `800 Hz`, `1.2 kHz`, `-6 dB`, `20 ms`, `50%`, `30% L`, `+7 st`, `C-3`.

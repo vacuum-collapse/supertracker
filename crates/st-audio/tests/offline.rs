@@ -509,3 +509,37 @@ fn an_insert_lane_on_the_first_row_applies_from_the_first_frame_and_a_step_settl
     let remaining = differs(&left, after, FRAMES) / differs(&shaped, after, FRAMES);
     assert!(remaining < 0.02, "20 ms after the step {:.1} % of it is left", remaining * 100.0);
 }
+
+/// The step effects added in 0.2.4 reach the engine from the project by their names.
+#[test]
+fn the_added_step_effects_are_published_to_the_engine() {
+    let energy = |left: &[f32], from: usize, to: usize| left[from..to].iter().map(|sample| (*sample as f64).powi(2)).sum::<f64>();
+    let (plain, _) = render(&project(1), FRAMES);
+    for (effect, value, quieter) in [("highpass", 18000.0, true), ("lowpass", 30.0, true), ("bandpass", 18000.0, true), ("fade", 1.0, true), ("drive", 1.0, false)] {
+        let mut changed = project(1);
+        // The note of row 0 plays on; the effect is on the step itself (fade: on the row after it).
+        if effect == "fade" {
+            changed["patterns"][0]["steps"][0][1] = json!({ "fx1": { "type": effect, "value": value } });
+        } else {
+            changed["patterns"][0]["steps"][0][0]["fx1"] = json!({ "type": effect, "value": value });
+        }
+        st_project::validate::validate(&st_project::Project::from_value(changed.clone()).unwrap()).unwrap();
+        let (left, _) = render(&changed, FRAMES);
+        let (with, without) = (energy(&left, 2 * ROW, 4 * ROW), energy(&plain, 2 * ROW, 4 * ROW));
+        assert!(without > 0.0);
+        if quieter {
+            assert!(with < without * 0.2, "{effect}: {with} against {without}");
+        } else {
+            assert!(with > without * 1.3, "{effect}: {with} against {without}");
+        }
+    }
+    // Finetune and slide change the pitch: the audio differs from the plain note's.
+    for (effect, value) in [("finetune", 50.0), ("slide", 2.0), ("bitDepth", 3.0), ("lfoRate", 5.0), ("portamento", 1.0)] {
+        let mut changed = project(1);
+        changed["patterns"][0]["steps"][0][0]["fx1"] = json!({ "type": effect, "value": value });
+        let (left, _) = render(&changed, FRAMES);
+        let differs = left.iter().zip(&plain).any(|(a, b)| (a - b).abs() > 1e-3);
+        // (An LFO rate without LFO depth, and a glide without a note before, change nothing.)
+        assert_eq!(differs, !matches!(effect, "lfoRate" | "portamento"), "{effect}");
+    }
+}

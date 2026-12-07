@@ -24,7 +24,20 @@
     microtiming: [0, .95, .01],
     arpeggio: [0, 255, 1],
     slice: [1, 128, 1],
-    position: [0, 1, .01]
+    position: [0, 1, .01],
+    // Added in 0.2.4. Filter types and LFO rates in Hz, finetune in cents, the slide in semitones per row (negative: down), fade and
+    // portamento in rows.
+    lowpass: [20, 20000, 1],
+    highpass: [20, 20000, 1],
+    bandpass: [20, 20000, 1],
+    finetune: [-100, 100, 1],
+    drive: [0, 1, .01],
+    bitDepth: [2, 16, 1],
+    slide: [-24, 24, 1],
+    fade: [.1, 16, .01],
+    portamento: [0, 16, .01],
+    lfoRate: [.01, 100, .01],
+    lfo2Rate: [.01, 100, .01]
   };
 
   const state = {

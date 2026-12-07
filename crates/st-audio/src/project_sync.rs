@@ -107,6 +107,18 @@ fn step_effect(effect: Option<&StepEffect>) -> STStepFX {
         Some(StepEffectKind::Arpeggio) => ST_FX_ARPEGGIO,
         Some(StepEffectKind::Slice) => ST_FX_SLICE,
         Some(StepEffectKind::Position) => ST_FX_POSITION,
+        Some(StepEffectKind::LowPass) => ST_FX_LOWPASS,
+        Some(StepEffectKind::HighPass) => ST_FX_HIGHPASS,
+        Some(StepEffectKind::BandPass) => ST_FX_BANDPASS,
+        Some(StepEffectKind::Finetune) => ST_FX_FINETUNE,
+        Some(StepEffectKind::Drive) => ST_FX_DRIVE,
+        Some(StepEffectKind::BitDepth) => ST_FX_BIT_DEPTH,
+        // Signed: a negative value slides down.
+        Some(StepEffectKind::Slide) => ST_FX_SLIDE_UP,
+        Some(StepEffectKind::Fade) => ST_FX_FADE,
+        Some(StepEffectKind::Portamento) => ST_FX_PORTAMENTO,
+        Some(StepEffectKind::LfoRate) => ST_FX_LFO_RATE,
+        Some(StepEffectKind::Lfo2Rate) => ST_FX_LFO2_RATE,
         // A plug-in lock is not an engine effect: it is sent as a lock (`set_plugin_step_fx`).
         Some(StepEffectKind::Plugin) | None => ST_FX_NONE,
     };

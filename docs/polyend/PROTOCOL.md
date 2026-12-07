@@ -367,7 +367,7 @@ same non-zero `gesture` is one undo step on the host.
 - **More text limits** (`limits`): project name 40, toast 120, dialog title 40 / text 200, dialog and text-input
   button labels 20, page text 255 per field, list title 40, text-input title 40 and at most 64 characters of
   text. The host cuts to these; the device keeps at least this much.
-- **FX_TABLE is dynamic.** After the 16 standard effects (wire types 1..16, fixed order, so their pads never move)
+- **FX_TABLE is dynamic.** After the standard effects (wire types 1..16, and 18..28 since SuperTracker 0.2.4; fixed order, so their pads never move)
   the host lists plug-in parameters: the macros of the instrument plug-in on the device's cursor track (NKS pages,
   else plug-in pages, in page order; letter `1`..`9`, `0`, then letters the standard effects do not use; range
   0..100 = the lock value x 100, `def` = the parameter's current value), then every other parameter that has a lock
