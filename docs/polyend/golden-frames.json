@@ -4543,6 +4543,166 @@
    "dir": "h2d",
    "fields": {},
    "hex": "7e"
+  },
+  {
+   "name": "CARD_DIR_REQ",
+   "dir": "h2d",
+   "fields": {
+    "req": 5,
+    "start": 0,
+    "path": "/"
+   },
+   "hex": "7f05000000012f"
+  },
+  {
+   "name": "CARD_DIR_REQ",
+   "dir": "h2d",
+   "fields": {
+    "req": 6,
+    "start": 24,
+    "path": "/Samples/Drums"
+   },
+   "hex": "7f060018000e2f53616d706c65732f4472756d73"
+  },
+  {
+   "name": "CARD_DIR_REQ",
+   "dir": "h2d",
+   "fields": {
+    "req": 40000,
+    "start": 40000,
+    "path": "Hello ~ 123"
+   },
+   "hex": "7f409c409c0b48656c6c6f207e20313233"
+  },
+  {
+   "name": "CARD_DIR",
+   "dir": "d2h",
+   "fields": {
+    "req": 5,
+    "start": 0,
+    "total": 3,
+    "status": 0,
+    "entries": [
+     {
+      "flags": 1,
+      "size": 0,
+      "name": "Samples"
+     },
+     {
+      "flags": 0,
+      "size": 88244,
+      "name": "kick 01.wav"
+     },
+     {
+      "flags": 0,
+      "size": 0,
+      "name": "empty.wav"
+     }
+    ]
+   },
+   "hex": "80050000000300000301000000000753616d706c657300b45801000b6b69636b2030312e776176000000000009656d7074792e776176"
+  },
+  {
+   "name": "CARD_DIR",
+   "dir": "d2h",
+   "fields": {
+    "req": 7,
+    "start": 0,
+    "total": 0,
+    "status": 2,
+    "entries": []
+   },
+   "hex": "800700000000000200"
+  },
+  {
+   "name": "CARD_DIR",
+   "dir": "d2h",
+   "fields": {
+    "req": 40000,
+    "start": 40000,
+    "total": 40000,
+    "status": 200,
+    "entries": [
+     {
+      "flags": 200,
+      "size": 3000000000,
+      "name": "Hello ~ 123"
+     },
+     {
+      "flags": 1,
+      "size": 1,
+      "name": ""
+     }
+    ]
+   },
+   "hex": "80409c409c409cc802c8005ed0b20b48656c6c6f207e20313233010100000000"
+  },
+  {
+   "name": "CARD_READ",
+   "dir": "h2d",
+   "fields": {
+    "req": 8,
+    "offset": 2048,
+    "path": "/Samples/Drums/kick 01.wav"
+   },
+   "hex": "810800000800001a2f53616d706c65732f4472756d732f6b69636b2030312e776176"
+  },
+  {
+   "name": "CARD_READ",
+   "dir": "h2d",
+   "fields": {
+    "req": 40000,
+    "offset": 3000000000,
+    "path": "Hello ~ 123"
+   },
+   "hex": "81409c005ed0b20b48656c6c6f207e20313233"
+  },
+  {
+   "name": "CARD_DATA",
+   "dir": "d2h",
+   "fields": {
+    "req": 8,
+    "offset": 2048,
+    "total": 88244,
+    "status": 0,
+    "data": [
+     82,
+     73,
+     70,
+     70
+    ]
+   },
+   "hex": "82080000080000b45801000052494646"
+  },
+  {
+   "name": "CARD_DATA",
+   "dir": "d2h",
+   "fields": {
+    "req": 9,
+    "offset": 0,
+    "total": 0,
+    "status": 6,
+    "data": []
+   },
+   "hex": "820900000000000000000006"
+  },
+  {
+   "name": "CARD_DATA",
+   "dir": "d2h",
+   "fields": {
+    "req": 40000,
+    "offset": 3000000000,
+    "total": 3000000000,
+    "status": 200,
+    "data": [
+     0,
+     1,
+     127,
+     128,
+     255
+    ]
+   },
+   "hex": "82409c005ed0b2005ed0b2c800017f80ff"
   }
  ]
 }

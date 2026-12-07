@@ -23,7 +23,15 @@
    starts with "AI: <title>" (its count on the right), a flat file level of exactly its items in their order, each
    item's note in the right column; Shift filters do not apply there. Add / Add next load an item with its tune
    (semitones) in the same undo step. showSamples while this screen shows refreshes it and, unless open: false, goes
-   into the new list (sampleListChanged below). */
+   into the new list (sampleListChanged below).
+
+   The Tracker's own SD card (docs/polyend/CARD_FILES.md): with a device whose firmware sets Caps.CARD_FILES the
+   Source option has a fifth value, "Card". It is one more source like the others, so every button, both lists and
+   the other sources stay as they are. The Card view lists the card's folders and its audio files (polyend.cardList,
+   the size on the right) and has no filters. Preview and Add first copy the file to the computer
+   (polyend.cardFetch, progress on the device), then go on as for a library sample with the local copy. Auto-preview
+   waits CARD_AUTO_MS (a fetch for every row passed would keep the card busy), cancels the copy when the selection
+   moves on, and leaves files over CARD_AUTO_MAX to the Preview button. */
 (() => {
   'use strict';
   const PT = window.STPolyendParts;
@@ -32,6 +40,14 @@
   const SC = enums.Screen, LAYOUT = enums.Layout, KIND = enums.SlotKind, LF = enums.ListFlags, IF = enums.ItemFlags, KS = enums.KeyState, KEY = enums.Key;
   const SHIFT = enums.Mods.SHIFT;
   const SOURCES = [['samples', 'Samples'], ['nks', 'NKS'], ['plugins', 'Plug-ins'], ['kits', 'Kits']];
+  // The Tracker's own card: offered when the device can list it (Caps.CARD_FILES).
+  const CARD = ['card', 'Card'];
+  const hasCard = () => { const caps = PT.session.device?.caps; return Number.isInteger(caps) && (caps & (enums.Caps.CARD_FILES || 0)) !== 0; };
+  const sources = () => hasCard() ? [...SOURCES, CARD] : SOURCES;
+  const CARD_AUDIO = /\.(wav|aiff?|flac|mp3|ogg|m4a)$/i;
+  const CARD_AUTO_MS = 450, CARD_AUTO_MAX = 3 * 1024 * 1024, CARD_PROGRESS_MIN = 200000;
+  const long = (command, payload = {}) => (S().longRequest || S().request)(command, payload);
+  const sizeText = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(bytes > 0 ? 1 : 0, Math.round(bytes / 1024))} KB`;
   const PAGE = 48;
   const DEFAULT_PREVIEW_VOLUME = .35;
   const state = () => pages.stateOf(SC.SAMPLE_LOADER);
@@ -45,6 +61,7 @@
      previewPath, ... }], facets (what the level's search offered), pages: Set of requested file pages }. The key holds
      the source, the path and the filters, so a filtered level is a node of its own. */
   const cache = new Map();
+  const cardLocal = new Map();   // card path -> the copy on the computer (polyend.cardFetch), while this screen shows
   const backTo = new Map();   // node key -> the step "[..]" left, selected once that level has loaded
   let generation = 0;
   const nodeKey = (source, path, stamp = '') => `${source}|${JSON.stringify(path.map(step => step.value))}|${stamp}`;
@@ -52,7 +69,7 @@
   function sourceOf() {
     if (effectMode()) return 'plugins';
     const source = state().source;
-    return SOURCES.some(([key]) => key === source) ? source : 'samples';
+    return sources().some(([key]) => key === source) ? source : 'samples';
   }
   function pathOf(source) {
     const paths = state().paths ||= {};
@@ -203,6 +220,16 @@
       if (packs.length) return withAll(packs.map(pack => ({ label: pack.label, value: pack.value, right: counted(pack.count) })), result.total, result.facets);
       return { total: Number(result.total) || 0, items: (result.items || []).map(item => sampleFile(item, flat)), facets: result.facets };
     }
+    if (source === 'card') {
+      // One folder of the card, whole (the host asks the device page by page): folders, then the audio files.
+      const folder = '/' + steps.map(step => step.value).join('/');
+      const result = await long('polyend.cardList', { path: folder });
+      const entries = Array.isArray(result?.entries) ? result.entries : [];
+      const join = name => (folder === '/' ? '' : folder) + '/' + name;
+      return { folders: entries.filter(item => item?.dir).map(item => ({ label: item.name, value: item.name, right: '' })), total: 0,
+        items: entries.filter(item => item && !item.dir && CARD_AUDIO.test(String(item.name))).map(item => ({ label: item.name, right: sizeText(Number(item.size) || 0), kind: 'card',
+          path: join(item.name), cardPath: join(item.name), size: Number(item.size) || 0, previewPath: '' })) };
+    }
     if (source === 'nks') {
       const payload = { kind: 'instrument', query: '', offset, limit: PAGE, ...(depth ? { product: steps[0].value } : {}), ...(depth > 1 ? { bank: steps[1].value } : {}), ...asLists(filters) };
       const result = await request('library.nks.browse', payload);
@@ -241,7 +268,7 @@
       const serial = generation, up = path.length ? 1 : 0;
       fetchLevel(source, path, 0, entry.filters).then(result => {
         if (serial !== generation || cache.get(key) !== entry) return;
-        entry.folders = result.folders || []; entry.total = result.total || 0; entry.all = result.all ?? null; entry.facets = result.facets || null;
+        entry.folders = result.folders || []; entry.total = result.total || (source === 'card' ? (result.items || []).length : 0); entry.all = result.all ?? null; entry.facets = result.facets || null;
         (result.items || []).forEach((item, i) => { entry.files[i] = item; });
         entry.status = 'ready';
         const left = backTo.get(key); backTo.delete(key);
@@ -285,7 +312,9 @@
       if (index < up) return { type: 'up', label: '[..]', right: upRight(source, entry) };
       if (index < first) return { type: 'folder', all: true, label: `All: ${filterSummary(source)}`, value: ALL, right: String(entry.all) };
       if (index < first + entry.folders.length) return { type: 'folder', ...entry.folders[index - first] };
-      const file = entry.files[index - first - entry.folders.length];
+      let file = entry.files[index - first - entry.folders.length];
+      // A card file that was copied already: its copy on the computer.
+      if (file?.kind === 'card' && cardLocal.has(file.cardPath)) file = { ...file, localPath: cardLocal.get(file.cardPath), previewPath: cardLocal.get(file.cardPath) };
       return file ? { type: 'file', ...file } : { type: 'loading', label: 'Loading...', index: index - first - entry.folders.length };
     };
     return { total, at, up, first };
@@ -295,7 +324,7 @@
       shortened to what the device shows: middle steps give way to "..", then the leading ones (the place matters
       most, and the filter). */
   function location(source, path, tail = '') {
-    const name = SOURCES.find(([key]) => key === source)?.[1] || source;
+    const name = sources().find(([key]) => key === source)?.[1] || (source === 'card' ? 'Card' : source);
     const parts = [effectMode() ? 'Effects' : name, ...path.map(step => step.label)];
     // The "All" view reads as its folder: "Native Access (all)".
     if (isAll(path.at(-1))) { parts.pop(); parts.push(`${parts.pop()} (all)`); }
@@ -347,9 +376,42 @@
   const auto = { target: null, due: 0, timer: null, lastIndex: -1 };
   const previewVolume = () => clamp(Number(PT.prefs.previewVolume ?? DEFAULT_PREVIEW_VOLUME), 0, 1);
   const autoOn = () => PT.prefs.autoPreview !== false;
-  const canPreview = row => row?.type === 'file' && row.available !== false && !row.noPreview && (row.kind === 'sample' || row.kind === 'nks' || row.kind === 'kit' || !!row.previewPath);
+  const canPreview = row => row?.type === 'file' && row.available !== false && !row.noPreview && (row.kind === 'sample' || row.kind === 'nks' || row.kind === 'kit' || row.kind === 'card' || !!row.previewPath);
+  // ---- Files of the Tracker's card ----
+  /* The copy that runs: { path (on the card), purpose: 'preview' | 'load', label, promise, shown (progress is on the
+     device) }. The host copies one file at a time, and a new copy or listing takes the place of the one that runs. */
+  let cardFetch = null;
+  const wasCancelled = error => /cancelled/i.test(error?.message || String(error || ''));
+  /** The local copy of a card row (a promise of its path): from the cache of this page, a copy that runs, or a new one. */
+  function fetchCard(row, purpose) {
+    if (cardLocal.has(row.cardPath)) return Promise.resolve(cardLocal.get(row.cardPath));
+    if (cardFetch && cardFetch.path === row.cardPath && cardFetch.purpose !== 'cancelled') { if (purpose === 'load') cardFetch.purpose = 'load'; return cardFetch.promise; }
+    const mine = { path: row.cardPath, purpose, label: row.label, shown: false };
+    mine.promise = long('polyend.cardFetch', { path: row.cardPath }).then(result => {
+      if (!result?.path) throw new Error('The copy from the card gave no file.');
+      cardLocal.set(row.cardPath, result.path);
+      return result.path;
+    }).finally(() => { if (cardFetch === mine) cardFetch = null; if (mine.shown) PT.hideToast(); });
+    cardFetch = mine;
+    return mine.promise;
+  }
+  /** The selection moved on, or the screen was left: a copy made for a preview is given up. */
+  function cancelCardPreview() {
+    if (!cardFetch || cardFetch.purpose !== 'preview') return;
+    cardFetch.purpose = 'cancelled';
+    request('polyend.cardCancel', {}).catch(() => {});
+  }
+  /** polyend.cardProgress: a copy of some size shows its progress on the device. */
+  function cardProgress(payload) {
+    const fetch = cardFetch;
+    if (!fetch || payload?.path !== fetch.path || payload.state !== 'reading' || !(Number(payload.total) >= CARD_PROGRESS_MIN)) return;
+    fetch.shown = true;
+    PT.progress(`Copying ${fetch.label}`, Math.round(100 * Number(payload.done) / Number(payload.total)));
+  }
+
   /** The audio file that previews a library row ('' when it has none). */
   async function previewPathOf(row) {
+    if (row.kind === 'card') return fetchCard(row, 'preview');
     if (row.kind === 'sample') return row.previewPath || row.path;
     if (row.previewPath) return row.previewPath;
     if (row.previewChecked) return '';
@@ -364,7 +426,12 @@
     if (!canPreview(row)) return false;
     const serial = ++previewSerial;
     stopAudition();
-    const path = await previewPathOf(row);
+    let path;
+    try { path = await previewPathOf(row); } catch (error) {
+      // A card file that could not be copied (a copy given up because the selection moved on says nothing).
+      if (serial === previewSerial && !quiet && !wasCancelled(error)) toast(error?.message || String(error), 'error');
+      PT.soon(); return false;
+    }
     if (serial !== previewSerial) return false;
     if (!path) {
       if (!quiet) toast(row.kind === 'kit' ? 'This kit has no group audio preview.' : 'This preset has no audio preview.', 'info');
@@ -431,14 +498,14 @@
     else if (now() < a.until) request('step.preview', { track: a.track, step: { note: -1 }, duration: .03 }).catch(() => {});
     PT.soon();
   }
-  function stopAll() { cancelAuto(); stopPreview(); stopAudition(); }
+  function stopAll() { cancelAuto(); stopPreview(); stopAudition(); cancelCardPreview(); }
   function cancelAuto() { clearTimeout(auto.timer); auto.timer = null; auto.target = null; }
   /** A selection moved: its preview starts once it rests AUTO_MS (target: { list: 0, key, index } or { list: 1, index }). */
-  function scheduleAuto(target) {
+  function scheduleAuto(target, wait = AUTO_MS) {
     cancelAuto();
     if (!autoOn() || holding) return;
-    auto.target = target; auto.due = now() + AUTO_MS;
-    auto.timer = setTimeout(fireAuto, AUTO_MS);
+    auto.target = target; auto.due = now() + wait;
+    auto.timer = setTimeout(fireAuto, wait);
   }
   function fireAuto() {
     const target = auto.target;
@@ -450,6 +517,8 @@
     const list = rows(source, path, node(source, path));
     if (selectedIndex(source, path, list.total) !== target.index) return;
     const row = list.at(target.index);
+    // A large file of the card is not copied just because the selection rests on it: Preview does that.
+    if (row?.kind === 'card' && !row.localPath && row.size > CARD_AUTO_MAX) return;
     if (row?.type === 'file' && row.kind !== 'plugin') startPreview(row, { quiet: true });
   }
   /** Warm the previews around the library selection (ui/preview-prefetch.js, as the Mac browsers do). */
@@ -462,7 +531,7 @@
     for (let i = start; i < end; i++) { const r = list.at(i); items.push(r?.type === 'file' ? r : null); }
     try {
       window.STPreviewPrefetch.schedule('polyend-loader', { items, selected: at - start, direction, radius: 6, delay: 0,
-        entry: r => r.kind === 'sample' ? { path: r.path } : r.previewPath ? { path: r.previewPath } : r.kind === 'kit' && !r.noPreview ? { kit: r.path } : null });
+        entry: r => r.kind === 'card' ? (r.localPath ? { path: r.localPath } : null) : r.kind === 'sample' ? { path: r.path } : r.previewPath ? { path: r.previewPath } : r.kind === 'kit' && !r.noPreview ? { kit: r.path } : null });
     } catch { /* prefetch is only an optimisation */ }
   }
   // The device ignores a host list selection for GUARD_MS after a local move (firmware kLocalMoveGuardMs) unless the
@@ -523,7 +592,17 @@
   async function add(row, next) {
     if (row?.type !== 'file') return;
     if (row.available === false) { toast(`${row.label} is offline. Reconnect its drive.`, 'error'); return; }
+    // A copy of this file that runs for its preview goes on for the load.
+    if (row.kind === 'card' && cardFetch?.path === row.cardPath) cardFetch.purpose = 'load';
     stopAll();
+    if (row.kind === 'card') {
+      // A file of the Tracker's card: copied to the computer first, then loaded like a library sample.
+      const project = P(), slot = st().instrument;
+      let local;
+      try { local = await fetchCard(row, 'load'); } catch (error) { toast(wasCancelled(error) ? `${row.label} was not copied from the card.` : error?.message || String(error), wasCancelled(error) ? 'info' : 'error'); return; }
+      if (P() !== project || st().instrument !== slot) return;
+      row = { ...row, kind: 'sample', path: local };
+    }
     const p = P(), selected = st().instrument, inst = p.instruments[selected];
     if (row.kind === 'plugin' && effectMode()) {
       const req = state().request;
@@ -676,10 +755,11 @@
   }
   function sourceSlot() {
     if (effectMode()) return { kind: KIND.OPTIONS, top: 'Source', options: ['Effects'], selected: 0, bottom: 'Effects', turn: () => {} };
-    const index = Math.max(0, SOURCES.findIndex(([key]) => key === sourceOf()));
-    return { kind: KIND.OPTIONS, top: 'Source', options: SOURCES.map(([, name]) => name), selected: index, bottom: SOURCES[index][1],
+    const all = sources();
+    const index = Math.max(0, all.findIndex(([key]) => key === sourceOf()));
+    return { kind: KIND.OPTIONS, top: 'Source', options: all.map(([, name]) => name), selected: index, bottom: all[index][1],
       turn: (delta, mods) => {
-        const count = SOURCES.length;
+        const count = all.length;
         const next = mods & pages.WRAP ? ((index + delta) % count + count) % count : clamp(index + delta, 0, count - 1);
         if (next === index) return;
         // A Source change clears the filters of the source left (they are per source and only mean something there).
@@ -687,7 +767,7 @@
         if (state().filters) delete state().filters[left];
         leaveEmptyAll(left, pathOf(left));
         delete state().picking;
-        stopAll(); state().source = SOURCES[next][0]; pages.invalidate();
+        stopAll(); state().source = all[next][0]; pages.invalidate();
       } };
   }
 
@@ -763,7 +843,7 @@
     // the library (also when the frame is on Preview Vol / Source, or not known yet: the library is the stock default).
     const onInstruments = !fx && ctx.focus?.list === 1;
     const loading = entry.status === 'loading' && !list.total;
-    const text = entry.status === 'error' ? `The library could not be read:\n${entry.error}` : loading ? '' : !list.total
+    const text = entry.status === 'error' ? `${source === 'card' ? 'The card could not be read' : 'The library could not be read'}:\n${entry.error}` : loading ? '' : !list.total
       ? (source === 'samples' && !path.length ? 'No library folders.\nAdd one in the Mac\'s browser.' : 'Nothing here.') : '';
     const isFolder = row && (row.type === 'folder' || row.type === 'up');
     const current = () => list.at(selectedIndex(source, path, list.total));
@@ -837,7 +917,8 @@
             if (moved) stopAll();
             setSelected(source, path, index);
             // Jogging against the end of the list repeats the index: what plays keeps playing.
-            if (moved || !previewing) scheduleAuto({ list: 0, key: selKey(source, path), index });
+            // A file of the card is copied before it sounds: only once the selection has come to rest.
+            if (moved || !previewing) scheduleAuto({ list: 0, key: selKey(source, path), index }, list.at(index)?.kind === 'card' && !list.at(index).localPath ? CARD_AUTO_MS : AUTO_MS);
             prefetch(list, index);
             PT.soon();
           } },
@@ -866,7 +947,7 @@
   // Entering the screen reads the library again (new scans, new plug-ins); leaving it stops a preview.
   let shown = null;
   PT.hook('screen', msg => {
-    if (msg.screen === SC.SAMPLE_LOADER && shown !== SC.SAMPLE_LOADER) { cache.clear(); generation++; }
+    if (msg.screen === SC.SAMPLE_LOADER && shown !== SC.SAMPLE_LOADER) { cache.clear(); cardLocal.clear(); generation++; }
     if (msg.screen !== SC.SAMPLE_LOADER) { holding = false; stopAll(); delete state().picking; state().shift = false; if (state().request?.done) delete state().request; }
     shown = msg.screen;
   });
@@ -900,10 +981,10 @@
   const polyend = window.STPolyend;
   if (polyend && typeof polyend.event === 'function') {
     const base = polyend.event;
-    polyend.event = (type, payload) => { if (type === 'sample.previewEnded') previewEnded(payload); return base(type, payload); };
+    polyend.event = (type, payload) => { if (type === 'sample.previewEnded') previewEnded(payload); if (type === 'polyend.cardProgress') cardProgress(payload); return base(type, payload); };
   }
 
   Object.assign(pages, { loader: { SOURCES, FACETS, cache, clear: () => { cache.clear(); generation++; }, nextFreeSlot, pluginList, sampleListChanged,
     filters: source => filterValues(source), clearFilters,
-    AUTO_MS, AUDITION_S, get previewing() { return previewing; }, get auditioning() { return auditioning; } } });
+    AUTO_MS, AUDITION_S, CARD_AUTO_MS, CARD_AUTO_MAX, sources, get cardFetch() { return cardFetch ? { path: cardFetch.path, purpose: cardFetch.purpose } : null; }, get previewing() { return previewing; }, get auditioning() { return auditioning; } } });
 })();

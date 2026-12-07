@@ -21,10 +21,11 @@ MESSAGES = [
     "HELLO", "HELLO_ACK", "PING", "PONG", "BYE", "ERROR", "RESYNC", "LOG", "TRANSPORT", "METERS",
     "FILE_BEGIN", "FILE_DATA", "FILE_END", "FILE_ABORT", "FILE_STATUS",
     "TP_LIST_REQ", "TP_LIST", "TP_OPEN", "TP_STATUS", "TP_READ", "TP_DATA", "TP_CLOSE",
+    "CARD_DIR_REQ", "CARD_DIR", "CARD_READ", "CARD_DATA",
 ]
 ENUMS = [
     "TransportFlags", "ByeReason", "ErrorCode", "Caps", "FileKind", "FileAction", "FileState", "FileError",
-    "ImportListFlags", "ImportState", "ImportError", "ImportKind", "ImportReadStatus",
+    "ImportListFlags", "ImportState", "ImportError", "ImportKind", "ImportReadStatus", "CardEntryFlags", "CardStatus",
 ]
 # limits beyond maxPayload, as `pub const <SNAKE>: usize`.
 LIMITS = ["fileChunk", "fileWindow", "fileMaxSize", "fileName", "importChunk", "maxListItemsPerMessage"]

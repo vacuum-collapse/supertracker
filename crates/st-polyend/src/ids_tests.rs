@@ -57,6 +57,10 @@ fn matches_protocol_json() {
         ("TP_READ", msg::TP_READ),
         ("TP_DATA", msg::TP_DATA),
         ("TP_CLOSE", msg::TP_CLOSE),
+        ("CARD_DIR_REQ", msg::CARD_DIR_REQ),
+        ("CARD_DIR", msg::CARD_DIR),
+        ("CARD_READ", msg::CARD_READ),
+        ("CARD_DATA", msg::CARD_DATA),
     ] {
         assert_eq!(message(&protocol, name)["id"], id as u64, "{name}");
         assert_eq!(msg::name(id), Some(name));
@@ -93,6 +97,7 @@ fn matches_protocol_json() {
         ("SD", caps::SD),
         ("DIN_MIDI", caps::DIN_MIDI),
         ("PROJECT_IMPORT", caps::PROJECT_IMPORT),
+        ("CARD_FILES", caps::CARD_FILES),
     ] {
         assert_eq!(enum_value(&protocol, "Caps", key), value as u64, "Caps.{key}");
     }
@@ -150,8 +155,20 @@ fn matches_protocol_json() {
     ] {
         assert_eq!(enum_value(&protocol, "ImportReadStatus", key), value as u64, "ImportReadStatus.{key}");
     }
+    assert_eq!(enum_value(&protocol, "CardEntryFlags", "DIR"), card_entry_flags::DIR as u64);
+    for (key, value) in [
+        ("OK", card_status::OK),
+        ("NO_CARD", card_status::NO_CARD),
+        ("NOT_FOUND", card_status::NOT_FOUND),
+        ("WRONG_KIND", card_status::WRONG_KIND),
+        ("READ_ERROR", card_status::READ_ERROR),
+        ("BAD_OFFSET", card_status::BAD_OFFSET),
+        ("BUSY", card_status::BUSY),
+    ] {
+        assert_eq!(enum_value(&protocol, "CardStatus", key), value as u64, "CardStatus.{key}");
+    }
     // Every enum the module has, completely: a key added to protocol.json needs the script.
-    for (name, count) in [("TransportFlags", 6), ("ByeReason", 4), ("ErrorCode", 7), ("Caps", 7), ("FileKind", 1), ("FileAction", 2), ("FileState", 6), ("FileError", 9), ("ImportListFlags", 2), ("ImportState", 3), ("ImportError", 5), ("ImportKind", 4), ("ImportReadStatus", 5)] {
+    for (name, count) in [("TransportFlags", 6), ("ByeReason", 4), ("ErrorCode", 7), ("Caps", 8), ("FileKind", 1), ("FileAction", 2), ("FileState", 6), ("FileError", 9), ("ImportListFlags", 2), ("ImportState", 3), ("ImportError", 5), ("ImportKind", 4), ("ImportReadStatus", 5), ("CardEntryFlags", 1), ("CardStatus", 7)] {
         assert_eq!(protocol["enums"][name].as_object().unwrap().len(), count, "{name}: run scripts/polyend-protocol-rs.py");
     }
 }

@@ -13,6 +13,8 @@
 //! And the device half of the project import (`TP_*`, firmware 0.2.0; `docs/polyend/PROJECT_IMPORT.md`):
 //! a card of projects whose items a test gives as bytes ([`ImportCard`]). It answers only when
 //! its `HELLO_ACK` sets `Caps.PROJECT_IMPORT`; [`default_info`] is a firmware that does not.
+//! And of the card browser (`CARD_*`; `docs/polyend/CARD_FILES.md`): a card of files and folders
+//! ([`CardFiles`]), answered when `HELLO_ACK` sets `Caps.CARD_FILES` ([`card_info`]).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -24,6 +26,8 @@ use crate::ids::{
     bye_reason, caps, error_code, file_action, file_error, file_state, import_error, import_list_flags, import_read_status, import_state, msg, FILE_CHUNK, FILE_MAX_SIZE, IMPORT_CHUNK,
     MAX_LIST_ITEMS_PER_MESSAGE, PROTO_MAJOR, PROTO_MINOR,
 };
+use crate::card;
+use crate::ids::{card_entry_flags, card_status};
 use crate::import::{Data, List, ProjectStatus};
 use crate::messages::DeviceInfo;
 use crate::model::Model;
@@ -41,6 +45,49 @@ pub fn default_info() -> DeviceInfo {
 /// [`default_info`] as firmware 0.2.0 reports itself: with `Caps.PROJECT_IMPORT`.
 pub fn import_info() -> DeviceInfo {
     DeviceInfo { fw_version: "0.2.0".into(), caps: 0x3F | caps::PROJECT_IMPORT, ..default_info() }
+}
+
+/// [`default_info`] as a firmware with the card browser reports itself: `Caps.PROJECT_IMPORT`
+/// and `Caps.CARD_FILES`.
+pub fn card_info() -> DeviceInfo {
+    DeviceInfo { fw_version: "0.2.0".into(), caps: 0x3F | caps::PROJECT_IMPORT | caps::CARD_FILES, ..default_info() }
+}
+
+/// The files of the fake device's card, and how it misbehaves.
+#[derive(Debug, Clone)]
+pub struct CardFiles {
+    /// An SD card is in.
+    pub card: bool,
+    /// The files: absolute path -> content. Their folders exist by them.
+    pub files: std::collections::BTreeMap<String, Vec<u8>>,
+    /// Empty folders (absolute paths).
+    pub folders: Vec<String>,
+    /// A listing request that does not continue where the last answer ended gets at most this
+    /// many entries (the firmware's slow path); 0: always a full page.
+    pub short_page: usize,
+    /// The next this many requests (listings and reads) are answered `BUSY`.
+    pub busy: u32,
+    /// The next this many `CARD_READ` are not answered.
+    pub silent_reads: u32,
+    /// Reads at this offset answer `READ_ERROR` this many times first.
+    pub read_errors: HashMap<u32, u32>,
+}
+
+impl Default for CardFiles {
+    fn default() -> Self {
+        CardFiles { card: true, files: Default::default(), folders: Vec::new(), short_page: 0, busy: 0, silent_reads: 0, read_errors: HashMap::new() }
+    }
+}
+
+#[derive(Default)]
+struct CardState {
+    files: CardFiles,
+    /// Every `CARD_DIR_REQ`: `(start, path)`.
+    lists: Vec<(u16, String)>,
+    /// Every `CARD_READ`: `(offset, path)`.
+    reads: Vec<(u32, String)>,
+    /// Where the last listing answer ended: `(path, next start)`.
+    cursor: Option<(String, usize)>,
 }
 
 /// The card the fake device imports projects from, and how it misbehaves.
@@ -211,6 +258,7 @@ struct DeviceState {
     seq: u8,
     file: FileState,
     import: ImportState,
+    card: CardState,
 }
 
 /// The device side of a fake port.
@@ -245,6 +293,7 @@ impl FakeDevice {
                     seq: 0,
                     file: FileState::default(),
                     import: ImportState::default(),
+                    card: CardState::default(),
                 }),
                 Condvar::new(),
             )),
@@ -381,6 +430,140 @@ impl FakeDevice {
     /// The project that is open (`Some("")`: the working copy).
     pub fn import_open(&self) -> Option<String> {
         lock(&self.state.0).import.open.clone()
+    }
+
+    /// The files on its card.
+    pub fn set_card_files(&self, files: CardFiles) {
+        lock(&self.state.0).card.files = files;
+    }
+
+    /// Changes the card's files or behaviour.
+    pub fn change_card_files(&self, change: impl FnOnce(&mut CardFiles)) {
+        change(&mut lock(&self.state.0).card.files);
+    }
+
+    /// Every `CARD_DIR_REQ` received: `(start, path)`.
+    pub fn card_lists(&self) -> Vec<(u16, String)> {
+        lock(&self.state.0).card.lists.clone()
+    }
+
+    /// Every `CARD_READ` received: `(offset, path)`.
+    pub fn card_reads(&self) -> Vec<(u32, String)> {
+        lock(&self.state.0).card.reads.clone()
+    }
+
+    /// The device half of the card browser; called with the state locked. A firmware without
+    /// `Caps.CARD_FILES` ignores the messages.
+    fn card_message(&self, state: &mut DeviceState, frame: &Frame) {
+        if state.hello_ack.as_ref().is_none_or(|info| info.caps & caps::CARD_FILES == 0) {
+            return;
+        }
+        let payload = &frame.payload;
+        let req = payload.get(..2).map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+        let text = |at: usize| {
+            let length = payload.get(at).copied().unwrap_or(0) as usize;
+            String::from_utf8_lossy(payload.get(at + 1..at + 1 + length).unwrap_or_default()).into_owned()
+        };
+        let valid = |path: &str| card::card_path(path).is_ok_and(|clean| clean == path);
+        let busy = state.card.files.busy > 0 || state.file.incoming.is_some();
+        match frame.msg_id {
+            msg::CARD_DIR_REQ => {
+                let start = payload.get(2..4).map_or(0, |bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+                let path = text(4);
+                state.card.lists.push((start, path.clone()));
+                let fail = |status: u8| card::Dir { req, start, total: 0, status, entries: Vec::new() };
+                let files = state.card.files.clone();
+                let answer = if busy {
+                    state.card.files.busy = state.card.files.busy.saturating_sub(1);
+                    fail(card_status::BUSY)
+                } else if !files.card {
+                    fail(card_status::NO_CARD)
+                } else if !valid(&path) {
+                    fail(card_status::NOT_FOUND)
+                } else if files.files.contains_key(&path) {
+                    fail(card_status::WRONG_KIND)
+                } else {
+                    let prefix = if path == "/" { "/".to_string() } else { format!("{path}/") };
+                    let mut folders: Vec<String> = Vec::new();
+                    let mut plain: Vec<(String, u32)> = Vec::new();
+                    for name in files.files.keys().chain(files.folders.iter()) {
+                        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+                        match rest.split_once('/') {
+                            Some((folder, _)) => folders.push(folder.to_string()),
+                            None if files.folders.contains(name) => folders.push(rest.to_string()),
+                            None => plain.push((rest.to_string(), files.files[name].len() as u32)),
+                        }
+                    }
+                    let exists = path == "/" || !folders.is_empty() || !plain.is_empty() || files.folders.contains(&path);
+                    folders.sort_by_key(|name| name.to_lowercase());
+                    folders.dedup();
+                    plain.sort_by_key(|(name, _)| name.to_lowercase());
+                    // As the firmware: no dot names, nothing over 60 characters.
+                    let listed = |name: &str| !name.starts_with('.') && name.len() <= 60 && !name.is_empty();
+                    let all: Vec<card::Entry> = folders
+                        .into_iter()
+                        .filter(|name| listed(name))
+                        .map(|name| card::Entry { flags: card_entry_flags::DIR, size: 0, name })
+                        .chain(plain.into_iter().filter(|(name, _)| listed(name)).map(|(name, size)| card::Entry { flags: 0, size, name }))
+                        .collect();
+                    if !exists {
+                        fail(card_status::NOT_FOUND)
+                    } else {
+                        let continues = start == 0 || state.card.cursor.as_ref().is_some_and(|(at, next)| *at == path && *next == start as usize);
+                        let page = if continues || files.short_page == 0 { MAX_LIST_ITEMS_PER_MESSAGE } else { files.short_page };
+                        let entries: Vec<card::Entry> = all.iter().skip(start as usize).take(page).cloned().collect();
+                        state.card.cursor = Some((path.clone(), start as usize + entries.len()));
+                        card::Dir { req, start, total: all.len() as u16, status: card_status::OK, entries }
+                    }
+                };
+                push(state, &answer.message());
+            }
+            msg::CARD_READ => {
+                let offset = payload.get(2..6).map_or(0, |bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+                let path = text(6);
+                state.card.reads.push((offset, path.clone()));
+                if state.card.files.silent_reads > 0 {
+                    state.card.files.silent_reads -= 1;
+                    return;
+                }
+                let mut data = card::Data { req, offset, total: 0, status: card_status::OK, data: Vec::new() };
+                let has_card = state.card.files.card;
+                let failing = state.card.files.read_errors.get(&offset).is_some_and(|left| *left > 0);
+                if busy {
+                    data.status = card_status::BUSY;
+                } else if !has_card {
+                    data.status = card_status::NO_CARD;
+                } else if failing {
+                    if let Some(left) = state.card.files.read_errors.get_mut(&offset) {
+                        *left -= 1;
+                    }
+                    data.status = card_status::READ_ERROR;
+                } else {
+                    match state.card.files.files.get(&path) {
+                        None if !valid(&path) => data.status = card_status::NOT_FOUND,
+                        None => {
+                            let prefix = format!("{path}/");
+                            let folder = path == "/" || state.card.files.folders.contains(&path) || state.card.files.files.keys().any(|name| name.starts_with(&prefix));
+                            data.status = if folder { card_status::WRONG_KIND } else { card_status::NOT_FOUND };
+                        }
+                        Some(content) => {
+                            data.total = content.len() as u32;
+                            if !content.is_empty() && offset as usize >= content.len() {
+                                data.status = card_status::BAD_OFFSET;
+                            } else {
+                                let end = (offset as usize + IMPORT_CHUNK).min(content.len());
+                                data.data = content[(offset as usize).min(end)..end].to_vec();
+                            }
+                        }
+                    }
+                }
+                if busy {
+                    state.card.files.busy = state.card.files.busy.saturating_sub(1);
+                }
+                push(state, &data.message());
+            }
+            _ => {}
+        }
     }
 
     /// The device half of the project import; called with the state locked. A firmware without
@@ -730,6 +913,8 @@ impl FakeDevice {
                         self.file_message(&mut state, &frame);
                     } else if (msg::TP_LIST_REQ..=msg::TP_CLOSE).contains(&frame.msg_id) {
                         self.import_message(&mut state, &frame);
+                    } else if frame.msg_id == msg::CARD_DIR_REQ || frame.msg_id == msg::CARD_READ {
+                        self.card_message(&mut state, &frame);
                     } else if frame.msg_id == msg::PING && state.pong {
                         let mut pong = vec![msg::PONG];
                         pong.extend_from_slice(&frame.payload[..frame.payload.len().min(4)]);

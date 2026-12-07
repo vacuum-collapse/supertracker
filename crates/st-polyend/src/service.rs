@@ -50,6 +50,7 @@ use serde_json::{json, Value};
 use crate::firmware::{self, Effects, FirmwareAction, FirmwareStarted, FirmwareUpdate, Timings, Transfer};
 use crate::framing::{encode, to_hex, Decoder};
 use crate::ids::{bye_reason, caps, msg, MAX_PAYLOAD, PROTO_MAJOR};
+use crate::card::{self, CardTimings};
 use crate::import::{self, ImportTimings, Wire};
 use crate::messages::{self, DeviceInfo, Meters, TransportState};
 use crate::model::{Identity, Model};
@@ -201,6 +202,9 @@ pub struct PolyendOptions {
     /// The waits of a project import (list 3 s, open 20 s, a slice 3 s and 3 more tries, 4 slices
     /// at once).
     pub import: ImportTimings,
+    /// The waits of card work (an answer 3 s and 3 more tries, BUSY again after 60 ms for up to
+    /// 5 s, 4 slices at once).
+    pub card: CardTimings,
 }
 
 impl PolyendOptions {
@@ -234,6 +238,7 @@ impl PolyendOptions {
             update_timeout: Duration::from_secs(180),
             update_settle: Duration::from_secs(2),
             import: ImportTimings::default(),
+            card: CardTimings::default(),
         }
     }
 }
@@ -290,8 +295,25 @@ struct ImportBox {
     busy: bool,
     /// `polyend.importCancel` was asked for.
     cancel: bool,
+    /// It is card work (a listing or a fetch): the next card command takes its place.
+    card: bool,
+    /// The request numbers of card work, counted on.
+    card_req: u16,
     /// The `TP_LIST`, `TP_STATUS` and `TP_DATA` frames that arrived, in order.
     frames: VecDeque<(u8, Vec<u8>)>,
+}
+
+/// The error text of work that was cancelled.
+pub(crate) const CANCELLED: &str = "The import was cancelled.";
+/// The error text of card work that was cancelled.
+const CARD_CANCELLED: &str = "The copy from the Tracker's card was cancelled.";
+
+/// Payload of `polyend.cardList` and `polyend.cardFetch`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct CardPath {
+    /// A path on the card: absolute, `/` separated; empty or absent: the root (for a listing).
+    pub path: String,
 }
 
 /// Payload of `polyend.importProject`.
@@ -676,8 +698,9 @@ impl PolyendService {
         if import.busy {
             return Err(Error("The Tracker's card is already being read for an import. Wait until that is done, or cancel it.".into()));
         }
-        *import = ImportBox { busy: true, cancel: false, frames: VecDeque::new() };
-        Ok(Some(ImportLink { shared: self.shared.clone(), session, max_payload }))
+        let card_req = import.card_req;
+        *import = ImportBox { busy: true, cancel: false, card: false, card_req, frames: VecDeque::new() };
+        Ok(Some(ImportLink { shared: self.shared.clone(), session, max_payload, card: false }))
     }
 
     /// Command `polyend.projects`: the projects on the Tracker's card,
@@ -721,6 +744,88 @@ impl PolyendService {
         Ok(json!({ "cancelled": running }))
     }
 
+    /// Starts card work: a session with a device that can do it. Card work that runs (the fetch
+    /// of the file chosen before) is cancelled and waited for: the device serves one path at a
+    /// time, and the user has moved on. A project import is not disturbed.
+    fn card_link(&self) -> Result<ImportLink, Error> {
+        const NOT_CONNECTED: &str = "No Polyend Tracker is connected. Connect it with USB and turn on its controller firmware first.";
+        let session = {
+            let control = lock(&self.shared.control);
+            if control.status.state.is_some() {
+                return Err(Error("The Tracker is updating its firmware. Wait until it is back.".into()));
+            }
+            match (&control.status.device, control.status.connected) {
+                (Some(device), true) if device.caps & caps::CARD_FILES == 0 => return Err(Error(card::NOT_SUPPORTED.into())),
+                (Some(_), true) => control.status.session,
+                _ => return Err(Error(NOT_CONNECTED.into())),
+            }
+        };
+        let max_payload = {
+            let out = lock(&self.shared.out);
+            if out.active.is_none() {
+                return Err(Error(NOT_CONNECTED.into()));
+            }
+            out.max_payload
+        };
+        if lock(&self.shared.firmware).transfer.is_some() {
+            return Err(Error("A firmware transfer to the Tracker is running. Read the card when it is done.".into()));
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut import = lock(&self.shared.import);
+        while import.busy {
+            if !import.card {
+                return Err(Error("A project is being imported from the Tracker's card. Wait until it is done, or cancel it.".into()));
+            }
+            import.cancel = true;
+            self.shared.import_changed.notify_all();
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Error("The Tracker's card is still being read. Try again in a moment.".into()));
+            }
+            import = self.shared.import_changed.wait_timeout(import, left.min(Duration::from_millis(20))).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+        }
+        let card_req = import.card_req;
+        *import = ImportBox { busy: true, cancel: false, card: true, card_req, frames: VecDeque::new() };
+        Ok(ImportLink { shared: self.shared.clone(), session, max_payload, card: true })
+    }
+
+    /// Command `polyend.cardList`: the folder `path` of the Tracker's SD card,
+    /// `{path, entries: [{name, dir, size}]}`, folders first, each group by name. A fetch that
+    /// runs is cancelled first.
+    pub fn card_list(&self, request: CardPath) -> Result<Value, Error> {
+        let link = self.card_link()?;
+        let mut req = lock(&self.shared.import).card_req;
+        let result = card::list(&link, &self.shared.options.card, &mut req, &request.path);
+        lock(&self.shared.import).card_req = req;
+        result
+    }
+
+    /// Command `polyend.cardFetch`: copies the card file `path` to this computer, into the cache
+    /// under `cache` (`<cache>/<path on the card>`), and returns `{path: <local file>, bytes,
+    /// cached}`. A file already there with the size the device reports is not read again. It
+    /// blocks until the copy is whole; `polyend.cardProgress` events `{path, state, done, total}`
+    /// report it; another card command, or [`card_cancel`](Self::card_cancel), ends it with an
+    /// error and leaves nothing behind.
+    pub fn card_fetch(&self, path: &str, cache: &Path) -> Result<Value, Error> {
+        let link = self.card_link()?;
+        let mut req = lock(&self.shared.import).card_req;
+        let result = card::fetch(&link, &self.shared.options.card, &mut req, path, cache);
+        lock(&self.shared.import).card_req = req;
+        result
+    }
+
+    /// Command `polyend.cardCancel`: ends the card work that runs. `{cancelled}`: whether any did.
+    pub fn card_cancel(&self, _: serde::de::IgnoredAny) -> Result<Value, Error> {
+        let mut import = lock(&self.shared.import);
+        let running = import.busy && import.card;
+        if running {
+            import.cancel = true;
+        }
+        drop(import);
+        self.shared.import_changed.notify_all();
+        Ok(json!({ "cancelled": running }))
+    }
+
     /// Waits (up to two seconds) until the reading thread has closed the port.
     fn wait_closed(&self) {
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -746,11 +851,17 @@ struct ImportLink {
     shared: Arc<Shared>,
     session: u32,
     max_payload: usize,
+    /// It is card work: its cancellation has its own words.
+    card: bool,
 }
 
 impl Drop for ImportLink {
     fn drop(&mut self) {
-        *lock(&self.shared.import) = ImportBox::default();
+        let mut import = lock(&self.shared.import);
+        let card_req = import.card_req;
+        *import = ImportBox { card_req, ..ImportBox::default() };
+        drop(import);
+        self.shared.import_changed.notify_all();
     }
 }
 
@@ -761,7 +872,7 @@ impl ImportLink {
         if control.status.connected && control.status.session == self.session && !control.shutdown {
             Ok(())
         } else {
-            Err(Error("The connection to the Tracker was lost during the import.".into()))
+            Err(Error(if self.card { "The connection to the Tracker was lost while its card was read." } else { "The connection to the Tracker was lost during the import." }.into()))
         }
     }
 }
@@ -784,7 +895,7 @@ impl Wire for ImportLink {
         let mut import = lock(&self.shared.import);
         loop {
             if import.cancel {
-                return Err(Error("The import was cancelled.".into()));
+                return Err(Error(if self.card { CARD_CANCELLED } else { CANCELLED }.into()));
             }
             if !import.frames.is_empty() {
                 return Ok(import.frames.drain(..).collect());
@@ -806,6 +917,10 @@ impl Wire for ImportLink {
 
     fn progress(&self, event: Value) {
         (self.shared.options.events)("polyend.importProgress", event);
+    }
+
+    fn emit(&self, name: &str, event: Value) {
+        (self.shared.options.events)(name, event);
     }
 
     fn max_payload(&self) -> usize {
@@ -1294,7 +1409,7 @@ fn sessions(shared: &Arc<Shared>, reader: &mut dyn PortReader, probe: bool, usb_
                         // The transfer's own answers.
                         msg::FILE_STATUS if transfer => file.push((frame.msg_id, frame.payload)),
                         // The project import's answers: never the page's.
-                        msg::TP_LIST | msg::TP_STATUS | msg::TP_DATA => shared.import_frame(frame.msg_id, frame.payload),
+                        msg::TP_LIST | msg::TP_STATUS | msg::TP_DATA | msg::CARD_DIR | msg::CARD_DATA => shared.import_frame(frame.msg_id, frame.payload),
                         id => {
                             if id == msg::ERROR && transfer {
                                 file.push((id, frame.payload.clone()));

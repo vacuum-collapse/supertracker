@@ -114,7 +114,7 @@
       },
       "KeyState": {"RELEASE":0,"PRESS":1,"HOLD":2},
       "Mods": {"SHIFT":1,"REC":2,"PATTERN":4,"NOTE":8,"INSTR":16,"FX1":32,"FX2":64,"EDIT":128},
-      "Caps": {"PADS":1,"LEDS":2,"JOG":4,"DISPLAY":8,"SD":16,"DIN_MIDI":32,"PROJECT_IMPORT":64},
+      "Caps": {"PADS":1,"LEDS":2,"JOG":4,"DISPLAY":8,"SD":16,"DIN_MIDI":32,"PROJECT_IMPORT":64,"CARD_FILES":128},
       "ErrorCode": {"CRC":1,"FRAMING":2,"SEQUENCE":3,"UNKNOWN_MESSAGE":4,"BAD_PAYLOAD":5,"VERSION":6,"OVERFLOW":7},
       "ByeReason": {"QUIT":0,"DISABLED":1,"POWER_OFF":2,"FIRMWARE_UPDATE":3},
       "ProjectFlags": {
@@ -233,6 +233,8 @@
       "ImportError": {"NONE":0,"NO_CARD":1,"NOT_FOUND":2,"UNREADABLE":3,"BUSY":4},
       "ImportKind": {"INFO":1,"PATTERN":2,"INSTRUMENT":3,"SAMPLE":4},
       "ImportReadStatus": {"OK":0,"NOT_OPEN":1,"NO_SUCH_ITEM":2,"READ_ERROR":3,"BAD_OFFSET":4},
+      "CardEntryFlags": {"DIR":1},
+      "CardStatus": {"OK":0,"NO_CARD":1,"NOT_FOUND":2,"WRONG_KIND":3,"READ_ERROR":4,"BAD_OFFSET":5,"BUSY":6},
       "MeterSource": {"NONE":65535,"MASTER_LEFT":65520,"MASTER_RIGHT":65521},
       "MarkerKind": {
         "START": 1,
@@ -271,7 +273,8 @@
       "Slot": [["kind","u8"],["flags","u8"],["span","u8"],["norm","u16"],["top","str"],["bottom","str"]],
       "ListItem": [["flags","u8"],["text","str"],["right","str"]],
       "Marker": [["kind","u8"],["pos","u32"]],
-      "DialogButton": [["slot","u8"],["label","str"]]
+      "DialogButton": [["slot","u8"],["label","str"]],
+      "CardEntry": [["flags","u8"],["size","u32"],["name","str"]]
     },
     "messages": [
       {
@@ -673,7 +676,21 @@
           ["data","bytes"]
         ]
       },
-      {"id":126,"name":"TP_CLOSE","dir":"h2d","fields":[]}
+      {"id":126,"name":"TP_CLOSE","dir":"h2d","fields":[]},
+      {"id":127,"name":"CARD_DIR_REQ","dir":"h2d","fields":[["req","u16"],["start","u16"],["path","str"]]},
+      {
+        "id": 128,
+        "name": "CARD_DIR",
+        "dir": "d2h",
+        "fields": [["req","u16"],["start","u16"],["total","u16"],["status","u8"],["entries","CardEntry[]"]]
+      },
+      {"id":129,"name":"CARD_READ","dir":"h2d","fields":[["req","u16"],["offset","u32"],["path","str"]]},
+      {
+        "id": 130,
+        "name": "CARD_DATA",
+        "dir": "d2h",
+        "fields": [["req","u16"],["offset","u32"],["total","u32"],["status","u8"],["data","bytes"]]
+      }
     ]
   };
   const api = (function codec(DEF) {

@@ -11,6 +11,13 @@
   the LFO rates are in the picker), are in AI control and in the Polyend Tracker's FX list (which now has room
   for 21 plug-in macros). See [docs/USER_GUIDE.md](docs/USER_GUIDE.md#how-long-a-step-effect-lasts).
 
+- **The Tracker's SD card in its Sample Loader.** With a controller firmware that can list its card, the Source
+  option of the Tracker's Sample Loader has a fifth value, Card: the card's folders and audio files. Preview and Add
+  copy the file to the computer over USB first (progress on the Tracker) and then work as for a library sample; the
+  instrument uses the copy, which is kept in `Polyend Card` in the support folder. Nothing else on the page
+  changed. Tested with a scripted device; not yet tried on real hardware. See
+  [docs/POLYEND_TRACKER.md](docs/POLYEND_TRACKER.md#57-sample-loader-sample-load-key).
+
 - **Import a project from a Polyend Tracker's SD card.** A Tracker that runs the controller firmware 0.2.0 reads a
   project of the stock firmware from its card and sends it over USB; SuperTracker makes a new, unsaved session
   from it: tempo, tracks, patterns, the song order, sample, slice, wavetable, granular and MIDI instruments, notes

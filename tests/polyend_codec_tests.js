@@ -286,7 +286,13 @@ function goldenExamples() {
     TP_READ: [{ req: 7, kind: K.ImportKind.PATTERN, index: 3, offset: 1024 }],
     TP_DATA: [{ req: 7, kind: K.ImportKind.PATTERN, index: 3, offset: 1024, total: 1028, status: K.ImportReadStatus.OK, data: [1, 2, 3, 4] },
       { req: 8, kind: K.ImportKind.SAMPLE, index: 47, offset: 0, total: 0, status: K.ImportReadStatus.NO_SUCH_ITEM, data: [] }],
-    TP_CLOSE: [{}]
+    TP_CLOSE: [{}],
+    // Card files (docs/polyend/CARD_FILES.md)
+    CARD_DIR_REQ: [{ req: 5, start: 0, path: '/' }, { req: 6, start: 24, path: '/Samples/Drums' }],
+    CARD_DIR: [{ req: 5, start: 0, total: 3, status: K.CardStatus.OK, entries: [{ flags: K.CardEntryFlags.DIR, size: 0, name: 'Samples' }, { flags: 0, size: 88244, name: 'kick 01.wav' }, { flags: 0, size: 0, name: 'empty.wav' }] },
+      { req: 7, start: 0, total: 0, status: K.CardStatus.NOT_FOUND, entries: [] }],
+    CARD_READ: [{ req: 8, offset: 2048, path: '/Samples/Drums/kick 01.wav' }],
+    CARD_DATA: [{ req: 8, offset: 2048, total: 88244, status: K.CardStatus.OK, data: [82, 73, 70, 70] }, { req: 9, offset: 0, total: 0, status: K.CardStatus.BUSY, data: [] }]
   };
   // PATTERN_CELLS: every mask 1..127 (all field combinations with and without EXTRA), single empty cells, runs
   // across row ends and a run longer than 127.

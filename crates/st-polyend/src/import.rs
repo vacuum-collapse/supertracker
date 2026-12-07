@@ -562,6 +562,8 @@ pub(crate) trait Wire {
     fn wait(&self, timeout: Duration) -> Result<Vec<(u8, Vec<u8>)>, Error>;
     /// Emits a `polyend.importProgress` payload.
     fn progress(&self, event: Value);
+    /// Emits another event of the service.
+    fn emit(&self, name: &str, event: Value);
     /// The device's largest payload.
     fn max_payload(&self) -> usize;
 }

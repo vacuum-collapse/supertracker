@@ -697,7 +697,28 @@ Left/Right move between the lists and the focusable buttons; jog / Up-Down move 
 | 5 | Assign | Makes the selected instrument the cursor track's (grey if it already is) |
 | 6 | Delete | Deletes the selected instrument after a question (grey when only one is left) |
 | 7 | Preview Vol / dB | The device's own preview level (not an undo step) |
-| 8 | Source | Samples, NKS, Plug-ins, Kits |
+| 8 | Source | Samples, NKS, Plug-ins, Kits, and **Card** when the Tracker's firmware can list its SD card |
+
+**Card: the samples on the Tracker's own SD card.** Turn Source to **Card** and the left list shows the card: its
+folders, and its audio files (`.wav`, `.aif`, `.aiff`, `.flac`, `.mp3`, `.ogg`, `.m4a`) with their sizes. Enter
+and `[..]` move through the folders as in the library. Everything else on the page is as before.
+
+- **Add** and **Add next** copy the file to the computer over USB first, then load it like any sample. The
+  instrument refers to the copy on the computer, so the song does not need the card afterwards; saving the song
+  collects the sample into its media folder as usual.
+- **Preview** copies the file first too, then plays it. A copy of some size shows its progress on the Tracker
+  ("Copying <name>").
+- With Auto preview on, a card file sounds once the selection has rested on it for about half a second, longer
+  than in the library, so that scrolling does not start a copy for every row. Moving on gives the copy up. Files
+  over 3 MB are not copied by resting on them: press Preview.
+- USB carries about half a megabyte a second (measured for project samples), so a long sample takes a moment.
+- A file is copied once. The copies are kept in `Polyend Card` in SuperTracker's support folder, under the paths
+  they have on the card; a file is read again only when its size on the card differs. Delete that folder to free
+  the space.
+- Nothing on the card is changed. The Card view has no filters. Names with characters outside ASCII, names over
+  60 characters and hidden files are not listed by the Tracker.
+- This needs a controller firmware that sets the `CARD_FILES` capability (Original Tracker). With other firmware
+  the Source option is as before.
 
 - **Sources**: Samples = library roots, then packs, then files. NKS = products, banks, presets. Plug-ins = the
   installed instrument plug-ins (one entry per plug-in). Kits = expansions, then kits. Files load in pages of 48
@@ -1274,6 +1295,9 @@ Without an audio engine, a stopped `TRANSPORT` (pattern 0, nothing queued) is se
 | `polyend.firmwareUpdate` | `{path?: string, flash?: bool}`. `path`: a `.ptf` file, or a folder (its newest controller firmware for the connected model: `PolyendTracker_STC_*.ptf`, `TrackerPlus_STC_*.ptf` or `TrackerMini_STC_*.ptf`); absent: the setting `firmwareDir`. A file named for another Tracker than the connected one, and any file for a device whose `fwVersion` names no model, is refused. `flash` (default `true`): start the Tracker's update once the file is stored. `~/` is expanded | `{started: true, name, size, path}` once the file and the session are checked; the transfer then runs on the service's threads (`polyend.firmware` events) |
 | `polyend.projects` | `{}` | `{supported, card, workspace, projects: [name], message?}`: the projects on the Tracker's card. `workspace`: the card also holds the working copy of the project that was open last. `supported: false` with a `message` for a device without `Caps.PROJECT_IMPORT` |
 | `polyend.importProject` | `{name?: string}`. Empty or absent: the working copy | `{name, info, patterns, instruments, folder, files, missing, problems}` once the whole project is read ([polyend/PROJECT_IMPORT.md](polyend/PROJECT_IMPORT.md)). Its samples are WAV files in `Polyend Imports` in the support folder. Progress in `polyend.importProgress` |
+| `polyend.cardList` | `{path?: string}`. A folder on the card, default `/` | `{path, entries: [{name, dir, size}]}`, folders first, each group by name ([polyend/CARD_FILES.md](polyend/CARD_FILES.md)). Cancels a copy that runs |
+| `polyend.cardFetch` | `{path: string}`. A file on the card | `{path: <local file>, bytes, cached}` once the copy is whole, in `Polyend Card/<path on the card>` in the support folder. Progress in `polyend.cardProgress`. Another card command cancels it |
+| `polyend.cardCancel` | `{}` | `{cancelled: bool}` |
 | `polyend.importCancel` | `{}` | `{cancelled: bool}`. The running `polyend.importProject` answers with an error and removes what it wrote |
 | `polyend.firmwareAbort` | `{}` | `{aborted: true, name}`. Sends `FILE_ABORT`, or cancels the Tracker's countdown; `polyend.firmware` then reports `cancelled`. Refused when nothing runs or the Tracker is already updating |
 
@@ -1353,6 +1377,17 @@ its new firmware), without `flash` `done` right after `stored`. It ends with `er
 `total` bytes, at most 10 a second), `done`. It ends with `cancelled` or `error` (`error` says why) instead when
 that happens.
 
+### Card files over the link
+
+`polyend.cardList` asks `CARD_DIR_REQ` on from the entries it has until it has the folder's `total` (the device gives
+at most 24 a message). `polyend.cardFetch` reads the file with `CARD_READ`, four slices of 1024 bytes in flight, into
+a temporary file next to its place in the cache and renames it when it is whole; the first slice says the size, and a
+copy already in the cache with that size ends the fetch there. A cancelled or failed fetch leaves nothing. The
+device serves one path at a time: a request for another path while requests wait is answered `BUSY`, which the host
+asks again after 60 ms, for up to 5 s. So the host does one piece of card work at a time, and a new card command
+cancels a copy that runs (the user has moved on). A slice that is not answered within 3 s, or answered
+`READ_ERROR`, is asked for again, three times. Card work is refused during a project import and a firmware transfer.
+
 ### Project import over the link
 
 `polyend.importProject` runs on the thread of its request. It sends `TP_OPEN`, then reads `INFO`, every `PATTERN`,
@@ -1406,6 +1441,8 @@ TMPDIR=/private/tmp SUPERTRACKER_AUDIO_DEVICE=null cargo test -p st-host --test 
 | `crates/st-polyend/tests/pty.rs` | The real termios transport against a device played behind a pseudo terminal |
 | `crates/st-polyend/tests/firmware.rs` | Firmware update against the fake device's file half: Store and Flash, chunk sizes and offsets, the window and ack-driven sending, every device error, the local checks, stall and `FILE_ABORT`, `polyend.firmwareAbort` and the countdown, a lost connection and `RESYNC`, the expected end of the session and `done` with the new version, a device that does not come back, page traffic interleaved, the newest file of a folder and the setting, a 900 KB file |
 | `crates/st-polyend/src/import.rs` (unit tests), `crates/st-polyend/tests/import.rs` | The project import: the `TP_*` layouts, the item reader (slices out of order, repeated, late, `READ_ERROR`, sizes, short slices), step data, the WAV check; against the fake device's card: the list in parts, a whole project with its samples, a device without the capability, errors of `TP_OPEN`, cancel, one at a time, the session ending in the middle |
+| `crates/st-polyend/src/card.rs` (unit tests), `crates/st-polyend/tests/card.rs` | The card browser: the `CARD_*` layouts, the path rule; against the fake device's card: a folder in parts (also short ones), a file copied through a temporary name, the cache hit, `BUSY` and `READ_ERROR` asked again, silence, cancel, a new command taking the place of a copy, a device without the capability |
+| `tests/polyend_card_tests.js` | The page: the Card source of the Sample Loader (folders, audio files, sizes), Add and Preview through a copy, progress on the device, auto-preview that waits, cancels and skips large files, a device without the capability |
 | `tests/polyend_import_tests.js` | The page: the conversion of a description to a project with its report (every rule, odd input), the dialog flow of the palette command, "Import from card" on the File page |
 | `tests/polyend_firmware_tests.js` | The page: `polyend.firmware` as toasts (not mirrored to the device), the palette command and the settings button, `STPolyend.updateFirmware`, the agent methods `polyendFirmwareUpdate` and `polyendStatus` |
 | `crates/st-host/tests/polyend.rs` | Through the bridge, with the engine on the null device |
@@ -1423,6 +1460,8 @@ No controller was connected, so none of this has run against the real firmware o
 - The project import: no firmware with the device half (0.2.0) has run against this host yet. The waits, the four
   slices at a time and the checks are what the fake device does, written from PROJECT_IMPORT.md; the real
   throughput is unknown.
+- The card browser: the host half ran against the fake device only. The pause after `BUSY`, the four slices at a
+  time and the cancel are written from CARD_FILES.md; nothing was copied from a real card by this host yet.
 - `TIOCEXCL` on a real `cu.usbmodem` port. Pseudo terminals ignore it.
 - Real throughput, latency, and the behaviour of the 4096-frame queue under load.
 - The probe fallback on a machine without `ioreg`.

@@ -306,3 +306,42 @@ fn a_project_is_imported_from_the_trackers_card_through_the_bridge() {
     assert_eq!(host.request("polyend.importProject", json!({"name": "nothing"})).unwrap_err(), "The Tracker did not find that project on its card.");
     fixture.services.services.shutdown();
 }
+
+/// The card browser through the bridge: a folder is listed, a file is copied into `Polyend Card`
+/// in the support folder under its path on the card.
+#[test]
+fn the_trackers_card_is_listed_and_a_file_is_copied_through_the_bridge() {
+    use st_polyend::fake::{card_info, CardFiles};
+    let folder = TempDir::new("polyend-card");
+    let support = folder.path().join("support");
+    let fixture = start_with(&support, false);
+    let host = &fixture.host;
+    let ready = host.request("ready", json!({})).unwrap();
+    for command in ["polyend.cardList", "polyend.cardFetch", "polyend.cardCancel"] {
+        assert!(ready["commands"].as_array().unwrap().contains(&json!(command)), "{command} is implemented");
+    }
+    assert!(host.request("polyend.cardList", json!({})).unwrap_err().starts_with("No Polyend Tracker is connected."));
+    let mut files = CardFiles::default();
+    let kick: Vec<u8> = (0..3000u32).map(|at| (at % 251) as u8).collect();
+    files.files.insert("/Samples/kick.wav".into(), kick.clone());
+    fixture.device.set_card_files(files);
+    // Firmware without the capability: refused with the reason.
+    host.request("polyend.configure", json!({"enabled": true})).unwrap();
+    wait_for("the session", || status(host)["connected"] == true);
+    assert!(host.request("polyend.cardList", json!({"path": "/"})).unwrap_err().starts_with("This Tracker's controller firmware cannot show the files on its card."));
+    fixture.device.set_hello_ack(Some(card_info()));
+    host.request("polyend.disconnect", json!({})).unwrap();
+    host.request("polyend.connect", json!({})).unwrap();
+    wait_for("the session with the capability", || status(host)["connected"] == true && status(host)["device"]["caps"] == 255);
+
+    assert_eq!(host.request("polyend.cardList", json!({})), Ok(json!({"path": "/", "entries": [{"name": "Samples", "dir": true, "size": 0}]})));
+    assert_eq!(host.request("polyend.cardList", json!({"path": "/Samples"})), Ok(json!({"path": "/Samples", "entries": [{"name": "kick.wav", "dir": false, "size": 3000}]})));
+    let local = support.join("Polyend Card").join("Samples").join("kick.wav");
+    assert_eq!(host.request("polyend.cardFetch", json!({"path": "/Samples/kick.wav"})), Ok(json!({"path": local, "bytes": 3000, "cached": false})));
+    assert_eq!(std::fs::read(&local).unwrap(), kick);
+    assert_eq!(host.request("polyend.cardFetch", json!({"path": "/Samples/kick.wav"})).unwrap()["cached"], true);
+    assert!(host.events().iter().any(|(name, payload)| name == "polyend.cardProgress" && payload["state"] == "done"));
+    assert_eq!(host.request("polyend.cardCancel", json!({})), Ok(json!({"cancelled": false})));
+    assert_eq!(host.request("polyend.cardFetch", json!({"path": "/Samples/none.wav"})).unwrap_err(), "The Tracker's card has no file /Samples/none.wav.");
+    fixture.services.services.shutdown();
+}

@@ -531,4 +531,8 @@ same non-zero `gesture` is one undo step on the host.
   [`PROJECT_IMPORT.md`](PROJECT_IMPORT.md). No message changed. A host offers the import only to a device that sets
   `Caps.PROJECT_IMPORT`; firmware before 0.2.0 and the Tracker+ and Mini builds never set it, and such a device
   ignores the new ids like any id it does not know.
+- Also 1.7 (no version change): the files on the Tracker's card. `CARD_DIR_REQ` (127), `CARD_READ` (129) host to
+  device; `CARD_DIR` (128), `CARD_DATA` (130) device to host; struct `CardEntry`; enums `CardEntryFlags`,
+  `CardStatus`; `Caps.CARD_FILES` (128). See [`CARD_FILES.md`](CARD_FILES.md). A host uses them only with a device
+  that sets the capability.
 - The device reports its `caps` (`Caps`) and its `maxPayload`; the host never sends more.

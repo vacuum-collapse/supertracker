@@ -66,6 +66,14 @@ pub mod msg {
     pub const TP_DATA: u8 = 125;
     /// `TP_CLOSE` (h2d).
     pub const TP_CLOSE: u8 = 126;
+    /// `CARD_DIR_REQ` (h2d).
+    pub const CARD_DIR_REQ: u8 = 127;
+    /// `CARD_DIR` (d2h).
+    pub const CARD_DIR: u8 = 128;
+    /// `CARD_READ` (h2d).
+    pub const CARD_READ: u8 = 129;
+    /// `CARD_DATA` (d2h).
+    pub const CARD_DATA: u8 = 130;
 
     /// The names of the message ids above, for logs.
     pub fn name(id: u8) -> Option<&'static str> {
@@ -92,6 +100,10 @@ pub mod msg {
             TP_READ => Some("TP_READ"),
             TP_DATA => Some("TP_DATA"),
             TP_CLOSE => Some("TP_CLOSE"),
+            CARD_DIR_REQ => Some("CARD_DIR_REQ"),
+            CARD_DIR => Some("CARD_DIR"),
+            CARD_READ => Some("CARD_READ"),
+            CARD_DATA => Some("CARD_DATA"),
             _ => None,
         }
     }
@@ -159,6 +171,8 @@ pub mod caps {
     pub const DIN_MIDI: u32 = 32;
     /// `Caps.PROJECT_IMPORT`.
     pub const PROJECT_IMPORT: u32 = 64;
+    /// `Caps.CARD_FILES`.
+    pub const CARD_FILES: u32 = 128;
 }
 
 /// Enum `FileKind`.
@@ -269,6 +283,30 @@ pub mod import_read_status {
     pub const READ_ERROR: u8 = 3;
     /// `ImportReadStatus.BAD_OFFSET`.
     pub const BAD_OFFSET: u8 = 4;
+}
+
+/// Enum `CardEntryFlags`.
+pub mod card_entry_flags {
+    /// `CardEntryFlags.DIR`.
+    pub const DIR: u8 = 1;
+}
+
+/// Enum `CardStatus`.
+pub mod card_status {
+    /// `CardStatus.OK`.
+    pub const OK: u8 = 0;
+    /// `CardStatus.NO_CARD`.
+    pub const NO_CARD: u8 = 1;
+    /// `CardStatus.NOT_FOUND`.
+    pub const NOT_FOUND: u8 = 2;
+    /// `CardStatus.WRONG_KIND`.
+    pub const WRONG_KIND: u8 = 3;
+    /// `CardStatus.READ_ERROR`.
+    pub const READ_ERROR: u8 = 4;
+    /// `CardStatus.BAD_OFFSET`.
+    pub const BAD_OFFSET: u8 = 5;
+    /// `CardStatus.BUSY`.
+    pub const BUSY: u8 = 6;
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@
 //! | [`serial`] | the real port (raw termios) and discovery (I/O Registry, sysfs) | yes |
 //! | [`firmware`] | firmware update over the link: file checks, CRC-32, the transfer | no |
 //! | [`import`] | importing a project from the Tracker's card: the `TP_*` messages, the item reader, step data, the import | no |
+//! | [`card`] | the files on the Tracker's card: listing a folder, copying a file into the cache | no |
 //! | [`fake`] | an in-memory device for tests (with the device half of the file transfer) | no |
 //! | [`PolyendService`] | settings, commands, events, the session threads | through the interface |
 //!
@@ -31,6 +32,7 @@
 
 #![warn(missing_docs)]
 
+pub mod card;
 pub mod fake;
 pub mod firmware;
 pub mod framing;
@@ -43,7 +45,8 @@ mod service;
 pub mod transport;
 
 pub use firmware::{FirmwareAction, FirmwareStarted, FirmwareUpdate};
+pub use card::CardTimings;
 pub use import::ImportTimings;
 pub use messages::{DeviceInfo, Meters, TransportState};
 pub use model::Model;
-pub use service::{Configure, Error, EventCallback, ImportProject, PolyendOptions, PolyendService, PolyendSettings, Queued, SaveSettings, Status};
+pub use service::{CardPath, Configure, Error, EventCallback, ImportProject, PolyendOptions, PolyendService, PolyendSettings, Queued, SaveSettings, Status};

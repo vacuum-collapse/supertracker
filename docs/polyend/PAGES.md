@@ -608,7 +608,15 @@ above the label row over their columns and the buttons under them stay `ACTION`s
 
 | Slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|---|---|---|
-| | Enter (folder, `[..]`) / Add (file) | Add next | Preview (hold) | Rename | Assign | Delete | Preview Vol (BAR, "x.xx dB") | Source (OPTIONS: Samples, NKS, Plug-ins, Kits) |
+| | Enter (folder, `[..]`) / Add (file) | Add next | Preview (hold) | Rename | Assign | Delete | Preview Vol (BAR, "x.xx dB") | Source (OPTIONS: Samples, NKS, Plug-ins, Kits; and Card for a device with `Caps.CARD_FILES`) |
+
+**Card** ([CARD_FILES.md](CARD_FILES.md)): a source like the others, so no control moves. Its levels are the card's
+folders (`polyend.cardList`, read when the level is entered and again when the screen is entered); files are the
+audio files by their ending, `right` = the size ("43 KB", "2.4 MB"); no facets, so Shift shows no filter row. Add,
+Add next and Preview first call `polyend.cardFetch` and then go on with the local path as for a library file (the
+row is PLAYING by that path); `polyend.cardProgress` of a file of 200 KB or more is a `TOAST PROGRESS` "Copying
+<name>", hidden when the copy ends. Auto-preview of a card row that has no copy yet waits 450 ms (library: 80 ms),
+is not started for files over 3 MB, and `polyend.cardCancel` is sent when the selection moves while its copy runs.
 | Lists | list 0 over 0-2, title = the location ("Samples / Drums / 808 Pack") | | | list 1 "Instruments" over 3-5, items "N. name" (right: Sample / Plug-in / MIDI / Wavetable; empty slots DIM) | | | | |
 
 - **Library as folders.** The index has no folder listing, so the levels are what it offers: Samples = library roots
