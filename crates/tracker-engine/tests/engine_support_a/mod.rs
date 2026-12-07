@@ -329,6 +329,11 @@ half_methods! { ControlHalf, control_half;
         let (control, shared, sample_rate) = self.half.parts();
         control.set_timing(bpm, lines_per_beat, swing);
     }
+    fn set_step_effect_hold(&mut self, hold: bool) {
+        #[allow(unused_variables)]
+        let (control, shared, sample_rate) = self.half.parts();
+        control.set_step_effect_hold(hold);
+    }
     fn set_metronome(&mut self, enabled: i32, numerator: i32, denominator: i32, volume: f32) {
         #[allow(unused_variables)]
         let (control, shared, sample_rate) = self.half.parts();
@@ -392,6 +397,17 @@ half_methods! { ControlHalf, control_half;
         #[allow(unused_variables)]
         let (control, shared, sample_rate) = self.half.parts();
         control.add_automation_point(pattern, track, target, interpolation, row, value);
+    }
+    fn set_instrument_count(&mut self, count: i32) -> bool {
+        #[allow(unused_variables)]
+        let (control, shared, sample_rate) = self.half.parts();
+        control.set_instrument_count(count)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn set_plugin_step_fx(&mut self, pattern: i32, track: i32, row: i32, column: i32, host_destination: i32, address: u64, value: f64) -> bool {
+        #[allow(unused_variables)]
+        let (control, shared, sample_rate) = self.half.parts();
+        control.set_plugin_step_fx(pattern, track, row, column, host_destination, address, value)
     }
     fn add_host_automation_point(&mut self, pattern: i32, destination: i32, address: u64, interpolation: i32, row: f64, value: f64) {
         #[allow(unused_variables)]

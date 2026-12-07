@@ -159,6 +159,12 @@ impl Control {
         p.swing = clamp(finite(swing, 0.0), 0.0, 0.95);
     }
 
+    /// How long a step effect that sets a value lasts: until the next note of its track
+    /// (`true`, the default), or by the rules of projects saved before format 3 (`false`).
+    pub fn set_step_effect_hold(&mut self, hold: bool) {
+        self.edit().fx_hold = hold;
+    }
+
     /// The metronome: on/off, the meter that places its accents, and its volume.
     pub fn set_metronome(&mut self, enabled: bool, numerator: i32, denominator: i32, volume: f32) {
         let p = self.edit();

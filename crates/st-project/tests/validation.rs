@@ -11,7 +11,7 @@ use st_project::Project;
 /// A valid project: two tracks, a group bus and a return bus.
 fn base() -> Value {
     json!({
-        "version": 2, "name": "Valid", "bpm": 120, "masterVolume": 0.7,
+        "version": 3, "name": "Valid", "bpm": 120, "masterVolume": 0.7,
         "tracks": [{ "id": 0, "routingID": "t0", "volume": 0.8, "pan": 0 }, { "id": 1, "routingID": "t1" }],
         "instruments": [{ "id": 0, "type": "sample" }],
         "patterns": [{ "id": 0, "length": 16, "steps": [[], []], "automation": [] }],
@@ -55,10 +55,28 @@ fn the_base_project_is_valid() {
 fn version_tempo_and_sizes() {
     // One number is read; every other one, and a project without one, gets the same message.
     assert_eq!(base()["version"], json!(FORMAT_VERSION));
-    for version in [json!(FORMAT_VERSION - 1), json!(FORMAT_VERSION + 1), json!(0), json!(FORMAT_VERSION.to_string()), json!(FORMAT_VERSION as f64 + 0.5), Value::Null] {
+    for version in [json!(FORMAT_VERSION - 2), json!(FORMAT_VERSION + 1), json!(0), json!(FORMAT_VERSION.to_string()), json!(FORMAT_VERSION as f64 + 0.5), Value::Null] {
         assert_eq!(rejected(|p| p["version"] = version), OTHER_VERSION);
     }
     assert_eq!(rejected(|p| { p.as_object_mut().unwrap().remove("version"); }), OTHER_VERSION);
+    // One older format is read: format 2 becomes format 3 as it is read, with the step effect
+    // rules it was saved under; what it says itself about them is kept.
+    let mut older = base();
+    older["version"] = json!(2);
+    let read = Project::from_value(older.clone()).unwrap();
+    assert_eq!((read.version, read.step_effects.as_deref(), read.step_effects_hold()), (Some(3), Some("row"), false));
+    read.validate().unwrap();
+    assert_eq!(read.to_value()["stepEffects"], "row");
+    let through_serde: Project = serde_json::from_value(older.clone()).unwrap();
+    assert_eq!(through_serde, read, "the bridge's payloads are read the same way");
+    assert_eq!(Project::from_value(read.to_value()).unwrap(), read, "read again: nothing more changes");
+    // A project of format 3 has no such key (a step effect holds until the next note); "row" is the only value.
+    let current = Project::from_value(base()).unwrap();
+    assert!(current.step_effects.is_none() && current.step_effects_hold());
+    accepted(|p| p["stepEffects"] = json!("row"));
+    for other in [json!("note"), json!(""), json!(1), Value::Null] {
+        assert_eq!(rejected(|p| p["stepEffects"] = other), "stepEffects must be \"row\" or absent.");
+    }
     assert_eq!(OTHER_VERSION, "This project was made by a different version of SuperTracker and cannot be opened by this one.");
     // The version is checked first: whatever else another format holds is not looked at.
     assert_eq!(rejected(|p| { p["version"] = json!(1); p.as_object_mut().unwrap().remove("routing"); p["bpm"] = json!(0); }), OTHER_VERSION);

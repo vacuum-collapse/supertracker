@@ -154,6 +154,10 @@ impl Engine {
         self.control().0.set_timing(bpm, lines_per_beat, swing);
     }
 
+    pub fn set_step_effect_hold(&mut self, hold: bool) {
+        self.control().0.set_step_effect_hold(hold);
+    }
+
     pub fn set_metronome(&mut self, enabled: bool, numerator: i32, denominator: i32, volume: f32) {
         self.control().0.set_metronome(enabled, numerator, denominator, volume);
     }

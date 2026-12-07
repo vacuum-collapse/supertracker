@@ -260,17 +260,32 @@ fn insert_parameters_follow_lanes_and_step_locks_and_return_to_their_base() {
     let (left, _) = render(&lane, FRAMES);
     assert_signal(&left, |i| reference[i] * if i < ROW { 1.0 } else if i < 2 * ROW { 0.5 } else { 2.0 }, 1e-6, "insert parameter lane");
 
-    // A step lock holds for its row; the next row returns to the base value.
+    // A step lock holds until the next note of its track; there the parameter returns to the base
+    // value. (The track's note is on row 0; a second one on row 3 ends the lock of row 1.)
     let mut lock = project(1);
     lock["audioPlugins"] = json!([effect("track:a", 0, "gain", "test:gain")]);
     lock["patterns"][0]["steps"][0][1] = json!({ "fx1": { "type": "plugin", "instanceID": "gain", "address": "0", "value": 0.125 } });
     let (left, _) = render(&lock, FRAMES);
-    assert_signal(&left, |i| reference[i] * if (ROW..2 * ROW).contains(&i) { 0.25 } else { 1.0 }, 1e-6, "plug-in step lock");
+    assert_signal(&left, |i| reference[i] * if i >= ROW { 0.25 } else { 1.0 }, 1e-6, "a plug-in step lock holds over the rows after it");
+    let mut ended = lock.clone();
+    ended["patterns"][0]["steps"][0][3] = json!({ "note": 57, "instrument": 0, "velocity": 100, "gate": 0 });
+    let mut plain = project(1);
+    plain["patterns"][0]["steps"][0][3] = ended["patterns"][0]["steps"][0][3].clone();
+    let (two_notes, _) = render(&plain, FRAMES);
+    let (left, _) = render(&ended, FRAMES);
+    // (The second note starts over the first one's release: compare from a little after it.)
+    assert_signal(&left[..3 * ROW], |i| two_notes[i] * if i >= ROW { 0.25 } else { 1.0 }, 1e-6, "the lock until the next note");
+    assert_signal(&left[3 * ROW + 64..], |i| two_notes[3 * ROW + 64 + i], 1e-6, "the base value from the next note on");
+    // In a song saved before format 3 a step lock holds for its row; the next row returns to the base value.
+    lock["stepEffects"] = json!("row");
+    let (left, _) = render(&lock, FRAMES);
+    assert_signal(&left, |i| reference[i] * if (ROW..2 * ROW).contains(&i) { 0.25 } else { 1.0 }, 1e-6, "plug-in step lock of an older song");
 
     // A parameter address is 64 bits (Audio Unit addresses are): one above the 32-bit range, and
     // the largest, reach the insert like any other, as a step lock and as a turned knob.
     for address in [u32::MAX as u64 + 1, 0x1234_5678_9abc_def0, u64::MAX] {
         let mut wide = project(1);
+        wide["stepEffects"] = json!("row");
         wide["audioPlugins"] = json!([effect("track:a", 0, "gain", &format!("test:gain:{address}"))]);
         wide["patterns"][0]["steps"][0][1] = json!({ "fx1": { "type": "plugin", "instanceID": "gain", "address": address.to_string(), "value": 0.125 } });
         let (left, _) = render(&wide, FRAMES);

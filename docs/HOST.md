@@ -544,8 +544,9 @@ Behaviour worth knowing:
   names exist is in the page's tables, and a name the page does not know reads there as the default.
 - One format each, named by a number. A project says its format in `version`; `st-project` reads
   `FORMAT_VERSION` and refuses every other number with one message (project files, templates and
-  the recovery copy alike). `st-library` does the same for the header of a kit package. Nothing
-  is migrated.
+  the recovery copy alike). `st-library` does the same for the header of a kit package. One
+  older project format is read: format 2 becomes format 3 as it is read, with `stepEffects: "row"`, so that
+  its step effects keep the rules they were saved under (`st_project::model`). Nothing else is migrated.
 - A termination signal (SIGINT, SIGTERM, SIGHUP) ends the host through the same shutdown as Quit,
   without asking about unsaved changes (the recovery copy is written first). What `midir` cannot
   do is listed in `cargo doc -p st-midi` (`midir_backend`).

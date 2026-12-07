@@ -446,7 +446,8 @@ Locks already in the shown pattern are always in the list, also those of other t
 the macro digit of their own track, `X` when the parameter is on none of its pages), so they never show as unknown;
 picking one of those on another track is refused ("That macro belongs to another track's plug-in"). Limits: two locks
 per step (the two FX columns), at most 48 FX entries in all (32 for macros; locks in the pattern come first), and a
-lock holds its parameter for that one row in the engine (as in SuperTracker; it is not a latch).
+lock holds its parameter until the next note on its track, like every step effect that sets a value (in a song
+made before SuperTracker 0.2.4: for that one row).
 
 **Soft buttons, page 1/3**
 

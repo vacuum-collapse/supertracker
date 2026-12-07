@@ -20,7 +20,7 @@
   entry) the engine resets a track's native mix values to its fader, pan and sends (and its
   instrument parameters to the instrument's settings), and a bus, send or plug-in parameter that a
   lane drives somewhere holds its configured value (a plug-in its base value) in a pattern without a
-  lane for it. Play, seek and a project refresh reset to the base values too. The Volume step effect
+  lane for it. Play, seek and a project refresh reset to the base values too (a refresh keeps what step effects hold). A step effect that sets a value overrides the lane of its parameter from its step until the next note on its track; the lane resumes there (USER_GUIDE.md, "How long a step effect lasts"). The Volume step effect
   is a factor under the fader that returns to 100% at the same points (a project refresh keeps it).
 - In Song mode the engine plays `project.sequence` (a flat list of pattern ids; the arranger shows
   runs of the same id as one block with a repeat count). A pattern that appears several times plays

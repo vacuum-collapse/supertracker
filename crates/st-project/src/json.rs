@@ -197,6 +197,26 @@ macro_rules! model {
             ),* $(,)?
         }
     ) => {
+        $crate::json::model! {
+            @read $crate::json::as_read;
+            $(#[$meta])*
+            pub struct $name {
+                $( $(#[$field_meta])* $key => $field : $ty $(= $default)? ),*
+            }
+        }
+    };
+    // `@read hook;`: `hook(&mut value)` runs on every value read from JSON (through `Json` and
+    // through serde alike), before anyone sees it.
+    (
+        @read $hook:path;
+        $(#[$meta:meta])*
+        pub struct $name:ident {
+            $(
+                $(#[$field_meta:meta])*
+                $key:literal => $field:ident : $ty:ty $(= $default:expr)?
+            ),* $(,)?
+        }
+    ) => {
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct $name {
@@ -226,7 +246,9 @@ macro_rules! model {
                     other => return Err(other),
                 };
                 $( let $field = $crate::json::take::<$ty>(&mut map, $key); )*
-                Ok(Self { $( $field, )* extra: map })
+                let mut read = Self { $( $field, )* extra: map };
+                $hook(&mut read);
+                Ok(read)
             }
             fn to_json(&self) -> serde_json::Value {
                 let mut map = self.extra.clone();
@@ -242,6 +264,9 @@ macro_rules! model {
         $crate::json::serde_through_json!($name, "a JSON object");
     };
 }
+
+/// The read hook of a model that is taken as it is read.
+pub fn as_read<T>(_: &mut T) {}
 
 /// Declares an enumeration stored as a JSON string. An unknown string is unreadable (it stays in
 /// the owner's `extra` and the field's default applies).

@@ -142,7 +142,7 @@ fn without_an_audio_engine_transport_carries_the_projects_tempo() {
     let fixture = start_with(&folder.path().join("support"), false);
     let host = &fixture.host;
     let project = json!({
-        "version": 2, "name": "Tempo", "bpm": 133.5,
+        "version": 3, "name": "Tempo", "bpm": 133.5,
         "tracks": [{"name": "Track 01", "routingID": "track-1", "instrument": 0}],
         "instruments": [{"name": "Instrument 01", "type": "sample", "samplePath": ""}],
         "patterns": [{"id": 0, "length": 64, "steps": [[null]]}],

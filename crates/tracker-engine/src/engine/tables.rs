@@ -67,7 +67,12 @@ pub struct TrackState {
     pub pitch: f32,
     /// Automated instrument targets (index: target - ST_TARGET_ATTACK); NaN = not automated.
     pub instrument: [f32; INSTRUMENT_TARGETS],
+    /// The targets a step effect holds (bit = target; [`HELD_TRIM`] = the Volume factor). The
+    /// lanes of these targets wait. Cleared every row by the rules of older projects.
     pub row_locks: u64,
+    /// Which of them each effect column (FX 1, FX 2) set last: a new effect in a column on a
+    /// step without a note ends what that column held.
+    pub held: [u64; 2],
     pub instrument_mask: u64,
     /// The Volume step effect's factor under the volume (fader or lane), 0..2; 1 = none. Held
     /// until the next Volume step effect or a reset point (play, seek, pattern transitions);
@@ -87,6 +92,7 @@ impl Default for TrackState {
             pitch: 0.0,
             instrument: [f32::NAN; INSTRUMENT_TARGETS],
             row_locks: 0,
+            held: [0; 2],
             instrument_mask: 0,
             fx_volume: 1.0,
         }
@@ -101,10 +107,15 @@ pub struct LaneEventState {
     pub retry_frame: u64,
 }
 
+/// The bit of the Volume step effect's factor in [`TrackState::held`].
+pub const HELD_TRIM: u64 = 1 << 62;
+
 #[derive(Clone, Copy, Default)]
 pub struct PluginRowLock {
     pub fx: PluginStepFX,
     pub track: i32,
+    /// The effect column that set it (0 or 1).
+    pub column: i32,
     pub delivery: LaneEventState,
 }
 

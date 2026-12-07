@@ -36,8 +36,9 @@
 //! # One format
 //!
 //! A project names its format with `version`. [`validate::validate`] accepts
-//! [`model::FORMAT_VERSION`] and refuses every other number with one message; nothing is
-//! converted.
+//! [`model::FORMAT_VERSION`] and refuses every other number with one message. One older format
+//! is read: a project of format 2 becomes format 3 with `stepEffects: "row"` when it is read
+//! ([`model::Project::from_value`]), so its step effects keep the rules it was saved under.
 
 #![warn(missing_docs)]
 

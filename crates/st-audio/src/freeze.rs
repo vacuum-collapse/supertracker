@@ -12,7 +12,8 @@
 //! (`AudioEngine::publish`). For a frozen track it
 //!
 //! * removes the notes and source step effects (the mix step effects volume, pan, delay and
-//!   reverb stay as control-only rows), the source automation lanes (mix lanes stay) and the
+//!   reverb stay as control-only rows; where step effects hold until the next note, a note stays
+//!   as a silent one, so that it still ends the mix effects the track holds), the source automation lanes (mix lanes stay) and the
 //!   track's timeline clips: they are in the print;
 //! * closes its line input (the input device is released when no other track uses it, and the
 //!   hardware return's latency leaves the compensation plan);
@@ -75,6 +76,7 @@ pub fn playback_project(project: &Project) -> Cow<'_, Project> {
     }
     let owners: Vec<String> = frozen.iter().map(|index| track_owner(project, *index)).collect();
     let looping = project.loop_song();
+    let hold = project.step_effects_hold();
     let mut result = project.clone();
     for pattern in result.patterns.iter_mut().flatten() {
         for (track, rows) in pattern.steps.iter_mut().flatten().enumerate() {
@@ -86,6 +88,25 @@ pub fn playback_project(project: &Project) -> Cow<'_, Project> {
                 // A note or an empty row keeps its mix effects; a note-off or cut row controls
                 // nothing live.
                 let live = step.note() >= 0 || step.note() == NOTE_NONE;
+                if hold && live {
+                    // Step effects hold until the next note: the rows keep what ends a held mix
+                    // effect. A note stays as a silent one (velocity 0: it ends what the track
+                    // holds and plays nothing); on a row without a note, a source effect that
+                    // took its column stays as an effect that sets nothing.
+                    let is_note = step.note() >= 0;
+                    let keep = |effect: Option<StepEffect>| match effect {
+                        Some(effect) if is_mix_effect(Some(&effect)) => Some(effect),
+                        Some(effect) if !is_note && effect.kind.is_some() => Some(StepEffect { kind: Some(StepEffectKind::Microtiming), value: Some(0.0), ..StepEffect::default() }),
+                        _ => None,
+                    };
+                    let (fx1, fx2) = (keep(step.fx1), keep(step.fx2));
+                    if is_note {
+                        *cell = Some(Step { note: step.note, velocity: Some(0), gate: Some(0.0), fx1, fx2, ..Step::default() });
+                    } else if fx1.is_some() || fx2.is_some() {
+                        *cell = Some(Step { fx1, fx2, ..Step::default() });
+                    }
+                    continue;
+                }
                 let fx1 = step.fx1.filter(|effect| live && is_mix_effect(Some(effect)));
                 let fx2 = step.fx2.filter(|effect| live && is_mix_effect(Some(effect)));
                 if fx1.is_some() || fx2.is_some() {

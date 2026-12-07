@@ -280,7 +280,7 @@ Each typed value is one Undo step, and the cursor then moves on by the edit step
 | E | Filter resonance (emphasis) | 0–95% |
 | G | Pitch glide | −24…24 semitones |
 | H | Reverb send (hall) | 0–100% |
-| L | Volume (level): scales the track's level under its fader (and volume lane); holds until the next L | 0–100% |
+| L | Volume (level): scales the track's level under its fader (and volume lane) | 0–100% |
 | O | Sample offset | 0–99% |
 | P | Pan | −100 left … 100 right |
 | Q | Microtiming (delay the note) | 0–95% of the row |
@@ -325,13 +325,30 @@ Tools act on the selection, or on the cursor track's whole pattern when nothing 
 
 `Option+P` in the grid (or right-click → Automate parameter…) opens a searchable list of every automatable parameter on the selected track, including plug-in parameters. Parameters that already have a lane in this pattern are listed first under **Already automated**. Type to filter, Up/Down to choose and Return to create or open the lane. Plug-in parameter lists load in the background and appear when ready.
 
+### How long a step effect lasts
+
+A step effect belongs to one of two groups.
+
+**Effects that set a value** hold from their step until the next note on their track: volume, pan, pitch, cutoff, resonance, delay send, reverb send, position and every plug-in parameter effect. This is the one rule, as in every tracker:
+
+- A step with a note ends everything the track's effects hold, then applies its own effects. Ending means the value goes back to where it is without the effect: the track's fader, pan and sends, the instrument's own setting, the value you last set a plug-in parameter to. If an automation lane drives that parameter, the lane takes over again there.
+- A step without a note changes the note that sounds. Its effect takes the place of what its own column (FX 1 or FX 2) held; the other column goes on. If both columns set the same parameter, the later one wins and holds it from then on; on one step, FX 2 wins.
+- OFF and CUT end no effect: nothing sounds, and the next note ends them.
+- While an effect holds, the automation lane of its parameter waits. It resumes at the next note.
+- Play, a seek and a song pattern change start from the plain values, as they always did. An edit made while the song plays keeps what is held.
+- Volume is a factor under the fader (fader 50% with a volume effect of 50% plays at 25%), and a volume lane keeps running under it.
+
+**Effects that shape how a note starts** act on the note of their own step and hold nothing: probability, ratchet, reverse, offset, glide, microtiming, arpeggio and slice. (A ratchet repeats over the empty rows after it; reverse and offset on a step without a note steer the sample that plays.)
+
+Songs saved by SuperTracker 0.2.3 and earlier keep the rules they were written under, so they sound as they were saved: there a Volume effect holds until the next Volume effect, and the other value effects and plug-in parameter effects last one row. The palette command **Step effects hold until the next note** tells you which rule a song plays by, and switches an older song over (Undo switches back).
+
 ### Step effect picker
 
 The **Step effect** picker also opens from the FX buttons below the tracker. Search built-in effects or exposed AU/VST3/CLAP parameters by effect, plug-in, parameter or mapped NKS name. Up/Down/Home/End browses results; Return chooses one and focuses its value. Enter the value and press Return or Apply. The Column control selects FX 1 or FX 2; Remove effect clears only that slot. Escape/Cancel leaves the step unchanged. Effects already used on the track rank first. Opening or searching the picker does not change the live parameter; Apply checks that the project, row and plug-in target still match.
 
 Applying a parameter effect to an empty row leaves the note as dots; it changes a parameter without playing a new note. Adding a note later preserves its effects, and OFF/CUT rows can carry locks while releasing/cutting their note. Slice and probability require a note on the row. Ratchet can repeat the last note or chord through empty rows. Reverse and sample offset can change currently playing sample voices on an effect-only row; they apply to the addressed track.
 
-Plug-in effect values are normalized from 0 to 1. A lock overrides the matching automation lane for that row; the lane resumes on the next row even if its value is unchanged. Without a lane, the parameter returns on the next row to the value you last set yourself. If both FX columns target the same plug-in parameter, FX 2 wins. Locks follow the exact saved instance through insert reordering. Missing/replaced instances or locks pasted to another track remain saved but inactive; reopen the picker to select an appropriate destination. The picker addresses instruments/inserts on the selected tracker track; group/return/Master lanes remain separate.
+Plug-in effect values are normalized from 0 to 1. A lock holds until the next note on its track, like every effect that sets a value (see "How long a step effect lasts" below), and overrides the matching automation lane meanwhile; at the next note the lane resumes, even if its value is unchanged. Without a lane, the parameter returns there to the value you last set yourself. If both FX columns target the same plug-in parameter, FX 2 wins. Locks follow the exact saved instance through insert reordering. Missing/replaced instances or locks pasted to another track remain saved but inactive; reopen the picker to select an appropriate destination. The picker addresses instruments/inserts on the selected tracker track; group/return/Master lanes remain separate.
 
 ### Song arranger
 
@@ -383,7 +400,7 @@ The envelope editor has a numeric point table and keyboard editing. With the env
 
 Focus a supported parameter and press `Option+A`, or use its context menu, to create/select its lane. The envelope is focused and revealed immediately: Up/Down edits the selected point’s value, and Option-Left/Right selects another point. Opening an existing lane is navigation only: it adds no Undo step, does not dirty the project and does not republish it to the audio engine. Creating a lane and editing a point remain undoable changes; a rejected target keeps focus on the invoking control. The target list shows existing automation first and can be searched; unavailable targets explain why they do not apply to the current instrument. Native sampler controls do not change a third-party plug-in's internal sound.
 
-Step FX provide event-level changes beside notes. Native pan/filter/resonance/send/pitch row locks take precedence until the next row, when a lane resumes. Volume is different: its step effect multiplies the track's fader (or its volume lane, which keeps playing) and holds until the next volume step effect; Play, a seek and a song pattern change return it to 100%, while moving the fader keeps it (fader 50% with a volume step of 50% plays at 25%). Plug-in step effects use the exact instance and parameter address, with the hold/precedence behavior described above; plug-in lanes retain their owner/slot/address targets. Stepped plug-in and mix automation is scheduled at its event frame; linear plug-in lanes update every 32 audio frames (about 0.67 ms at 48 kHz), while native DSP lanes evaluate per sample. Removing a lane restores its configured base value through timed engine defaults. Arbitrary assignable macros are not implemented.
+Step FX provide event-level changes beside notes. A step effect that sets a value (volume, pan, filter, resonance, sends, pitch, position, a plug-in parameter) holds until the next note on its track and takes precedence over a lane of the same parameter until then; the lane resumes at that note. The volume step effect multiplies the track's fader (or its volume lane, which keeps playing); Play, a seek and a song pattern change return every held value to its plain one, while moving the fader keeps it (fader 50% with a volume step of 50% plays at 25%). Plug-in step effects use the exact instance and parameter address, with the same hold and precedence; plug-in lanes retain their owner/slot/address targets. Stepped plug-in and mix automation is scheduled at its event frame; linear plug-in lanes update every 32 audio frames (about 0.67 ms at 48 kHz), while native DSP lanes evaluate per sample. Removing a lane restores its configured base value through timed engine defaults. Arbitrary assignable macros are not implemented.
 
 ### Live automation recording
 

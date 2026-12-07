@@ -379,6 +379,10 @@ pub struct Project {
     pub track_count: i32,
     pub active_pattern: i32,
     pub swing: f32,
+    /// Step effects that set a value hold until the next note of their track (the default).
+    /// False: the rules of projects saved before format 3 (`stepEffects: "row"`): Volume
+    /// holds until the next Volume effect, the other values and plug-in locks for their row.
+    pub fx_hold: bool,
     /// Song section loop: inclusive sequence indices, active only while loopSong is on; -1 disables.
     pub song_loop_start: i32,
     pub song_loop_end: i32,
@@ -431,6 +435,7 @@ impl Project {
             track_count: 8,
             active_pattern: 0,
             swing: 0.0,
+            fx_hold: true,
             song_loop_start: -1,
             song_loop_end: -1,
             loop_song: false,

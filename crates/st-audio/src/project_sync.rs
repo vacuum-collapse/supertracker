@@ -378,6 +378,7 @@ impl ProjectSync {
         control.clear_project();
         control.set_host_automation_map(spec.host_map);
         control.set_timing(project.bpm(), clamp_i32(project.lines_per_beat()), project.swing() as f32);
+        control.set_step_effect_hold(project.step_effects_hold());
         let (numerator, denominator) = project.meter();
         control.set_metronome(project.metronome(), clamp_i32(numerator), clamp_i32(denominator), project.metronome_volume() as f32);
         if tracks.len() > ST_TRACK_SANITY_LIMIT as usize || !control.set_track_count(tracks.len().max(1) as i32) {

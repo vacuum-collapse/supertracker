@@ -116,6 +116,9 @@ pub fn validate(project: &Project) -> Result<()> {
     if project.version != Some(FORMAT_VERSION) {
         return fail(OTHER_VERSION);
     }
+    if project.extra.contains_key("stepEffects") || project.step_effects.as_deref().is_some_and(|rule| rule != STEP_EFFECTS_ROW) {
+        return fail("stepEffects must be \"row\" or absent.");
+    }
     let sizes = || format!("The project must contain 1–{MAX_TRACKS} tracks, up to {MAX_INSTRUMENTS} instruments, and 1–{MAX_PATTERNS} patterns.");
     let (Some(tracks), Some(instruments), Some(patterns)) = (&project.tracks, &project.instruments, &project.patterns) else {
         return fail(sizes());

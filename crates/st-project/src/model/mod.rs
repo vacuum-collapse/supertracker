@@ -11,8 +11,10 @@
 //! * **Nothing is dropped**: each object keeps unknown keys, `null`s and unreadable values in
 //!   its `extra` map and writes them back (see [`crate::json`]).
 //! * **One format**: a project says which format it is in with `version`, and
-//!   [`crate::validate::validate`] refuses every number but [`FORMAT_VERSION`]. Nothing is
-//!   converted.
+//!   [`crate::validate::validate`] refuses every number but [`FORMAT_VERSION`]. One older
+//!   format is read: a project of format 2 becomes one of format 3 when it is read, with
+//!   `stepEffects: "row"` ([`STEP_EFFECTS_ROW`]), so that it sounds as it was saved
+//!   ([`Project::from_value`]). Nothing else is converted.
 //!
 //! Media paths (samples, clips, prints) are absolute while a project is open and relative to the
 //! project file on disk; [`crate::media`] knows which fields those are.
@@ -37,7 +39,17 @@ use std::collections::BTreeMap;
 /// The project format this crate reads and writes (`project.version`). It changes whenever a
 /// project written before the change would no longer mean the same, or be refused, after it.
 /// `PROJECT_VERSION` in `ui/app-project-model.js` is the same number.
-pub const FORMAT_VERSION: i64 = 2;
+pub const FORMAT_VERSION: i64 = 3;
+
+/// The format before step effects held until the next note. A project of this format is read
+/// as one of [`FORMAT_VERSION`] with [`STEP_EFFECTS_ROW`].
+pub const ROW_EFFECTS_VERSION: i64 = 2;
+
+/// `project.stepEffects` of a song made before format 3: its step effects keep the rules they
+/// were written under (Volume holds until the next Volume effect, the other value effects and
+/// plug-in parameter locks last one row). Absent: a step effect that sets a value holds until
+/// the next note of its track.
+pub const STEP_EFFECTS_ROW: &str = "row";
 
 model! {
     /// A track's live audio input (`line-inputs.js`): channels of an audio device mixed into
@@ -374,12 +386,16 @@ model! {
 }
 
 model! {
+    @read upgrade_format;
     /// The project document.
     pub struct Project {
         /// Format version: [`FORMAT_VERSION`]. Required; a project with another number is refused.
         "version" => version: i64,
         /// Session name.
         "name" => name: String,
+        /// How long a step effect that sets a value lasts. Absent: until the next note of its
+        /// track. [`STEP_EFFECTS_ROW`]: by the rules before format 3.
+        "stepEffects" => step_effects: String,
         /// Tempo, 20..400.
         "bpm" => bpm: f64 = 120.0,
         /// Pattern rows per quarter note.
@@ -464,6 +480,19 @@ fn sort_keys(value: Value) -> Value {
     }
 }
 
+/// The one conversion between formats, applied to every project as it is read: a project of
+/// format 2 ([`ROW_EFFECTS_VERSION`]) becomes one of format 3. The two differ only in what a step
+/// effect means after its row, so the project gets `stepEffects: "row"` (unless it says
+/// something itself) and plays as it was saved.
+fn upgrade_format(project: &mut Project) {
+    if project.version == Some(ROW_EFFECTS_VERSION) {
+        project.version = Some(FORMAT_VERSION);
+        if project.step_effects.is_none() && !project.extra.contains_key("stepEffects") {
+            project.step_effects = Some(STEP_EFFECTS_ROW.to_string());
+        }
+    }
+}
+
 impl Project {
     /// Reads a project from JSON text.
     ///
@@ -475,9 +504,16 @@ impl Project {
         Project::from_value(value)
     }
 
-    /// Reads a project from a JSON value (a bridge payload).
+    /// Reads a project from a JSON value (a bridge payload). A project of format 2 is read as
+    /// format 3 ([`upgrade_format`]).
     pub fn from_value(value: Value) -> Result<Project> {
         <Project as Json>::from_json(value).map_err(|_| Error::invalid("The file is not a SuperTracker project."))
+    }
+
+    /// Whether a step effect that sets a value holds until the next note of its track (the
+    /// rule of format 3), not by the rules of older songs (`stepEffects: "row"`).
+    pub fn step_effects_hold(&self) -> bool {
+        self.step_effects.as_deref() != Some(STEP_EFFECTS_ROW)
     }
 
     /// The project as a JSON value.

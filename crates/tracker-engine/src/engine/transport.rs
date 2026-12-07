@@ -14,6 +14,11 @@ use super::util::{clamp, cmax, cmin, finite, next_down};
 use super::voice::{NoteOn, VoiceSink};
 use std::sync::atomic::{fence, Ordering};
 
+/// Whether `next` uses the channel tables `current` points to.
+fn next_same_tables(current: *mut super::tables::TablesState, next: &Project) -> bool {
+    next.tables.as_ref().is_some_and(|tables| tables.state_ptr() == current)
+}
+
 impl Render {
     pub fn reset_input_run(&mut self) {
         if self.input_run_id != 0 {
@@ -73,7 +78,8 @@ impl Render {
                 *a = *b;
             }
             if let (Some(a), Some(b)) = (to.track_state.get_mut(track), from.track_state.get(track)) {
-                a.fx_volume = b.fx_volume;
+                // Everything the step effects hold; the adoption's reset keeps what applies.
+                *a = *b;
             }
         }
         let track_count = to.track_count;
@@ -121,6 +127,8 @@ impl Render {
                 }
             }
         }
+        // Held plug-in locks name host destinations by index: they stay while the map does.
+        let keep_locks = old.host_map == next.host_map && next_same_tables(self.tb, next);
         let mut arrangement_changed = old.sequence != next.sequence || old.lpb != next.lpb || old.swing != next.swing;
         if !arrangement_changed {
             for &index in &next.sequence {
@@ -183,7 +191,7 @@ impl Render {
         rt.e.live_param_count = 0;
         // A held Volume step effect survives the adoption (a fader moved while playing plays the
         // new fader × the held factor); play, seek and pattern transitions reset it.
-        rt.reset_track_state_with(true, true);
+        rt.reset_track_state_keeping(true, true, keep_locks);
         rt.reconcile_voices();
         sh.status_tracks.store(rt.p.track_count, Ordering::Relaxed);
     }

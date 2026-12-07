@@ -64,6 +64,16 @@ fn mixer_target(target: i32) -> bool {
     matches!(target, ST_TARGET_VOLUME | ST_TARGET_PAN | ST_TARGET_DELAY | ST_TARGET_REVERB)
 }
 
+/// The instrument targets the Position effect holds.
+#[inline]
+fn position_bits(fx_type: i32) -> u64 {
+    if fx_type == ST_FX_POSITION {
+        (1u64 << ST_TARGET_WAVETABLE_POSITION) | (1u64 << ST_TARGET_GRAIN_POSITION)
+    } else {
+        0
+    }
+}
+
 /// The lane's value at pattern position `pos` (rows).
 fn lane_value(l: &Lane, mut pos: f64) -> f64 {
     let points = &l.points;
@@ -205,23 +215,154 @@ impl<'a> Rt<'a> {
     /// `reset_track_state`; `keep_fx_volume` keeps each track's held Volume step-effect factor
     /// (a project adoption: the song goes on, only values may have changed).
     pub fn reset_track_state_with(&mut self, emit_defaults: bool, keep_fx_volume: bool) {
-        self.clear_plugin_locks();
+        self.reset_track_state_keeping(emit_defaults, keep_fx_volume, false);
+    }
+
+    /// `reset_track_state_with`; `keep_held` (a project adoption while step effects hold until
+    /// the next note) also keeps what the step effects hold: the song goes on, and an edit made
+    /// while it plays must not end the effects of the sounding notes. The plug-in locks stay
+    /// too when `keep_locks` (the host's destinations are the same) and are delivered again.
+    pub fn reset_track_state_keeping(&mut self, emit_defaults: bool, keep_fx_volume: bool, keep_locks: bool) {
+        let keep_held = keep_fx_volume && self.p.fx_hold;
+        if keep_held && keep_locks {
+            let count = self.e.plugin_row_lock_count.min(self.tb.plugin_row_locks.len());
+            let track_count = self.p.track_count;
+            let locks = &mut self.tb.plugin_row_locks;
+            let mut kept = 0;
+            for index in 0..count {
+                if locks[index].track < track_count {
+                    locks[kept] = PluginRowLock { delivery: LaneEventState::default(), ..locks[index] };
+                    kept += 1;
+                }
+            }
+            self.e.plugin_row_lock_count = kept;
+            self.e.plugin_locks_pending = kept as i32;
+        } else {
+            self.clear_plugin_locks();
+        }
         self.reset_automation_events();
         let channels = self.tb.channels as usize;
         for (state, mix) in self.tb.track_state.iter_mut().zip(self.p.tracks.iter()).take(channels) {
-            let fx_volume = state.fx_volume;
+            let old = *state;
             *state = TrackState::default();
             if keep_fx_volume {
-                state.fx_volume = fx_volume;
+                state.fx_volume = old.fx_volume;
             }
             state.volume = mix.volume;
             state.pan = mix.pan;
             state.delay = mix.delay_send;
             state.reverb = mix.reverb_send;
+            if keep_held {
+                let locks = old.row_locks;
+                state.row_locks = locks;
+                state.held = old.held;
+                let held = |target: i32| locks & (1u64 << target) != 0;
+                if held(ST_TARGET_PAN) {
+                    state.pan = old.pan;
+                }
+                if held(ST_TARGET_DELAY) {
+                    state.delay = old.delay;
+                }
+                if held(ST_TARGET_REVERB) {
+                    state.reverb = old.reverb;
+                }
+                if held(ST_TARGET_PITCH) {
+                    state.pitch = old.pitch;
+                }
+                if held(ST_TARGET_CUTOFF) {
+                    state.cutoff = old.cutoff;
+                }
+                if held(ST_TARGET_RESONANCE) {
+                    state.resonance = old.resonance;
+                }
+                for target in ST_TARGET_ATTACK..=ST_TARGET_LAST_INSTRUMENT {
+                    if held(target) {
+                        let slot = (target - ST_TARGET_ATTACK) as usize;
+                        state.instrument[slot] = old.instrument[slot];
+                        state.instrument_mask |= 1u64 << slot;
+                    }
+                }
+            }
         }
         if emit_defaults {
             self.emit_mix_state();
         }
+    }
+
+    /// Ends what the step effects of `track` hold in `mask`: every value goes back to where it
+    /// is without the effect (the track's mixer value, the instrument's own setting), and a lane
+    /// of the target takes over again from this sample.
+    fn release_held(&mut self, track: i32, mask: u64) {
+        let Some(mix) = self.p.tracks.get(track as u32 as usize).copied() else { return };
+        let Some(t) = self.tb.track_state.get_mut(track as u32 as usize) else { return };
+        let mask = mask & (t.row_locks | HELD_TRIM);
+        if mask == 0 {
+            return;
+        }
+        let mut events = [(0i32, 0.0f32); 4];
+        let mut count = 0;
+        let has = |target: i32| mask & (1u64 << target) != 0;
+        if has(ST_TARGET_PAN) {
+            t.pan = mix.pan;
+            events[count] = (ST_TARGET_PAN, t.pan);
+            count += 1;
+        }
+        if has(ST_TARGET_DELAY) {
+            t.delay = mix.delay_send;
+            events[count] = (ST_TARGET_DELAY, t.delay);
+            count += 1;
+        }
+        if has(ST_TARGET_REVERB) {
+            t.reverb = mix.reverb_send;
+            events[count] = (ST_TARGET_REVERB, t.reverb);
+            count += 1;
+        }
+        if mask & HELD_TRIM != 0 && t.fx_volume != 1.0 {
+            t.fx_volume = 1.0;
+            events[count] = (ST_TARGET_VOLUME_TRIM, 1.0);
+            count += 1;
+        }
+        if has(ST_TARGET_PITCH) {
+            t.pitch = 0.0;
+        }
+        if has(ST_TARGET_CUTOFF) {
+            t.cutoff = -1.0;
+        }
+        if has(ST_TARGET_RESONANCE) {
+            t.resonance = -1.0;
+        }
+        for target in ST_TARGET_ATTACK..=ST_TARGET_LAST_INSTRUMENT {
+            if has(target) {
+                let slot = (target - ST_TARGET_ATTACK) as usize;
+                t.instrument[slot] = f32::NAN;
+                t.instrument_mask &= !(1u64 << slot);
+            }
+        }
+        t.row_locks &= !mask;
+        t.held[0] &= !mask;
+        t.held[1] &= !mask;
+        for &(target, value) in events.iter().take(count) {
+            let event = STEvent { type_: ST_EVENT_PARAMETER, track, target, value: value as f64, ..STEvent::default() };
+            emit_event(&self.e.out, self.sh, event);
+        }
+    }
+
+    /// Ends the plug-in parameter locks of `track` (those of effect column `column`, or all with
+    /// -1): the host lane of each parameter takes over again, which without a lane of the
+    /// pattern is "back to the base value".
+    fn release_plugin_locks(&mut self, track: i32, column: i32) {
+        let count = self.e.plugin_row_lock_count.min(self.tb.plugin_row_locks.len());
+        let locks = &mut self.tb.plugin_row_locks;
+        let mut kept = 0;
+        for index in 0..count {
+            let lock = locks[index];
+            if lock.track == track && (column < 0 || lock.column == column) {
+                continue;
+            }
+            locks[kept] = lock;
+            kept += 1;
+        }
+        self.e.plugin_row_lock_count = kept;
     }
 
     pub fn consume_early_input(&mut self, lane: i32, note: i32, row: i32) -> bool {
@@ -291,15 +432,21 @@ impl<'a> Rt<'a> {
 
     /// A step effect that acts on the channel: sets the row's value, locks the matching
     /// automation target for this row and, for a mixer value, reports it to the host.
-    fn apply_fx(&mut self, track: i32, fx: STStepFX) {
+    fn apply_fx(&mut self, track: i32, fx: STStepFX, column: usize) {
+        let hold = self.p.fx_hold;
         let Some(t) = self.tb.track_state.get_mut(track as u32 as usize) else { return };
         let x = finite(fx.value, 0.0);
         let mut target = -1;
+        let locks_before = t.row_locks;
         match fx.type_ {
             ST_FX_VOLUME => {
                 // A factor under the fader (or the volume lane, which keeps running): no row
                 // lock, its own event target.
                 t.fx_volume = clamp(x, 0.0, 2.0);
+                if hold {
+                    t.held[column & 1] |= HELD_TRIM;
+                    t.held[(column & 1) ^ 1] &= !HELD_TRIM;
+                }
                 let event = STEvent {
                     type_: ST_EVENT_PARAMETER,
                     track,
@@ -349,6 +496,14 @@ impl<'a> Rt<'a> {
         }
         if target >= 0 {
             t.row_locks |= 1u64 << target;
+        }
+        if hold {
+            // The column that set a target last holds it.
+            let set = t.row_locks & !locks_before | if target >= 0 { 1u64 << target } else { 0 } | position_bits(fx.type_);
+            t.held[column & 1] |= set;
+            t.held[(column & 1) ^ 1] &= !set;
+        }
+        if target >= 0 {
             if mixer_target(target) {
                 let event =
                     STEvent { type_: ST_EVENT_PARAMETER, track, target, value: x as f64, ..STEvent::default() };
@@ -360,7 +515,7 @@ impl<'a> Rt<'a> {
     /// Resolved locks contain only numeric dispatch data. These bounded arrays are rebuilt at
     /// row boundaries; no project identity lookup or allocation occurs on the render thread.
     /// Two locks of a track's row on the same parameter coalesce, so FX2 wins before delivery.
-    fn add_plugin_lock(&mut self, track: i32, fx: &PluginStepFX) {
+    fn add_plugin_lock(&mut self, track: i32, fx: &PluginStepFX, column: i32) {
         if !fx.present {
             return;
         }
@@ -369,12 +524,13 @@ impl<'a> Rt<'a> {
         for lock in locks.iter_mut().take(count) {
             if lock.track == track && lock.fx.destination == fx.destination && lock.fx.address == fx.address {
                 lock.fx = *fx;
+                lock.column = column;
                 lock.delivery = LaneEventState::default();
                 return;
             }
         }
         if let Some(lock) = locks.get_mut(count) {
-            *lock = PluginRowLock { fx: *fx, track, delivery: LaneEventState::default() };
+            *lock = PluginRowLock { fx: *fx, track, column, delivery: LaneEventState::default() };
             self.e.plugin_row_lock_count = count + 1;
         }
     }
@@ -395,7 +551,9 @@ impl<'a> Rt<'a> {
         for (n, lane) in pattern.host_lane_list().iter().enumerate().take(256) {
             self.e.plugin_host_lane_locked[n] = self.plugin_locked(lane);
         }
-        self.e.plugin_locks_pending = self.e.plugin_row_lock_count as i32;
+        // (Locks held from an earlier row are delivered already.)
+        let count = self.e.plugin_row_lock_count;
+        self.e.plugin_locks_pending = self.tb.plugin_row_locks.iter().take(count).filter(|lock| !lock.delivery.delivered).count() as i32;
     }
 
     fn emit_plugin_locks(&mut self) {
@@ -529,8 +687,25 @@ impl<'a> Rt<'a> {
         }
         let sp = &s.p;
         let channel = t;
-        for fx in &s.plugin_fx {
-            self.add_plugin_lock(channel, fx);
+        if self.p.fx_hold {
+            if sp.note >= 0 {
+                // A note ends everything the track's step effects hold; its own effects follow.
+                self.release_held(channel, u64::MAX);
+                self.release_plugin_locks(channel, -1);
+            } else if sp.note == -3 {
+                // A step without a note: an effect in a column takes the place of what that
+                // column held, for the note that sounds. The other column goes on.
+                for (column, fx) in [sp.fx1, sp.fx2].into_iter().enumerate() {
+                    if fx.type_ != ST_FX_NONE || s.plugin_fx[column].present {
+                        let held = self.tb.track_state.get(channel as u32 as usize).map_or(0, |state| state.held[column]);
+                        self.release_held(channel, held);
+                        self.release_plugin_locks(channel, column as i32);
+                    }
+                }
+            }
+        }
+        for (column, fx) in s.plugin_fx.iter().enumerate() {
+            self.add_plugin_lock(channel, fx, column as i32);
         }
         if sp.note < 0 && sp.note != -3 {
             self.clear_lane_ratchets(t);
@@ -559,7 +734,7 @@ impl<'a> Rt<'a> {
         // sticky rate then stops). Only empty rows continue a held ratchet (see trigger_row).
         let mut fx_row = RowFX::NONE;
         let (mut has_offset, mut has_glide, mut has_arp) = (false, false, false);
-        for fx in [sp.fx1, sp.fx2] {
+        for (column, fx) in [sp.fx1, sp.fx2].into_iter().enumerate() {
             match fx.type_ {
                 ST_FX_SLICE => fx_row.slice = clamp(finite(fx.value, 1.0), 1.0, 128.0) as i32 - 1,
                 ST_FX_PROBABILITY => fx_row.probability = clamp(finite(fx.value, 0.0), 0.0, 1.0),
@@ -578,7 +753,7 @@ impl<'a> Rt<'a> {
                     fx_row.arp = clamp(finite(fx.value, 0.0), 0.0, 255.0) as i32;
                     has_arp = true;
                 }
-                _ => self.apply_fx(channel, fx),
+                _ => self.apply_fx(channel, fx, column),
             }
         }
         let RowFX { ratchet, reverse, slice, offset, glide, arp, .. } = fx_row;
@@ -762,9 +937,12 @@ impl<'a> Rt<'a> {
         if !self.e.song_mode {
             self.note_pattern_row();
         }
-        self.clear_plugin_locks();
-        for state in self.tb.track_state.iter_mut() {
-            state.row_locks = 0;
+        // By the rules of older projects a value effect and a plug-in lock last one row.
+        if !p.fx_hold {
+            self.clear_plugin_locks();
+            for state in self.tb.track_state.iter_mut() {
+                state.row_locks = 0;
+            }
         }
         let row = self.e.row;
         // `sign * swing` is single precision; the sum with 1.0 is double.

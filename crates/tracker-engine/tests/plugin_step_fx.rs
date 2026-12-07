@@ -20,6 +20,9 @@ fn fixture() -> Engine {
     let mut p = Engine::with_rate(8000.0);
     p.begin_update();
     p.set_timing(300.0, 16, 0.0); // Exactly 100 samples per row.
+    // These tests are of the rules of projects saved before format 3 (a lock lasts one row); the
+    // tests at the end of the file turn the hold rule on.
+    p.set_step_effect_hold(false);
     p.set_track_count(3);
     p.set_pattern(0, 8);
     p.set_pattern(1, 8);
@@ -460,4 +463,89 @@ fn setter_validation_and_step_replacement() {
     at(&events[0], 200, 0.0);
     at(&events[1], 300, 1.0);
     assert!(render_allocations() == 0);
+}
+
+// ---- Locks that hold until the next note (the default since project format 3) ----
+
+fn hold_fixture() -> Engine {
+    let mut engine = fixture();
+    engine.set_step_effect_hold(true);
+    engine
+}
+
+fn frames_values(events: &Events) -> Vec<(u64, f64)> {
+    events.iter().map(|event| (event.frame, event.event.value)).collect()
+}
+
+/// A lock holds over the rows after it, with its lane waiting, until the next note of its track:
+/// there the lane takes over again (in the host, a parameter without a lane has one that says
+/// "the base value").
+#[test]
+fn a_lock_holds_until_the_next_note_and_the_lane_resumes_there() {
+    let mut engine = hold_fixture();
+    let destination = destination(0, 511, u64::MAX);
+    lane(&mut engine, destination, 0.0, 0.125);
+    lane(&mut engine, destination, 2.0, 0.25);
+    lane(&mut engine, destination, 4.0, 0.5);
+    step(&mut engine, 0, 1);
+    lock(&mut engine, destination, 1, 0.875);
+    step_note(&mut engine, 0, 3, 60);
+    // An OFF does not end it; neither does a note of another track.
+    step_note(&mut engine, 0, 2, -1);
+    step_note(&mut engine, 1, 2, 62);
+    play(&mut engine);
+    let events = select(&render(&mut engine, 501, 0, 43), destination);
+    assert_eq!(frames_values(&events), vec![(0, 0.125), (100, 0.875), (300, 0.25), (400, 0.5)]);
+    assert!(render_allocations() == 0);
+}
+
+/// A note with a lock of its own ends the held one and sets its own; a lock on a step without a
+/// note takes the place of what its column held and leaves the other column's lock alone.
+#[test]
+fn each_effect_column_holds_one_lock() {
+    let mut engine = hold_fixture();
+    let (a, b, c) = (destination(0, 5, 1), destination(0, 5, 2), destination(0, 5, 3));
+    for destination in [a, b, c] {
+        lane(&mut engine, destination, 0.0, 0.0);
+    }
+    step_note(&mut engine, 0, 0, 60);
+    lock_column(&mut engine, a, 0, 0.5, 0);
+    step(&mut engine, 0, 1);
+    lock_column(&mut engine, b, 1, 0.6, 1);
+    step(&mut engine, 0, 2);
+    lock_column(&mut engine, c, 2, 0.7, 0);
+    step_note(&mut engine, 0, 4, 62);
+    lock_column(&mut engine, b, 4, 0.9, 0);
+    step_note(&mut engine, 0, 6, 64);
+    play(&mut engine);
+    let events = render(&mut engine, 701, 0, 64);
+    // A: set with the note, ended by C in its column on row 2.
+    assert_eq!(frames_values(&select(&events, a)), vec![(0, 0.5), (200, 0.0)]);
+    // B: held from row 1 over row 2, set again by the note of row 4 (in the other column), ended by the note of row 6.
+    assert_eq!(frames_values(&select(&events, b)), vec![(0, 0.0), (100, 0.6), (400, 0.9), (600, 0.0)]);
+    // C: until the note of row 4.
+    assert_eq!(frames_values(&select(&events, c)), vec![(0, 0.0), (200, 0.7), (400, 0.0)]);
+    assert!(render_allocations() == 0);
+}
+
+/// An edit made while the song plays (a project adoption) keeps the held lock and delivers it
+/// again; Stop and a seek end it.
+#[test]
+fn a_held_lock_survives_an_edit_and_ends_at_stop_and_seek() {
+    let mut engine = hold_fixture();
+    let destination = destination(0, 9, 4);
+    lane(&mut engine, destination, 0.0, 0.25);
+    step(&mut engine, 0, 1);
+    lock(&mut engine, destination, 1, 0.75);
+    play(&mut engine);
+    assert_eq!(frames_values(&select(&render(&mut engine, 250, 0, 50), destination)), vec![(0, 0.25), (100, 0.75)]);
+    engine.begin_update();
+    engine.set_timing(300.0, 16, 0.0);
+    engine.commit_update();
+    let after_edit = select(&render(&mut engine, 100, 250, 50), destination);
+    assert_eq!(frames_values(&after_edit), vec![(250, 0.75)], "the held lock, not the lane");
+    assert!(select(&render(&mut engine, 300, 350, 50), destination).is_empty(), "rows without events keep it");
+    engine.seek(0, 3, 0);
+    let after_seek = select(&render(&mut engine, 50, 650, 50), destination);
+    assert_eq!(after_seek.first().map(|event| event.event.value), Some(0.25), "the lane again after a seek");
 }

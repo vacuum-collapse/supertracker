@@ -266,6 +266,7 @@ fn a_plug_in_instruments_parameters_arrive_with_its_notes_on_a_track_with_a_line
         };
         let level = if format == "clap" { clap_sine::LEVEL } else { vst3_sine::LEVEL };
         let mut project = project(1);
+    project["stepEffects"] = json!("row"); // a lock lasts one row: the rules of older songs
         project["instruments"].as_array_mut().unwrap().push(json!({ "id": 1, "type": "plugin", "name": "Sine", "volume": 0.5, "pan": 0 }));
         project["tracks"][0]["instrument"] = json!(1);
         project["tracks"][0]["audioInput"] = json!({ "enabled": true, "deviceUID": NULL_MANUAL_INPUT, "channels": [1], "gain": 1.0 });
@@ -596,6 +597,7 @@ fn a_parameter_a_step_lock_moved_returns_to_the_value_the_user_set() {
     for (format, gain, unity) in [("clap", clap_gain::GAIN, 1.0), ("vst3", vst3_gain::GAIN, 0.5)] {
         let (engine, manager) = fixture.engine();
         let mut project = project(1);
+    project["stepEffects"] = json!("row"); // a lock lasts one row: the rules of older songs
         project["audioPlugins"] = json!([if format == "clap" { fixture.clap("track:a", "effect", 0, "fx", CLAP_GAIN) } else { fixture.vst3("track:a", "effect", 0, "fx", VST3_GAIN) }]);
         // A lock on row 2 halves the gain. No lane exists for the parameter.
         project["patterns"][0]["steps"][0][2] = json!({ "fx1": { "type": "plugin", "instanceID": "fx", "address": gain.to_string(), "value": 0.25 } });

@@ -528,6 +528,8 @@
       swing: p.swing || 0,
       timeSignature: `${p.timeSignature.numerator}/${p.timeSignature.denominator}`,
       linesPerBeat: p.linesPerBeat,
+      // Only on a song made before 0.2.4: its step effects keep their older rules ("row") until the user switches it.
+      ...(p.stepEffects === 'row' ? { stepEffects: 'row' } : {}),
       rowsPerBar,
       masterVolume: { value: p.masterVolume, display: formatValue('db', p.masterVolume) }, loopSong: !!p.loopSong, metronome: !!p.metronome,
       activePattern: p.activePattern,
@@ -761,7 +763,7 @@
       + 'default 0) picks a note column: a track can play up to 8 notes per row, each column its own voice (a new note, OFF or CUT ends only its own '
       + 'column\'s note). Column 1–7 holds note/instrument/velocity/gate/delay only; the row\'s fx1/fx2 (column 0) apply to it. Writing a column adds it to the '
       + 'track. delay (0–95, percent of a row, or "12%"; 0 or null removes it) starts that note column\'s note late and keeps its length: give the notes of a '
-      + 'chord in separate columns different delays to strum it. It adds to the row\'s microtiming FX, which delays every column (together at most 95%). clear:true clears that column (column 0: its note and FX; other columns stay).', ['pattern', 'steps', 'label'], params => {
+      + 'chord in separate columns different delays to strum it. It adds to the row\'s microtiming FX, which delays every column (together at most 95%). An FX that sets a value (volume, pan, pitch, cutoff, resonance, delay, reverb, position, a plug-in parameter) holds from its step until the next note on its track; on a step without a note it changes the sounding note and replaces what its own column held; OFF and CUT end no FX. The other FX shape the note of their own step. (getSong shows stepEffects "row" for a song made before 0.2.4, which keeps its older rules.) clear:true clears that column (column 0: its note and FX; other columns stay).', ['pattern', 'steps', 'label'], params => {
     const p = project(), pat = findPattern(p, params.pattern), plans = planSteps(p, pat, params.steps);
     requireUnfrozen(p, [...new Set(plans.map(plan => plan.track))]);
     const id = pat.id;

@@ -34,7 +34,7 @@ fn eight_tracks_with_the_editors_and_their_returns() {
     assert_eq!(states, before, "the descriptors are not changed");
     let (tracks, instruments, plugins) = (project["tracks"].as_array().unwrap(), project["instruments"].as_array().unwrap(), project["audioPlugins"].as_array().unwrap());
     assert_eq!((tracks.len(), instruments.len(), plugins.len()), (8, 3, 3));
-    assert_eq!(project["version"], 2);
+    assert_eq!(project["version"], st_project::model::FORMAT_VERSION);
     for (index, editor) in EDITORS.iter().enumerate() {
         let (track, plugin) = (&tracks[index], &plugins[index]);
         assert_eq!((&track["name"], &track["instrument"]), (&json!(editor.name), &json!(index)));

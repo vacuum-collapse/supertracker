@@ -16,6 +16,19 @@
 
 ### Changed
 
+- **A step effect holds until the next note.** Every step effect that sets a value now follows one rule, as in
+  every tracker: volume, pan, pitch, cutoff, resonance, the sends, position and plug-in parameter effects hold from
+  their step until the next note on their track. That note returns the value to the track's or the instrument's
+  own (or to its automation lane, which waits meanwhile). A step without a note changes the note that sounds and
+  replaces what its own effect column held. OFF and CUT end nothing. Before, there were three rules: volume held
+  until the next volume effect, the other values lasted one row (and, without a lane, simply stayed where they
+  were put), and a plug-in parameter went back after one row. Probability, ratchet, reverse, offset, glide,
+  microtiming, arpeggio and slice shape the note of their own step, as before.
+  **Your songs sound as you saved them:** the project format is now 3, and a song saved by 0.2.3 or earlier is
+  opened with its old rules. The palette command **Step effects hold until the next note** shows which rule a song
+  plays by and switches an older song over (Undo switches back). See
+  [docs/USER_GUIDE.md](docs/USER_GUIDE.md#how-long-a-step-effect-lasts).
+
 - **The welcome panel no longer offers the demo song.** It offers Start empty with a simple synth and Open a
   project…. The demo song is still in the Help menu and the command palette.
 
