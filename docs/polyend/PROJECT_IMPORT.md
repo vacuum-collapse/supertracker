@@ -240,12 +240,11 @@ An effect that is none of these gets its own lowercase `name` and `unit: "raw"`;
   not be read and were left out). `polyend.projects` adds a `message` when `supported` is false. `folder` is a new
   folder in `Polyend Imports` in the app's support folder (null when the project has no samples); saving the session
   collects the samples into the project's media folder like any other sample.
-  The page's conversion: an effect that holds for the note and sets a sound parameter (pan, tune, finetune, a
-  filter, resonance, the sends, overdrive, bit depth, wavetable or grain position) becomes a stepped automation
-  lane of the pattern with the effect's value in place of the instrument's own, from its row until the next note
-  or until its column ends it; `volume` becomes the note's velocity relative to the instrument's `gainDb` (and a
-  lane of the instrument's level where velocity cannot give it); `gateLength` becomes the note's gate; the other
-  note effects become SuperTracker's step effects on their row.
+  The page's conversion: every effect becomes a SuperTracker step effect on the same step and in the same column
+  (SuperTracker's value effects hold until the next note too). Where the Tracker's value takes the place of the
+  instrument's own and SuperTracker's effect is an offset or a factor (pan, tune, finetune, volume), the page
+  writes the difference or the ratio. `effectOff` becomes an effect that sets nothing; `gateLength` the note's
+  gate; a fade note the Fade out effect. No automation lanes are written.
 - The page converts (`ui/polyend-import.js`, a pure function with its own tests) and replaces the session like a
   MIDI import does. Then it shows the import notice (section 8).
 - On the Tracker: File screen, **Import from card**: a list of the card's projects; choosing one imports it.

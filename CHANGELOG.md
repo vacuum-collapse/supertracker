@@ -14,7 +14,7 @@
 - **Import a project from a Polyend Tracker's SD card.** A Tracker that runs the controller firmware 0.2.0 reads a
   project of the stock firmware from its card and sends it over USB; SuperTracker makes a new, unsaved session
   from it: tempo, tracks, patterns, the song order, sample, slice, wavetable, granular and MIDI instruments, notes
-  and step effects. Start it on the Tracker (File, Import from card) or in the app (File › Import Project from
+  and step effects. Each effect of the Tracker becomes a step effect on the same step, next to its note. Start it on the Tracker (File, Import from card) or in the app (File › Import Project from
   Polyend Tracker…). The conversion is not exact, because SuperTracker's audio engine is not the Tracker's, and the
   app says so after every import and lists what it left out. Original Tracker only; synth instruments of the
   Tracker+ and the Tracker Mini are not supported. Tested with a scripted device; not yet tried on real hardware.

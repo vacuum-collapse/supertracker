@@ -822,24 +822,30 @@ What is converted:
 | Slice, wavetable and granular instruments | The sampler's Slice, Wavetable and Granular modes with the slice points, the wavetable window and position, the grain length, position, shape and direction |
 | MIDI instruments | External MIDI instruments on the same channel; their notes get the channel's velocity. Choose the MIDI output yourself |
 | Notes, note off, cut | Notes without a gate, OFF, CUT. A fade is an OFF |
-| Volume | The velocity of the note. The Tracker's volume takes the place of the instrument's level, so the velocity is the volume relative to that level. Louder than velocity 127 allows, or changed while the note sounds: the instrument's level follows in an automation lane until the next note |
-| Chance, roll, micro-move, reverse, sample position, slice, glide | The step effects probability, ratchet, microtiming, reverse, offset, slice, glide on the same row |
+| Volume | The volume effect on the same step, as a factor on the instrument's level (the Tracker's volume takes the place of that level). Louder than the instrument's level: the note's velocity, up to 127 |
+| Pan, tune, finetune | The pan, pitch and finetune effects. The Tracker's value takes the place of the instrument's own; these three effects are offsets here, so the import writes the difference |
+| Low-pass, high-pass, band-pass, resonance | The effects of the same names: the filter of the note is of that type at that cutoff |
+| Delay send, reverb send, overdrive, bit depth, wavetable and granular position | The delay, reverb, drive, bit depth and position effects |
+| LFO rate effects | LFO 1 rate or LFO 2 rate, for the LFO of the instrument that moves that parameter (the cycle in rows becomes Hz at the project's tempo) |
+| Chance, roll, micro-move, reverse, sample position, slice | The effects probability, ratchet, microtiming, reverse, offset, slice |
+| Glide | Glide from the previous note, with the Tracker's time in rows |
 | Gate length | The note's gate |
-| Pan, tune, finetune, filter cutoff, resonance, delay and reverb send, overdrive, bit depth, wavetable and granular position | An automation lane with steps (instrument pan, tune, cutoff and so on). It has the effect's value, in place of the instrument's own, from the effect's row until the Tracker drops it: at the next note of the track, or where another effect or Effect off takes its column. From there it has the playing instrument's own value again |
+| A fade note | The Fade out effect over one row |
+| Effect off | An effect that sets nothing (microtiming 0) in that column: it ends what the column held, as on the Tracker |
 
-A Tracker effect holds until the next note. SuperTracker's step effects for pan, pitch, cutoff, resonance and the
-sends last one row, so a lane is what keeps a long note sounding as on the Tracker. Look for these effects in
-the Automation view, not in the effect columns. A roll also holds until the next note, as SuperTracker's ratchet
-does; where the Tracker ends it earlier, the import writes a ratchet of 1 on that row.
+Every effect stays on its step and in its column, next to the note, as on the Tracker. That works because a step
+effect holds until the next note in SuperTracker too (section "How long a step effect lasts" of the user guide):
+the import writes no automation lanes. A roll holds until the next note like SuperTracker's ratchet; where an
+effect in the other column would stop the ratchet but not the Tracker's roll, the import writes the ratchet again
+beside it.
 
-What is not converted, and listed in the notice when a project uses it: tempo and swing effects, the LFO rate
-effects, the random effects, the MIDI effects, a roll slower than one hit a row, a filter effect of another type
-than the instrument's filter, chance, micro-move, glide and gate length on a step without a note, envelopes on
-anything but volume and cutoff, a third LFO, the delay and hold stages of an envelope, an instrument's glide
-time. A backward loop plays as a ping-pong loop. Glide takes the interval from the previous note, not the time. A
-volume that needs more than twice the instrument's level plays at that highest level. A step holds two effects:
-if a "slice" instrument's selected slice does not fit on a step that already has two, it is left out there and
-counted.
+What is not converted, and listed in the notice when a project uses it: tempo and swing effects, the random
+effects, the MIDI effects, a roll slower than one hit a row, an LFO rate effect for a parameter the instrument
+has no LFO on, chance, micro-move, glide and gate length on a step without a note, envelopes on anything but
+volume and cutoff, a third LFO, the delay and hold stages of an envelope, an instrument's glide time. A backward
+loop plays as a ping-pong loop. A volume above what velocity 127 gives plays at 127. A step holds two effects:
+what the import adds itself (the selected slice of a "slice" instrument, the send of an instrument whose sends
+differ from its track's) goes into a free column and is left out and counted where there is none.
 
 The samples are written as WAV files into `Polyend Imports` in SuperTracker's support folder, one folder per
 import. Save the session: Save copies them into the project's media folder like any other sample. The folders

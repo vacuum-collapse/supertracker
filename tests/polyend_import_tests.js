@@ -39,6 +39,7 @@ const FX = [
   { id: 23, name: 'bitDepth', label: 'Bit depth', letter: 'b', min: 4, max: 16, unit: 'bits', lo: 4, hi: 16, persist: 'note' },
   { id: 24, name: 'effectOff', label: 'Effect off', letter: '-', min: 0, max: 0, unit: 'none', persist: 'step' },
   { id: 25, name: 'gateLength', label: 'Gate length', letter: 'l', min: 0, max: 100, unit: 'rows', lo: 0, hi: 1, persist: 'note' },
+  { id: 27, name: 'lfoPanRate', label: 'Pan LFO', letter: 'h', min: 0, max: 64, unit: 'rows', lo: 0, hi: 64, persist: 'note' },
   { id: 26, name: 'midiCC', label: 'MIDI CC A', letter: 'a', min: 0, max: 127, unit: 'midi', persist: 'note', cc: 0 },
   // Other tables the converter must read as they say (`tag` is this test's name for them; an unknown key).
   { id: 30, tag: 'volume@track', name: 'volume', label: 'Volume', min: 0, max: 100, unit: 'gain', lo: 0, hi: 1, persist: 'track', reset: 'never' },
@@ -176,45 +177,54 @@ test('steps: notes, the special notes, instruments by their Tracker number; volu
   const synth = { index: 48, name: 'MIDI 1', kind: 'midi', midi: { channel: 1, velocity: 90, cc: [1, 7, 10, 128, 129, 130] } };
   const { project: p, report } = h.convert(describe({ instruments: [kick, { ...bass, gainDb: -6, reverbSend: 0 }, quiet, synth], patterns: [
     { index: 1, length: 10, tracks: [
-      rows(10, { 0: s(60, 0), 1: s(127, 3, ['volume', 50]), 2: s(OFF), 3: s(0, 3), 4: s(CUT), 5: s(FADE), 6: s(62, 255), 7: s(64, 9, ['volume', 25]), 8: s(EMPTY, 255, ['volume', 0]), 9: s(65, 0, ['volume', 25]) }),
+      rows(10, { 0: s(60, 0), 1: s(127, 3, ['volume', 50]), 2: s(OFF), 3: s(0, 3), 4: s(CUT), 5: s(FADE), 6: s(62, 255), 7: s(64, 9, ['volume', 25]), 8: s(EMPTY, 255, null, ['volume', 0]), 9: s(65, 0, ['volume', 25]) }),
       rows(10, { 0: s(60, 48), 1: s(61, 48, ['volume', 50]), 2: s(60, 4, ['volume', 100]), 3: s(60, 4, ['volume', 50]), 4: s(60, 4) })
     ] },
     { index: 2, length: 4, tracks: [rows(4, { 0: s(48, 0), 2: s(EMPTY, 255, ['off', 0]), 3: s(50, 0, ['off', 0]) }), rows(4, {})] }
   ] }));
   const [a, m] = p.patterns[0].steps, b = p.patterns[1].steps[0];
-  const cell = step => step && [step.note, step.instrument, step.velocity, step.gate];
-  // Notes have no gate: they sound until the next note, OFF or CUT. The bass is at -6 dB: a volume of 0 dB on its
-  // note is twice its level, more than velocity gives (127), so its level follows in a lane until the next note;
-  // -6 dB is its own level (velocity 100). The kick is at 0 dB: -6 dB on it is velocity 50.
-  assert.deepEqual(a.map(cell), [[60, 0, 100, 0], [127, 1, 127, 0], [-1, 1, 100, 0], [0, 1, 100, 0], [-2, 1, 100, 0], [-1, 1, 100, 0], [62, 1, 100, 0], [64, 1, 100, 0], null, [65, 0, 50, 0]]);
-  assert.ok(a.every(step => !step || !step.fx1 && !step.fx2), 'volume costs no effect column');
-  const lanes = pattern => Object.fromEntries(pattern.automation.map(lane => [`${lane.track}:${lane.target}`, lane.points.map(point => [point.row, point.value])]));
-  assert.deepEqual(lanes(p.patterns[0]), {
-    // Row 1: 0.5012 (the bass's level) x 1.995 (0 dB over -6 dB) x 100 / 127. Row 8, without a note: the sounding
-    // note goes to silence from that row. Row 9: the kick's own level.
-    '0:instrumentVolume': [[0, 1], [1, .7874], [3, .5012], [8, 0], [9, 1]],
-    // A MIDI channel has no level here. The quiet sample at +24 dB would need more than an instrument's level
-    // goes to (2): it plays at the highest, and that is said. At 0 dB: 0.0631 x 15.85 x 100 / 127.
-    '1:instrumentVolume': [[2, 2], [3, .7875], [4, .0631]]
-  });
-  // MIDI: the channel's velocity, or the volume as velocity.
-  assert.deepEqual(m.slice(0, 5).map(cell), [[60, 3, 90, 0], [61, 3, 100, 0], [60, 2, 127, 0], [60, 2, 127, 0], [60, 2, 100, 0]]);
-  assert.deepEqual(b.map(cell), [[48, 0, 100, 0], null, [-1, 0, 100, 0], [50, 0, 100, 0]]);
-  assert.deepEqual(effects(report), { 'approximated: Fade (plays as a note off)': 1, 'approximated: Volume (louder than an instrument can be: it plays at the highest level)': 1 });
+  const cell = step => step && [step.note, step.instrument, step.velocity, step.gate, step.fx1 || null, step.fx2 || null];
+  assert.deepEqual(a.map(cell), [
+    [60, 0, 100, 0, null, null],
+    // The bass is at -6 dB: a volume of 0 dB is twice its level, more than the volume effect (a factor up to 1)
+    // or velocity 127 gives. It plays at 127, and that is said.
+    [127, 1, 127, 0, null, null],
+    [-1, 1, 100, 0, null, null],
+    [0, 1, 100, 0, null, null],
+    [-2, 1, 100, 0, null, null],
+    // A fade note: the Fade out effect on a step without a note.
+    [-3, 1, 100, 0, fx('fade', 1), null],
+    [62, 1, 100, 0, null, null],
+    // -6 dB on the bass is its own level: a factor of (nearly) 1, in the column the Tracker has it in.
+    [64, 1, 100, 0, fx('volume', .998), null],
+    // Without a note, in the second column: the sounding note goes to silence from this row.
+    [-3, 1, 100, 0, null, fx('volume', 0)],
+    // -6 dB on the kick (0 dB): half.
+    [65, 0, 100, 0, fx('volume', .5), null]
+  ]);
+  // A MIDI channel: its velocity, or the volume as velocity. The quiet sample far above its level: velocity 127.
+  assert.deepEqual(m.slice(0, 5).map(step => [step.note, step.instrument, step.velocity, step.fx1 || null]), [[60, 3, 90, null], [61, 3, 100, null], [60, 2, 127, null], [60, 2, 127, null], [60, 2, 100, null]]);
+  assert.deepEqual(b.map(step => step && [step.note, step.instrument, step.velocity]), [[48, 0, 100], null, [-1, 0, 100], [50, 0, 100]]);
+  assert.deepEqual(effects(report), { 'approximated: Volume (louder than velocity 127 gives: it plays at 127)': 3 });
   assert.ok(report.lines.includes('1 note names an instrument the Tracker did not describe; it plays the instrument before it on the track.'));
+  assert.ok(p.patterns.every(pattern => pattern.automation.length === 0), 'no automation lanes');
+  assert.ok(!('stepEffects' in p), 'an import plays by the one rule: step effects hold until the next note');
 
+  // A fade note on a step that already has two effects is a note off.
+  const full = h.convert(describe({ patterns: [{ index: 1, length: 2, tracks: [rows(2, { 0: s(60, 0), 1: s(FADE, 255, ['pan', 75], ['delaySend', 50]) })] }] }));
+  assert.deepEqual([full.project.patterns[0].steps[0][1].note, effects(full.report)], [-1, { 'approximated: Fade (plays as a note off: the step has two effects)': 1 }]);
   // Steps may also come as objects; another value for "no note".
   const objects = h.convert(describe({ patterns: [{ index: 1, length: 3, tracks: [[{ note: 60, instrument: 3, fx1: F.chance, fx1Value: 50, fx2: 0, fx2Value: 0 }, { note: 200 }, { note: 61, instrument: 0 }]] }],
     info: { notes: { empty: 200, off: 254, cut: 253, fade: 252 } } })).project.patterns[0].steps[0];
   assert.deepEqual(objects.map(step => step && [step.note, step.instrument, step.fx1 || null]), [[60, 1, fx('probability', .5)], null, [61, 0, null]]);
 });
 
-test('note effects: chance, roll, micro-move, reverse, position, slice, glide, gate length; a roll holds until its column says otherwise', async () => {
+test('note effects: chance, roll, micro-move, reverse, position, slice, glide as a time, gate length; Effect off ends a roll', async () => {
   const h = rig();
   const chop = { index: 5, name: 'chop', kind: 'slice', sample: { bytes: 244 }, slices: [0, .5], selectedSlice: 2, delaySend: .25 };
   const { project: p, report } = h.convert(describe({ instruments: [kick, bass, chop], patterns: [{ index: 1, length: 12, tracks: [
     rows(12, { 0: s(60, 0, ['chance', 75], ['microtiming', 50]), 1: s(60, 0, ['roll', 4]), 3: s(EMPTY, 255, ['effectOff', 0]), 4: s(62, 0, ['roll', 2]), 5: s(EMPTY, 255, null, ['gizmo', 1]),
-      6: s(EMPTY, 255, ['pan', 75]), 7: s(64, 0, ['glide', 30]), 8: s(52, 0, ['glide', 30], ['position', 25]), 9: s(53, 0, ['gateLength', 50]), 10: s(EMPTY, 255, ['chance', 50]), 11: s(60, 0, ['roll@slow', 0]) }),
+      6: s(EMPTY, 255, null, ['pan', 75]), 7: s(64, 0, ['glide', 30]), 8: s(52, 0, ['glide', 30], ['position', 25]), 9: s(53, 0, ['gateLength', 50]), 10: s(EMPTY, 255, ['chance', 50]), 11: s(60, 0, ['roll@slow', 0]) }),
     rows(12, { 0: s(60, 0, ['reverse', 1]), 1: s(61, 0), 2: s(EMPTY, 255, ['reverse', 1]), 3: s(EMPTY, 255, ['reverse', 0]), 4: s(EMPTY, 255, ['position', 50]), 5: s(EMPTY, 255, ['slice', 2]),
       6: s(60, 0, ['roll', 3]), 7: s(61, 0), 8: s(60, 0, ['roll', 1]) }),
     rows(12, { 0: s(60, 5), 1: s(61, 5, ['slice', 1]), 2: s(62, 5, ['slice', 99]), 3: s(63, 5, ['chance', 10], ['microtiming', 10]) })
@@ -226,80 +236,75 @@ test('note effects: chance, roll, micro-move, reverse, position, slice, glide, g
     // A roll holds until the next note, as SuperTracker's ratchet does over the empty rows after it...
     [60, fx('ratchet', 4), null, 0],
     null,
-    // ...and ends earlier when its column gets Effect off or another effect on a step without a note. Nothing of
-    // SuperTracker's would stop the ratchet on that row, so a ratchet of 1 does.
-    [-3, fx('ratchet', 1), null, 0],
+    // ...and Effect off in its column ends it: an effect that sets nothing, which stops the ratchet.
+    [-3, fx('microtiming', 0), null, 0],
     [62, fx('ratchet', 2), null, 0],
-    null,                                  // an effect in the other column leaves the roll alone
-    [-3, fx('ratchet', 1), null, 0],       // pan in the roll's column: a lane, and the stop
-    // Glide is a time in the Tracker and an interval here: the slide starts at the previous note (62 -> 64 is -2).
-    [64, fx('glide', -2), null, 0],
-    [52, fx('glide', 12), fx('offset', .25), 0],
+    null,                                                    // an effect without a counterpart in the other column: the roll goes on
+    // An effect in the other column leaves the Tracker's roll alone, but would stop SuperTracker's ratchet: the
+    // ratchet is written again beside it.
+    [-3, fx('ratchet', 2), fx('pan', .5), 0],
+    // Glide is a time: 0.3 s are 2.4 rows at 120 BPM and 4 rows a beat.
+    [64, fx('portamento', 2.4), null, 0],
+    [52, fx('portamento', 2.4), fx('offset', .25), 0],
     [53, null, null, .5],
     null,
     [60, null, null, 0]
   ]);
-  // Reverse, position and slice on a step without a note act on the note that sounds; a note ends what held.
+  // Reverse, position and slice on a step without a note act on the note that sounds.
   assert.deepEqual(b.map(f), [[60, fx('reverse', 1), null, 0], [61, null, null, 0], [-3, fx('reverse', 1), null, 0], [-3, fx('reverse', 0), null, 0], [-3, fx('offset', .5), null, 0], [-3, fx('slice', 2), null, 0],
     [60, fx('ratchet', 3), null, 0], [61, null, null, 0], [60, fx('ratchet', 1), null, 0], null, null, null]);
-  // A "slice" instrument plays its selected slice unless the step names one.
+  // A "slice" instrument plays its selected slice unless the step names one; a step with two effects has no room for it.
   assert.deepEqual(c.slice(0, 4).map(f), [[60, fx('slice', 2), null, 0], [61, fx('slice', 1), null, 0], [62, fx('slice', 99), null, 0], [63, fx('probability', .1), fx('microtiming', .1), 0]]);
-  assert.deepEqual(effects(report), {
-    'not converted: Gizmo': 1, 'not converted: Roll (slower than one hit a row)': 1, 'not converted: Chance (on a step without a note)': 1,
-    'approximated: Glide (slides from the previous note; the time is not converted)': 2, 'dropped: Selected slice': 1
-  });
-  assert.deepEqual(p.patterns[0].automation.map(lane => [lane.track, lane.target, lane.points.map(point => [point.row, point.value])]), [[0, 'instrumentPan', [[0, 0], [6, .5], [7, 0]]]]);
+  assert.deepEqual(effects(report), { 'not converted: Gizmo': 1, 'not converted: Roll (slower than one hit a row)': 1, 'not converted: Chance (on a step without a note)': 1, 'dropped: Selected slice': 1 });
+  assert.deepEqual(p.patterns[0].automation, []);
 });
 
-test('effects that hold for the note become stepped lanes: the effect\'s value in place of the instrument\'s own, the own value again where it ends', async () => {
+test('effects that set a value become the step effect of their kind, on the same step and in the same column, in place of the instrument\'s own', async () => {
   const h = rig();
-  const tuned = { ...bass, tuneSemitones: 12, fineCents: 20, pan: .5, reverbSend: 0 };
+  const tuned = { ...bass, tuneSemitones: 12, fineCents: 20, pan: .5, reverbSend: 0, modulation: [{ target: 'pan', mode: 'lfo', shape: 'triangle', amount: .3, cycleRows: 16 }] };
   const table = { index: 7, name: 'table', kind: 'wavetable', sample: { bytes: 244 }, play: 'forward', wavetable: { windowFrames: 2048, windows: 16, position: .25 }, delaySend: .25 };
   const { project: p, report } = h.convert(describe({ instruments: [kick, tuned, table], patterns: [
     { index: 1, length: 8, tracks: [
       rows(8, { 0: s(48, 3), 1: s(50, 3, ['tune', 7], ['pan', 50]), 2: s(EMPTY, 255, ['finetune', -50]), 3: s(EMPTY, 255, null, ['effectOff', 0]), 4: s(52, 3, ['lowpass', 50], ['resonance', 50]),
         5: s(EMPTY, 255, ['lowpass', 0]), 6: s(53, 3), 7: s(54, 0, ['highpass', 50]) }),
       rows(8, { 0: s(60, 0), 2: s(60, 0, ['delaySend', 80], ['overdrive', 40]), 3: s(61, 0), 4: s(60, 7, ['position', 40]), 5: s(60, 0, ['bitDepth', 8], ['reverbSend', 30]), 6: s(60, 0) }),
-      rows(8, { 0: s(60, 3, ['highpass', 10]) })
-    ] },
-    { index: 2, length: 4, tracks: [rows(4, { 1: s(48, 3) }), rows(4, {}), rows(4, {})] }
+      rows(8, { 0: s(60, 3, ['highpass', 10], ['lfoPanRate', 8]), 1: s(EMPTY, 255, ['effectOff', 0]), 2: s(60, 0, ['lfoPanRate', 8]) })
+    ] }
   ] }));
-  assert.ok(p.patterns.every(pattern => pattern.steps.every(track => track.every(step => !step || !step.fx1 && !step.fx2))), 'nothing of this is in the effect columns');
-  const lanes = pattern => Object.fromEntries(pattern.automation.map(lane => [`${lane.track}:${lane.target}`, lane.points.map(point => [point.row, point.value])]));
-  for (const lane of p.patterns.flatMap(pattern => pattern.automation)) {
-    assert.equal(lane.interpolation, 'step'); assert.ok(lane.id && !('owner' in lane)); assert.match(lane.name, /^Track \d · /);
-  }
-  assert.deepEqual([p.instruments[1].tune, p.instruments[1].pan], [12.2, .5]);
-  assert.deepEqual(lanes(p.patterns[0]), {
-    // The bass is tuned +12 semitones and +20 cents. Tune 7 takes the place of the 12 (7.2); a finetune of -50 in
-    // the same column ends the tune and takes the place of the 20 cents (11.5); the next note ends that.
-    '0:tune': [[0, 12.2], [1, 7.2], [2, 11.5], [4, 12.2], [7, 0]],
-    // Pan centre in place of the bass's 0.5, until Effect off in its column.
-    '0:instrumentPan': [[0, .5], [1, 0], [3, .5], [7, 0]],
-    // 1000 Hz in place of the bass's 2500, 20 Hz from row 5 (changing the sounding note), its own at the next
-    // note; the kick's high-pass at row 7.
-    '0:cutoff': [[0, 2500], [4, 1000], [5, 20], [6, 2500], [7, 10010]],
-    '0:resonance': [[0, .2], [4, .5], [6, .2], [7, 0]],
-    '1:delay': [[0, .25], [2, .8], [3, .25]],
-    '1:drive': [[0, 0], [2, .4], [3, 0]],
-    '1:bitDepth': [[0, 16], [5, 8], [6, 16]],
-    '1:reverb': [[0, 0], [5, .3], [6, 0]],
-    '1:wavetablePosition': [[0, 0], [4, .4], [5, 0]]
-  });
-  // The kick's high-pass still holds when the next pattern starts, until the first note there.
-  assert.deepEqual(lanes(p.patterns[1]), { '0:cutoff': [[0, 10010], [1, 2500]] });
-  // The kick had no filter and only ever played high-pass effects: it gets a high-pass that is open (20 Hz). A
-  // high-pass on the bass, whose filter is a low-pass, has no counterpart.
-  assert.deepEqual([p.instruments[0].filterType, p.instruments[0].cutoff], ['highpass', 20]);
-  assert.deepEqual(effects(report), { "not converted: High-pass (the instrument's filter is a low-pass)": 1 });
-  // Instruments with different sends on one track: the track has the send of the instrument it plays most, and a
-  // lane where another one plays.
-  const sends = h.convert(describe({ patterns: [{ index: 1, length: 4, tracks: [rows(4, { 0: s(60, 0), 1: s(60, 0), 2: s(60, 3), 3: s(60, 0) })] }] })).project;
-  assert.deepEqual([sends.tracks[0].reverbSend, sends.tracks[0].delaySend], [0, .25]);
-  assert.deepEqual(sends.patterns[0].automation.map(lane => [lane.target, lane.points.map(point => [point.row, point.value])]), [['reverb', [[0, 0], [2, .1], [3, 0]]]]);
+  const f = step => step && [step.note, step.fx1 || null, step.fx2 || null];
+  assert.deepEqual([p.instruments[1].tune, p.instruments[1].pan, p.instruments[1].lfoTarget], [12.2, .5, 'pan']);
+  assert.deepEqual(p.patterns[0].steps[0].map(f), [
+    [48, null, null],
+    // The bass is tuned +12 and pans 0.5. Tune 7 and pan centre take the place of those: SuperTracker's pitch and
+    // pan effects are offsets, so the differences -5 and -0.5.
+    [50, fx('pitch', -5), fx('pan', -.5)],
+    // Finetune -50 in place of the bass's +20 cents: -70. It takes the column of the tune, as on the Tracker.
+    [-3, fx('finetune', -70), null],
+    // Effect off in the pan's column: an effect that sets nothing there.
+    [-3, null, fx('microtiming', 0)],
+    // The filter effects carry their type; the resonance effect beside it.
+    [52, fx('lowpass', 1000), fx('resonance', .5)],
+    [-3, fx('lowpass', 20), null],
+    [53, null, null],
+    [54, fx('highpass', 10010), null]
+  ]);
+  assert.deepEqual(p.patterns[0].steps[1].map(f), [[60, null, null], null, [60, fx('delay', .8), fx('drive', .4)], [61, null, null], [60, fx('position', .4), null], [60, fx('bitDepth', 8), fx('reverb', .3)], [60, null, null], null]);
+  // A high-pass on an instrument whose own filter is a low-pass is a high-pass. The pan LFO of the bass at a cycle
+  // of 8 rows: 1 Hz at 120 BPM. Effect off where nothing of SuperTracker's holds... the high-pass holds: ended.
+  // The kick has no pan LFO: its rate effect has no counterpart.
+  assert.deepEqual(p.patterns[0].steps[2].slice(0, 3).map(f), [[60, fx('highpass', 2018), fx('lfoRate', 1)], [-3, fx('microtiming', 0), null], [60, null, null]]);
+  assert.deepEqual([p.instruments[0].filterType, p.instruments[0].cutoff], ['lowpass', 20000], 'an instrument without a filter stays an open low-pass');
+  assert.deepEqual(effects(report), { 'not converted: Pan LFO': 1 });
+  assert.ok(p.patterns.every(pattern => pattern.automation.length === 0), 'no automation lanes');
+  // Instruments with different sends on one track: the track has the send of the instrument it plays most; a note
+  // of another one carries its own.
+  const sends = h.convert(describe({ patterns: [{ index: 1, length: 5, tracks: [rows(5, { 0: s(60, 0), 1: s(60, 0), 2: s(60, 3), 3: s(60, 0), 4: s(61, 3, ['pan', 0], ['tune', 0]) })] }] }));
+  assert.deepEqual([sends.project.tracks[0].reverbSend, sends.project.tracks[0].delaySend], [0, .25]);
+  assert.deepEqual(sends.project.patterns[0].steps[0].map(step => step.fx1 || null), [null, null, fx('reverb', .1), null, fx('pan', -1)]);
+  assert.deepEqual(effects(sends.report), { 'dropped: Reverb send of the instrument': 1 });
 });
 
-test('a table that says "of the step" or "on the track": step effects as differences, repeats on later notes, carried along the song', async () => {
+test('a table that says "of the step" or "on the track": ended on the next row, written again on later notes, carried along the song', async () => {
   const h = rig();
   const tuned = { ...bass, gainDb: -6, tuneSemitones: 12, pan: .5, reverbSend: 0 };
   const { project: p, report } = h.convert(describe({ instruments: [kick, tuned], patterns: [
@@ -312,23 +317,22 @@ test('a table that says "of the step" or "on the track": step effects as differe
     { index: 2, length: 2, tracks: [rows(2, { 0: s(60, 0) }), rows(2, { 0: s(60, 0) }), rows(2, {})] },
     { index: 3, length: 2, tracks: [rows(2, { 0: s(60, 0) }), rows(2, { 0: s(60, 0) }), rows(2, {})] }
   ], info: { song: [1, 2] } }));
-  const f = step => step && [step.velocity, step.fx1 || null, step.fx2 || null];
+  const f = step => step && [step.fx1 || null, step.fx2 || null];
   assert.deepEqual(p.patterns[0].steps[0].map(f), [
-    // The bass pans 0.5 and is tuned +12: pan 0.5 and tune 7 of the step are the differences 0 and -5.
-    [100, fx('pan', 0), fx('pitch', -5)],
-    // Volume on the track: -6 dB is velocity 50 on the kick and the bass's own level (100).
-    [50, null, null], [50, null, null], [100, null, null], [100, null, null],
-    // Reverse on the track is repeated; where the step is full it is left out and counted.
-    [100, fx('reverse', 1), null], [100, fx('reverse', 1), null], [100, fx('probability', .5), fx('microtiming', .5)], [100, null, null], [100, null, null],
+    [fx('pan', 0), fx('pitch', -5)],
+    // Volume on the track: on every later note, relative to the instrument that plays it, until it is back at 0 dB.
+    [fx('volume', .5), null], [fx('volume', .5), null], [fx('volume', .998), null], [fx('volume', 1), null],
+    // Reverse on the track is written again; where the step is full it is left out and counted.
+    [fx('reverse', 1), null], [fx('reverse', 1), null], [fx('probability', .5), fx('microtiming', .5)], [null, null], [null, null],
     // A roll of the step only: SuperTracker's ratchet would go on over the next row.
-    [100, fx('ratchet', 3), null], [100, fx('ratchet', 1), null]
+    [fx('ratchet', 3), null], [fx('microtiming', 0), null]
   ]);
-  assert.deepEqual(p.patterns[0].steps[2][3].fx1, fx('cutoff', 10010));
-  const lanes = pattern => Object.fromEntries(pattern.automation.map(lane => [`${lane.track}:${lane.target}`, lane.points.map(point => [point.row, point.value])]));
-  assert.deepEqual(lanes(p.patterns[0]), { '1:instrumentPan': [[0, .5]], '1:delay': [[0, .8]], '2:bitDepth': [[0, 8], [2, 16]] });
+  assert.deepEqual(p.patterns[0].steps[1][0], { note: 60, instrument: 0, velocity: 100, gate: 0, fx1: fx('pan', .5), fx2: fx('delay', .8) });
+  // Bit depth on the track until a note of another instrument; a high-pass of the step only ends on the next row.
+  assert.deepEqual(p.patterns[0].steps[2].slice(0, 5).map(f), [[fx('bitDepth', 8), null], [fx('bitDepth', 8), null], [null, null], [fx('highpass', 10010), null], [fx('microtiming', 0), null]]);
   // Along the song: pan is forgotten at the pattern change, the delay send is not. Pattern 3 is not in the song.
-  assert.deepEqual(lanes(p.patterns[1]), { '1:delay': [[0, .8]] });
-  assert.deepEqual(lanes(p.patterns[2]), {});
+  assert.deepEqual(f(p.patterns[1].steps[1][0]), [fx('delay', .8), null]);
+  assert.deepEqual(f(p.patterns[2].steps[1][0]), [null, null]);
   assert.deepEqual(effects(report), { 'dropped: Reverse': 1 });
   assert.ok(report.lines.includes('Effect Reverse: left out where a step was full (once)'));
 });
@@ -372,7 +376,8 @@ test('odd input never throws and always gives a complete project', async () => {
     for (const pattern of project.patterns) {
       assert.ok(pattern.length >= 1 && pattern.length <= 256); assert.equal(pattern.steps.length, project.tracks.length);
       for (const track of pattern.steps) assert.equal(track.length, pattern.length);
-      for (const lane of pattern.automation) assert.ok(lane.points.every(point => Number.isFinite(point.value) && point.row >= 0 && point.row < pattern.length));
+      assert.equal(pattern.automation.length, 0);
+      for (const step of pattern.steps.flat()) for (const effect of [step?.fx1, step?.fx2]) assert.ok(!effect || (Number.isFinite(effect.value) && effect.value >= h.ST.FX[effect.type][0] - 1e-9 && effect.value <= h.ST.FX[effect.type][1] + 1e-9), JSON.stringify(effect));
     }
     assert.ok(project.sequence.every(id => project.patterns.some(pattern => pattern.id === id)));
     assert.ok(project.tracks.every(track => project.instruments[track.instrument]));
@@ -393,8 +398,7 @@ test('odd input never throws and always gives a complete project', async () => {
   const wide = h.convert({ info: { tracks: Array.from({ length: 300 }, () => ({})) }, patterns: [] }).project;
   assert.equal(wide.tracks.length, 64, 'at most 64 tracks');
   const extreme = h.convert({ info: { fx: FX }, patterns: [{ index: 1, length: 2, tracks: [[s(60, 0, ['lowpass', 1e9], ['pan', -1e9]), s(61, 0, ['volume', -5], ['roll', 1e9])]] }], instruments: [kick] }).project.patterns[0];
-  assert.deepEqual(extreme.automation.map(lane => [lane.target, lane.points]), [['instrumentPan', [{ row: 0, value: -1 }, { row: 1, value: 0 }]], ['cutoff', [{ row: 0, value: 20000 }]]], 'values are held to their ranges');
-  assert.deepEqual([extreme.steps[0][1].velocity, extreme.steps[0][1].fx1], [1, fx('ratchet', 8)]);
+  assert.deepEqual(extreme.steps[0].map(step => [step.velocity, step.fx1, step.fx2]), [[100, fx('lowpass', 20000), fx('pan', -1)], [100, fx('volume', 0), fx('ratchet', 8)]], 'values are held to their ranges');
 });
 
 // ---- The flow -------------------------------------------------------------------------------------------------------

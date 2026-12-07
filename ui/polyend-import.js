@@ -14,28 +14,27 @@
 
    How steps are converted. The Tracker's effect table says what each effect means and how long it holds. Nearly
    all of its effects hold "for the note": from their step until the next note of the track, or until another effect
-   (or Effect off) takes their column on a step without a note. While an effect holds, its value takes the place of
-   the instrument's own setting. SuperTracker has two kinds of step effects: note effects, which shape the note of
-   their row (probability, ratchet, reverse, offset, glide, microtiming, slice), and channel effects (pan, pitch,
-   cutoff, resonance, delay, reverb, position), which hold their value for one row only. So:
+   (or Effect off) takes their column on a step without a note. SuperTracker's step effects that set a value follow
+   the same rule (docs/USER_GUIDE.md, "How long a step effect lasts"), so an effect of the Tracker becomes a step
+   effect on the same step and in the same column:
 
-   - chance, roll, micro-move, reverse, sample position, slice and glide are step effects on their row; a gate
-     length is the note's gate;
-   - volume is the velocity of the note, relative to the level of the instrument it plays. Where velocity cannot
-     give it (louder than velocity 127, or a change while the note sounds), the instrument's level follows in an
-     automation lane until the next note;
-   - pan, tune, finetune, the filter cutoff, resonance, the sends, overdrive, bit depth and the wavetable or grain
-     position become a stepped automation lane of the pattern (instrument pan, tune, cutoff ...): the effect's value
-     from its row on, and the playing instrument's own value again from the row where the Tracker drops it. A
-     one-row lock would let a long note snap back after one row;
-   - an effect the table marks as "of the step only" is a SuperTracker step effect on that row (pan and pitch as
-     the difference to the instrument's own, since those two step effects are offsets);
-   - an effect the table marks as holding on the track is repeated on the later notes of the track until it
-     changes; a step can hold two effects: those written on the step come first, repeated ones that do not fit
-     are counted.
+   - pan, tune, finetune, the three filter types, resonance, the sends, overdrive, bit depth, wavetable and grain
+     position and the LFO rates become the step effect of the same kind. On the Tracker the value takes the place of
+     the instrument's own setting; where SuperTracker's effect is an offset (pan, pitch, finetune) the import
+     writes the difference to the instrument's own;
+   - volume becomes the volume effect as a factor on the instrument's level (louder than that level: the velocity);
+   - chance, roll, micro-move, reverse, sample position, slice and glide (as a time) become the note effects of
+     their row; a gate length is the note's gate; a fade note is the Fade out effect;
+   - Effect off, and a Tracker effect without a counterpart, on a step without a note, end what their column held:
+     the import writes an effect that sets nothing there (microtiming 0);
+   - a step holds two effects, as on the Tracker. What the import adds itself (the selected slice of a "slice"
+     instrument, the send of an instrument that differs from its track's) goes into a free column, and is counted
+     where there is none.
 
-   What holds on the track "never to be forgotten" is carried from pattern to pattern along the song order; a
-   pattern that the song plays several times is converted for the first place it has in the song. */
+   Effects that a table marks as "of the step only" or "on the track" are ended on the next row, or written again
+   on the later notes. What holds on the track "never to be forgotten" is carried from pattern to pattern along the
+   song order; a pattern that the song plays several times is converted for the first place it has in the song.
+   No automation lanes are written. */
 (() => {
   'use strict';
 
@@ -89,31 +88,6 @@
     return entry.lo + (entry.hi - entry.lo) * (v - entry.min) / (entry.max - entry.min);
   }
 
-  /* Channel effects: the automation target they set, the step effect of the same name (null: a lane only) and the
-     range. `filter`: the filter type the effect means. */
-  const CHANNEL = {
-    pan: { target: 'instrumentPan', fx: 'pan', range: [-1, 1] },
-    tune: { target: 'tune', fx: 'pitch', range: [-48, 48] },
-    finetune: { target: 'tune', fx: null, range: [-1200, 1200] },
-    lowpass: { target: 'cutoff', fx: 'cutoff', range: [20, 20000], filter: 'lowpass' },
-    highpass: { target: 'cutoff', fx: 'cutoff', range: [20, 20000], filter: 'highpass' },
-    bandpass: { target: 'cutoff', fx: 'cutoff', range: [20, 20000], filter: 'bandpass' },
-    resonance: { target: 'resonance', fx: 'resonance', range: [0, .95] },
-    delaysend: { target: 'delay', fx: 'delay', range: [0, 1] },
-    reverbsend: { target: 'reverb', fx: 'reverb', range: [0, 1] },
-    overdrive: { target: 'drive', fx: null, range: [0, 1] },
-    bitdepth: { target: 'bitDepth', fx: null, range: [1, 24], integer: true }
-  };
-  const TARGETS = ['instrumentVolume', 'instrumentPan', 'tune', 'cutoff', 'resonance', 'delay', 'reverb', 'drive', 'bitDepth', 'wavetablePosition', 'grainPosition'];
-  const TARGET_LABEL = { instrumentVolume: 'instrument level', instrumentPan: 'instrument pan', tune: 'tune', cutoff: 'filter cutoff', resonance: 'resonance', delay: 'delay send', reverb: 'reverb send', drive: 'drive',
-    bitDepth: 'bit depth', wavetablePosition: 'wavetable position', grainPosition: 'grain position' };
-  /* Note effects: the step effect and its value from the plain value; `neutral`: the plain value that means "off". */
-  const NOTE_FX = {
-    chance: { fx: 'probability', value: v => round(clamp(v, 0, 1), 2), neutral: v => v >= 1 },
-    microtiming: { fx: 'microtiming', value: v => round(clamp(v, 0, .95), 2), neutral: v => v <= 0 },
-    reverse: { fx: 'reverse', value: () => 1, neutral: v => v < .5, sounding: true },
-    slice: { fx: 'slice', value: v => clamp(Math.round(v), 1, 128), neutral: () => false, sounding: true }
-  };
   const FILTERS = ['lowpass', 'highpass', 'bandpass'];
   // The delay's tempo divisions (ui/send-effects.js): label, quarter notes.
   const DIVISIONS = [['1/32', .125], ['1/16T', 1 / 6], ['1/16', .25], ['1/16.', .375], ['1/8T', 1 / 3], ['1/8', .5], ['1/8.', .75], ['1/4T', 2 / 3],
@@ -287,24 +261,13 @@
     }
     const trackCount = clamp(Math.max(1, list(info.tracks).length, ...sources.map(source => source.tracks.length)), 1, 64);
 
-    // A filter that is off takes the type of the filter effects played on its instrument (one type: that one).
-    const filterUse = converted.map(() => new Set());
+    // How often each track plays each instrument.
     const instrumentUse = Array.from({ length: trackCount }, () => new Map());
     for (const source of sources) {
       for (let t = 0; t < Math.min(trackCount, source.tracks.length); t++) {
-        let current = -1;
-        for (const step of source.tracks[t]) {
-          if (!step) continue;
-          if (isNote(step.note) && instrumentAt.has(step.instrument)) { current = instrumentAt.get(step.instrument); bump(instrumentUse[t], current); }
-          for (const [id] of step.fx) { const entry = fx.get(id); if (entry && current >= 0 && FILTERS.includes(entry.key)) filterUse[current].add(entry.key); }
-        }
+        for (const step of source.tracks[t]) if (step && isNote(step.note) && instrumentAt.has(step.instrument)) bump(instrumentUse[t], instrumentAt.get(step.instrument));
       }
     }
-    converted.forEach((item, i) => {
-      if (!item.filterOff || item.inst.type !== 'sample') return;
-      const used = filterUse[i];
-      if (used.size === 1 && used.has('highpass')) Object.assign(item.inst, { filterType: 'highpass', cutoff: 20 });
-    });
 
     // Tracks: the instrument a track plays most is its instrument, and that instrument's sends are the track's.
     const tracks = [];
@@ -317,13 +280,16 @@
 
     // ---- Steps ----
     const noteEffect = (label, how) => bump(counts[how], label);
-    /* What holds on a track: key -> { name, entry, value, instrument, seq, target(instrument) }. The key is the effect
-       column ('c0', 'c1') for an effect that holds until the next note, where one column holds one effect, and
-       't:<name>' for an effect that holds on the track. */
-    const freshState = () => ({ held: new Map(), lastNote: null, instrument: -1, velocity: 100, rollColumn: -1 });
-    const copyState = state => ({ ...state, held: new Map([...state.held].map(([name, item]) => [name, { ...item }])) });
-    const OWN_KEY = { instrumentVolume: 'volume', instrumentPan: 'pan' };
-    let serial = 0, unknownInstruments = 0;
+    /* What the converter remembers of a track: the instrument that plays, which effect columns hold a value in
+       SuperTracker (so that it knows when the Tracker ends one), the roll that repeats, and the effects of a table
+       that says "on the track" (name -> { entry, plain, instrument }). */
+    const freshState = () => ({ instrument: -1, held: [false, false], rollColumn: -1, rollHits: 1, track: new Map() });
+    const copyState = state => ({ ...state, held: [...state.held], track: new Map([...state.track].map(([name, item]) => [name, { ...item }])) });
+    // An effect that sets nothing: in a column on a step without a note it ends what the column held, as the
+    // Tracker's effect there did.
+    const nothing = () => ({ type: 'microtiming', value: 0 });
+    const rowsPerSecond = bpm / 60 * rowsPerBeat;
+    let unknownInstruments = 0;
 
     function convertPattern(source, id, incoming) {
       // The pattern ends after its first break row.
@@ -337,200 +303,189 @@
       const states = [];
       for (let t = 0; t < trackCount; t++) {
         const state = copyState(incoming[t]);
-        for (const [name, item] of [...state.held]) if (item.entry.reset === 'pattern' && name.startsWith('t:')) state.held.delete(name);
+        for (const [name, item] of [...state.track]) if (item.entry.reset === 'pattern') state.track.delete(name);
+        // A song pattern change starts from the plain values in SuperTracker.
+        state.held = [false, false]; state.rollColumn = -1;
         const rows = source.tracks[t] || [], steps = new Array(length).fill(null);
-        const lanes = new Map(TARGETS.map(target => [target, { points: [], last: undefined, active: false }]));
         const staticSend = { delay: round(tracks[t].delaySend, 4), reverb: round(tracks[t].reverbSend, 4) };
-        let stopRatchetAt = -1;
+        const stopAt = [-1, -1];   // the row on which an effect "of the step only" has to end, per column
         const sample = () => state.instrument >= 0 ? converted[state.instrument] : null;
-        /* The value a target should have now: what holds (it takes the place of the instrument's own setting), else
-           the playing instrument's own. */
-        const desired = target => {
-          const current = sample();
-          let best = null, tune = null, fine = null;
-          for (const item of state.held.values()) {
-            if (item.target(current) !== target) continue;
-            if (target === 'tune' && item.name === 'finetune') { if (!fine || item.seq > fine.seq) fine = item; }
-            else if (target === 'tune') { if (!tune || item.seq > tune.seq) tune = item; }
-            else if (!best || item.seq > best.seq) best = item;
+
+        /* One Tracker effect as a SuperTracker step effect, with the value in place of the instrument's own.
+           Returns { fx, holds } (holds: it holds until the next note here), or null when it becomes something
+           else (velocity, gate, a note) or nothing. `out` is the step being written. */
+        const convertEffect = (entry, plain, playsNote, out) => {
+          const current = sample(), name = entry.key, isSampler = !!current && current.inst.type === 'sample';
+          const own = current?.own || { gain: 1, pan: 0, tune: 0, fine: 0 };
+          const value = (type, v) => ({ fx: { type, value: v }, holds: true });
+          const shape = (type, v) => ({ fx: { type, value: v }, holds: false });
+          const needsNote = () => { noteEffect(`${entry.label} (on a step without a note)`, 'notConverted'); return null; };
+          switch (name) {
+            case 'volume': {
+              const level = Math.max(0, plain);
+              if (!isSampler) { if (playsNote) out.velocity = clamp(Math.round(level * 100), 1, 127); else return needsNote(); return null; }
+              // The Tracker's volume takes the place of the instrument's level: here it is a factor on it.
+              const factor = level / own.gain;
+              if (factor <= 1) return value('volume', round(factor, 3));
+              if (playsNote) {
+                // Louder than the instrument: the velocity gives up to 127.
+                out.velocity = clamp(Math.round(factor * 100), 1, 127);
+                if (factor * 100 > 127.5) noteEffect(`${entry.label} (louder than velocity 127 gives: it plays at 127)`, 'approximated');
+                return null;
+              }
+              noteEffect(`${entry.label} (louder than the instrument's level on a step without a note: it plays at that level)`, 'approximated');
+              return value('volume', 1);
+            }
+            case 'pan': return value('pan', round(clamp(clamp(plain, -1, 1) - own.pan, -1, 1), 2));
+            case 'tune': {
+              const exact = plain - own.tune, whole = clamp(Math.round(exact), -24, 24);
+              if (whole !== exact) noteEffect(entry.label, 'approximated');
+              return value('pitch', whole);
+            }
+            case 'finetune': {
+              const exact = plain - own.fine, cents = clamp(Math.round(exact), -100, 100);
+              if (Math.abs(cents - exact) > .5) noteEffect(entry.label, 'approximated');
+              return value('finetune', cents);
+            }
+            case 'lowpass': case 'highpass': case 'bandpass': return value(name, Math.round(clamp(plain, 20, 20000)));
+            case 'resonance': return value('resonance', round(clamp(plain, 0, .95), 2));
+            case 'delaysend': return value('delay', round(clamp(plain, 0, 1), 2));
+            case 'reverbsend': return value('reverb', round(clamp(plain, 0, 1), 2));
+            case 'overdrive': return value('drive', round(clamp(plain, 0, 1), 2));
+            case 'bitdepth': return value('bitDepth', clamp(Math.round(plain), 2, 16));
+            case 'position':
+              if (current && ['wavetable', 'granular'].includes(current.inst.mode)) return value('position', round(clamp(plain, 0, 1), 2));
+              return plain > 0 || !playsNote ? shape('offset', round(clamp(plain, 0, .99), 2)) : null;
+            case 'chance': return !playsNote ? needsNote() : plain >= 1 ? null : shape('probability', round(clamp(plain, 0, 1), 2));
+            case 'microtiming': return !playsNote ? needsNote() : plain <= 0 ? null : shape('microtiming', round(clamp(plain, 0, .95), 2));
+            case 'reverse': return plain >= .5 ? shape('reverse', 1) : playsNote ? null : shape('reverse', 0);
+            case 'slice': return shape('slice', clamp(Math.round(plain), 1, 128));
+            case 'roll': {
+              if (plain < 1 && plain > 0) { noteEffect(`${entry.label} (slower than one hit a row)`, 'notConverted'); return null; }
+              const hits = clamp(Math.round(plain), 1, 8);
+              if (plain > 1 && hits !== plain) noteEffect(entry.label, 'approximated');
+              return { fx: { type: 'ratchet', value: hits }, holds: false, roll: hits };
+            }
+            case 'glide': {
+              if (!playsNote) return needsNote();
+              // A time in the Tracker: rows here, at the project's tempo.
+              const time = round(clamp(plain * rowsPerSecond, 0, 16), 2);
+              return time > 0 ? shape('portamento', time) : null;
+            }
+            case 'gatelength':
+              if (!playsNote) return needsNote();
+              if (plain > 0) out.gate = round(clamp(plain, .01, 256), 2);
+              return null;
+            case 'off': if (!playsNote) out.note = -1; return null;
+            case 'effectoff': case 'breakpattern': return null;
+            default: {
+              const lfo = /^lfo(volume|pan|cutoff|finetune|position)rate$/.exec(name);
+              if (lfo && isSampler && plain > 0) {
+                // The cycle in rows becomes a rate in Hz, for the LFO of the instrument that moves that parameter.
+                const target = lfo[1] === 'finetune' ? 'pitch' : lfo[1];
+                const slot = current.inst.lfoTarget === target && current.inst.lfoDepth > 0 ? 'lfoRate' : current.inst.lfo2Target === target && current.inst.lfo2Depth > 0 ? 'lfo2Rate' : null;
+                if (slot) return value(slot, round(clamp(rowsPerSecond / plain, .01, 100), 2));
+              }
+              noteEffect(entry.label, 'notConverted');
+              return null;
+            }
           }
-          if (tune || fine) return { value: clamp((tune ? tune.value : current?.own.tune || 0) + (fine ? fine.value : current?.own.fine || 0) / 100, -48, 48), held: true };
-          if (best) return { value: best.value, held: true };
-          // A MIDI channel has no sampler settings to go back to.
-          if (!current || current.inst.type !== 'sample') return { value: undefined, held: false };
-          if (target === 'delay' || target === 'reverb') return { value: current.sends[target], held: false };
-          return { value: current.inst[OWN_KEY[target] || target], held: false };
         };
-        const writeLanes = row => {
-          for (const target of TARGETS) {
-            const lane = lanes.get(target), now = desired(target);
-            if (now.value === undefined) continue;
-            const value = round(now.value, 4);
-            if (now.held || ((target === 'delay' || target === 'reverb') && value !== staticSend[target])) lane.active = true;
-            if (value === lane.last) continue;
-            lane.last = value;
-            lane.points.push({ row, value });
-          }
-        };
-        if (state.held.size) writeLanes(0);
 
         for (let r = 0; r < length; r++) {
           const step = rows[r];
+          const slots = [null, null];
           if (!step) {
-            if (r === stopRatchetAt) steps[r] = { note: -3, instrument: tracks[t].instrument, velocity: 100, gate: 0, fx1: { type: 'ratchet', value: 1 } };
+            // An effect "of the step only" ends on the row after it.
+            for (const column of [0, 1]) if (stopAt[column] === r && state.held[column]) { slots[column] = nothing(); state.held[column] = false; }
+            if (slots[0] || slots[1]) steps[r] = { note: -3, instrument: tracks[t].instrument, velocity: 100, gate: 0, ...(slots[0] ? { fx1: slots[0] } : {}), ...(slots[1] ? { fx2: slots[1] } : {}) };
             continue;
           }
           const playsNote = isNote(step.note);
-          let touched = false, stopRatchet = false;
           if (playsNote) {
             if (instrumentAt.has(step.instrument)) state.instrument = instrumentAt.get(step.instrument);
             else if (step.instrument !== 255) unknownInstruments++;
-            // A note ends what held for the note before it, in both columns.
-            for (const [name, item] of [...state.held]) {
-              if (!name.startsWith('t:') || (item.entry.reset === 'instrument' && item.instrument !== state.instrument)) state.held.delete(name);
-            }
-            state.rollColumn = -1;
+            // A note ends what the track held, on the Tracker and here.
+            state.held = [false, false]; state.rollColumn = -1;
+            for (const [name, item] of [...state.track]) if (item.entry.reset === 'instrument' && item.instrument !== state.instrument) state.track.delete(name);
           }
           const current = sample();
-          const isSampler = !!current && current.inst.type === 'sample';
           const out = { note: -3, instrument: state.instrument >= 0 ? state.instrument : tracks[t].instrument, velocity: playsNote ? current?.velocity ?? 100 : 100, gate: 0 };
+          let fadeNote = false;
           if (playsNote) out.note = step.note;
           else if (step.note === special.off) out.note = -1;
           else if (step.note === special.cut) out.note = -2;
-          else if (step.note === special.fade) { out.note = -1; noteEffect('Fade (plays as a note off)', 'approximated'); }
-          const own = [], ownKeys = new Set();
-          const hold = (entry, column, value, target) => {
-            state.held.set(entry.persist === 'track' ? `t:${entry.key}` : `c${column}`, { name: entry.key, entry, value, instrument: state.instrument, seq: ++serial, target });
-            touched = true;
-          };
-          const noNote = entry => noteEffect(`${entry.label} (on a step without a note)`, 'notConverted');
-          /* Volume takes the place of the instrument's level: the note gets the velocity that makes up the
-             difference. Where velocity cannot (louder than velocity 127, or a change while the note sounds), the
-             instrument's level follows in a lane until the next note. */
-          const velocityFor = value => clamp(Math.round(Math.max(0, value) / (isSampler ? current.own.gain : 1) * 100), 1, 127);
-          const holdLevel = (entry, column, value, velocity) => {
-            const wanted = current.inst.volume * (Math.max(0, value) / current.own.gain) * 100 / velocity;
-            if (wanted > 2) noteEffect(`${entry.label} (louder than an instrument can be: it plays at the highest level)`, 'approximated');
-            hold(entry, column, clamp(wanted, 0, 2), () => 'instrumentVolume');
-          };
+          else if (step.note === special.fade) fadeNote = true;
+          const ownKeys = new Set();
+          const otherEffect = [false, false];   // the Tracker has an effect in this column on this step
 
           step.fx.forEach(([fxId, rawValue], column) => {
             if (!fxId) return;
-            // On a step without a note, any effect ends the one that held in its column.
-            if (!playsNote) {
-              if (state.held.delete(`c${column}`)) touched = true;
-              if (state.rollColumn === column) { state.rollColumn = -1; stopRatchet = true; }
-            }
+            otherEffect[column] = true;
+            // On a step without a note, any effect takes the column from what it held (in SuperTracker the
+            // same, as soon as something is written there).
+            const wasHeld = !playsNote && (state.held[column] || state.rollColumn === column);
             const entry = fx.get(fxId);
-            if (!entry) { noteEffect(`Effect ${fxId}`, 'notConverted'); return; }
-            const plain = plainValue(entry, rawValue), name = entry.key;
-            ownKeys.add(name);
-            if (name === 'effectoff' || name === 'breakpattern') return;
-            const channel = name === 'position' && current && ['wavetable', 'granular'].includes(current.inst.mode)
-              ? { target: current.inst.mode === 'wavetable' ? 'wavetablePosition' : 'grainPosition', fx: 'position', range: [0, 1] } : CHANNEL[name];
-            if (channel) {
-              const scaled = clamp(plain, channel.range[0], channel.range[1]), value = channel.integer ? Math.round(scaled) : scaled;
-              if (channel.filter) {
-                // A filter effect needs the instrument's filter to be of its type.
-                const type = current ? current.inst.filterType : 'lowpass';
-                if (type !== channel.filter) { noteEffect(`${entry.label} (the instrument's filter is ${type === 'lowpass' ? 'a low-pass' : type === 'highpass' ? 'a high-pass' : 'a band-pass'})`, 'notConverted'); return; }
+            if (!entry) noteEffect(`Effect ${fxId}`, 'notConverted');
+            const result = entry ? convertEffect(entry, plainValue(entry, rawValue), playsNote, out) : null;
+            if (entry) ownKeys.add(entry.key);
+            if (!playsNote) { state.held[column] = false; if (state.rollColumn === column) state.rollColumn = -1; }
+            if (result) {
+              slots[column] = result.fx;
+              if (result.holds) {
+                state.held[column] = true;
+                if (entry.persist === 'step') stopAt[column] = r + 1;
               }
-              if (entry.persist === 'step' && channel.fx) {
-                // SuperTracker's pan and pitch step effects are offsets: the difference to the instrument's own.
-                let stepValue = value;
-                if (channel.fx === 'pan') stepValue = clamp(value - (current?.own.pan || 0), -1, 1);
-                if (channel.fx === 'pitch') { const exact = value - (current?.own.tune || 0); stepValue = clamp(Math.round(exact), -24, 24); if (stepValue !== exact) noteEffect(entry.label, 'approximated'); }
-                own.push({ type: channel.fx, value: round(stepValue, 4) });
-              } else {
-                const fixed = channel.target, filter = channel.filter;
-                hold(entry, column, value, filter ? instrument => (!instrument && filter === 'lowpass') || instrument?.inst.filterType === filter ? fixed : null : () => fixed);
-              }
-              return;
+              if (result.roll > 1 && entry.persist !== 'step') { state.rollColumn = column; state.rollHits = result.roll; }
+              // SuperTracker repeats a ratchet over the empty rows after it; a roll of the step only stops there.
+              if (result.roll > 1 && entry.persist === 'step') { state.held[column] = true; stopAt[column] = r + 1; }
+            } else if (wasHeld) slots[column] = nothing();
+            // A table that says "on the track": remembered for the later notes, until it is back at nothing.
+            if (entry?.persist === 'track') {
+              if (!result || (result.fx.type === 'volume' && result.fx.value >= 1) || (result.fx.type === 'ratchet' && result.fx.value <= 1)) state.track.delete(entry.key);
+              else state.track.set(entry.key, { entry, plain: plainValue(entry, rawValue), instrument: state.instrument });
             }
-            if (name === 'volume') {
-              if (playsNote) {
-                out.velocity = velocityFor(plain);
-                if (isSampler && Math.max(0, plain) / current.own.gain * 100 > 127.5) holdLevel(entry, column, plain, 127);
-                if (entry.persist === 'track') hold(entry, column, plain, () => null);
-              } else if (isSampler && entry.persist !== 'track') holdLevel(entry, column, plain, state.velocity);
-              else if (entry.persist === 'track') hold(entry, column, plain, () => null);
-              else noNote(entry);
-              return;
-            }
-            if (name === 'off') { if (!playsNote) out.note = -1; return; }
-            if (name === 'gatelength') {
-              if (playsNote && plain > 0) out.gate = round(clamp(plain, .01, 256), 2); else if (!playsNote) noNote(entry);
-              return;
-            }
-            if (name === 'roll') {
-              if (plain < 1 && plain > 0) { noteEffect(`${entry.label} (slower than one hit a row)`, 'notConverted'); return; }
-              const hits = clamp(Math.round(plain), 1, 8);
-              if (plain > 1 && hits !== plain) noteEffect(entry.label, 'approximated');
-              if (entry.persist === 'track') { if (hits <= 1) state.held.delete(`t:${name}`); else hold(entry, column, hits, () => null); }
-              if (hits > 1 || entry.persist !== 'step') { own.push({ type: 'ratchet', value: hits }); stopRatchet = false; }
-              // SuperTracker repeats a ratchet over the empty rows that follow, until the next note: that is a roll
-              // that holds for the note. A roll of the step only is stopped on the next row.
-              if (hits > 1 && entry.persist === 'step') stopRatchetAt = r + 1;
-              if (hits > 1 && entry.persist === 'note') state.rollColumn = column;
-              return;
-            }
-            if (name === 'glide') {
-              if (!playsNote) { noNote(entry); return; }
-              if (state.lastNote !== null && plain > 0 && state.lastNote !== step.note) {
-                own.push({ type: 'glide', value: clamp(state.lastNote - step.note, -24, 24) });
-                noteEffect(`${entry.label} (slides from the previous note; the time is not converted)`, 'approximated');
-              }
-              if (entry.persist === 'track') { if (plain <= 0) state.held.delete(`t:${name}`); else hold(entry, column, plain, () => null); }
-              return;
-            }
-            const note = name === 'position' ? { fx: 'offset', value: v => round(clamp(v, 0, .99), 2), neutral: v => v <= 0, sounding: true } : NOTE_FX[name];
-            if (note) {
-              if (!playsNote && !note.sounding) { noNote(entry); return; }
-              const off = note.neutral(plain);
-              if (!off || (!playsNote && note.fx === 'reverse')) own.push({ type: note.fx, value: off ? 0 : note.value(plain) });
-              if (entry.persist === 'track') { if (off) state.held.delete(`t:${name}`); else hold(entry, column, plain, () => null); }
-              return;
-            }
-            noteEffect(entry.label, 'notConverted');
           });
+          for (const column of [0, 1]) {
+            // An effect "of the step only" that still holds ends here if nothing else took its column.
+            if (stopAt[column] === r && state.held[column] && !playsNote && !slots[column] && !otherEffect[column]) { slots[column] = nothing(); state.held[column] = false; }
+          }
+          // The Tracker's roll goes on until its own column says otherwise; SuperTracker's ratchet stops at any
+          // effect on the row: say it again.
+          if (!playsNote && state.rollColumn >= 0 && (slots[0] || slots[1]) && !slots[state.rollColumn]) slots[state.rollColumn] = { type: 'ratchet', value: state.rollHits };
 
-          // What holds on the track is repeated on this note.
+          // What does not come from the step's own two effects, into a column that is free.
           const extra = [];
+          if (fadeNote) extra.push({ fx: { type: 'fade', value: 1 }, label: 'Fade', fallback: () => { out.note = -1; noteEffect('Fade (plays as a note off: the step has two effects)', 'approximated'); } });
           if (playsNote) {
-            for (const [slot, item] of state.held) {
-              const name = item.name;
-              if (!slot.startsWith('t:') || ownKeys.has(name)) continue;
-              if (name === 'volume') out.velocity = velocityFor(item.value);
-              else if (name === 'roll') extra.push({ type: 'ratchet', value: item.value, label: item.entry.label });
-              else if (name === 'glide') { if (state.lastNote !== null && state.lastNote !== step.note) extra.push({ type: 'glide', value: clamp(state.lastNote - step.note, -24, 24), label: item.entry.label }); }
-              else if (name === 'position' && !['wavetable', 'granular'].includes(current?.inst.mode)) extra.push({ type: 'offset', value: round(clamp(item.value, 0, .99), 2), label: item.entry.label });
-              else if (NOTE_FX[name]) extra.push({ type: NOTE_FX[name].fx, value: NOTE_FX[name].value(item.value), label: item.entry.label });
+            // A table that says "on the track": the effect again on every later note.
+            for (const [name, item] of state.track) {
+              if (ownKeys.has(name)) continue;
+              const again = convertEffect(item.entry, item.plain, true, out);
+              if (again) extra.push({ fx: again.fx, label: item.entry.label, holds: again.holds });
             }
             // The selected slice of a "slice" instrument, unless the step names one.
-            if (current?.selectedSlice && !own.some(effect => effect.type === 'slice') && !extra.some(effect => effect.type === 'slice')) {
-              extra.push({ type: 'slice', value: current.selectedSlice, label: 'Selected slice' });
+            if (current?.selectedSlice && !slots.some(slot => slot?.type === 'slice')) extra.push({ fx: { type: 'slice', value: current.selectedSlice }, label: 'Selected slice' });
+            // An instrument whose sends are not the track's: its own on its notes.
+            if (current && current.inst.type === 'sample') {
+              for (const send of ['delay', 'reverb']) {
+                const amount = round(current.sends[send], 2);
+                if (amount !== round(staticSend[send], 2) && !slots.some(slot => slot?.type === send) && !extra.some(item => item.fx.type === send)) {
+                  extra.push({ fx: { type: send, value: amount }, label: `${send === 'delay' ? 'Delay' : 'Reverb'} send of the instrument`, holds: true });
+                }
+              }
             }
-            state.velocity = out.velocity;
           }
-          const effects = own.slice(0, 2);
-          for (const effect of extra) {
-            if (effects.some(existing => existing.type === effect.type)) continue;
-            if (effects.length < 2) effects.push({ type: effect.type, value: effect.value });
-            else noteEffect(effect.label, 'dropped');
+          for (const item of extra) {
+            if (slots.some(slot => slot?.type === item.fx.type)) continue;
+            const free = slots[0] ? slots[1] ? -1 : 1 : 0;
+            if (free < 0) { if (item.fallback) item.fallback(); else noteEffect(item.label, 'dropped'); continue; }
+            slots[free] = item.fx;
+            if (item.holds) state.held[free] = true;
           }
-          // A roll that held ends here, and nothing on this row would stop SuperTracker's ratchet.
-          if ((stopRatchet || r === stopRatchetAt) && !playsNote && !effects.length && out.note === -3) effects.push({ type: 'ratchet', value: 1 });
-          if (effects[0]) out.fx1 = effects[0];
-          if (effects[1]) out.fx2 = effects[1];
-          if (playsNote) state.lastNote = step.note;
-          if (playsNote || touched || r === 0) writeLanes(r);
-          if (out.note !== -3 || out.fx1) steps[r] = out;
-        }
-
-        for (const target of TARGETS) {
-          const lane = lanes.get(target);
-          if (!lane.active || !lane.points.length) continue;
-          pattern.automation.push({ id: A.uid(), track: t, target, name: `${tracks[t].name} · ${TARGET_LABEL[target]}`, interpolation: 'step', points: lane.points.slice(0, 4096) });
+          if (slots[0]) out.fx1 = slots[0];
+          if (slots[1]) out.fx2 = slots[1];
+          if (out.note !== -3 || out.fx1 || out.fx2) steps[r] = out;
         }
         pattern.steps.push(steps);
         states.push(state);
