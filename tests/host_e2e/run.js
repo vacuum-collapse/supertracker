@@ -511,7 +511,9 @@ async function main() {
     await page.waitForSelector(`${liveInput} [data-line-input-field="enabled"]:not([disabled])`, { timeout: 10000 })
       .catch(async error => { throw new Error('The mixer does not offer Live input for the selected track: ' + await toasts(page) + '\n' + error.message); });
     assert.match(await page.textContent(liveInput), /Live input from Test tone input/);
-    assert.equal(await page.evaluate(index => ST.state.status.trackPeaks[index], lineTrack), 0, 'the track is silent while the song is stopped');
+    // The meters of the song that just stopped may still be falling in the last status the page got.
+    await page.waitForFunction(index => ST.state.status.trackPeaks[index] === 0, lineTrack, { timeout: 5000 })
+      .catch(async () => { throw new Error('the track is not silent while the song is stopped: peak ' + await page.evaluate(index => ST.state.status.trackPeaks[index], lineTrack)); });
     await page.check(`${liveInput} [data-line-input-field="enabled"]`);
     await page.waitForFunction(index => ST.state.project.tracks[index].audioInput?.enabled === true && (ST.state.audio.lineInputs || []).some(item => item.track === index && item.state === 'live'), lineTrack, { timeout: 15000 })
       .catch(async error => { throw new Error('The line input did not go live: ' + JSON.stringify(await page.evaluate(() => [ST.state.audio.lineInputs, ST.state.audio.lineInputError])) + ' ' + await toasts(page) + '\n' + error.message); });
