@@ -1,6 +1,11 @@
 # Release notes
 
-## Unreleased
+## 0.3.0 — December 2026
+
+Step effects hold until the next note, eleven new step effects, and two things for the Polyend Tracker: importing
+a project from its card and browsing its card for samples. The project format is now 3: SuperTracker 0.2.3 and
+earlier cannot open a song saved by this version. Songs saved by earlier versions open as before and keep the
+rules they were written under.
 
 ### Added
 
