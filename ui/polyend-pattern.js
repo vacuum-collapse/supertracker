@@ -25,7 +25,7 @@
   const pct = { toDevice: v => v * 100, toHost: d => d / 100 };
   const same = { toDevice: v => v, toHost: d => d };
   const FX_TABLE = [
-    { type: 1, key: 'volume', letter: 'V', format: FMT.INT, min: 0, max: 100, def: 100, name: 'Volume x fader', ...pct },
+    { type: 1, key: 'volume', letter: 'V', format: FMT.INT, min: 0, max: 200, def: 100, name: 'Volume x fader', ...pct },
     { type: 2, key: 'pan', letter: 'P', format: FMT.SIGNED, min: -50, max: 50, def: 0, name: 'Panning', toDevice: v => v * 50, toHost: d => d / 50 },
     { type: 3, key: 'pitch', letter: 'U', format: FMT.SIGNED, min: -24, max: 24, def: 0, name: 'Tune', ...same },
     { type: 4, key: 'cutoff', letter: 'L', format: FMT.INT, min: 0, max: 100, def: 100, name: 'Cutoff',

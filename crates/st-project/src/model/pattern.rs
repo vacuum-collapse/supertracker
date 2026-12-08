@@ -35,7 +35,7 @@ string_enum! {
     /// plug-in lock) holds from its step until the next note of its track. The others shape
     /// the note of their own step (fade: the notes that sound).
     pub enum StepEffectKind {
-        /// A factor 0..1 on the track's volume (its fader, or its volume lane).
+        /// A factor 0..2 on the track's volume (its fader, or its volume lane); 1 is that level.
         Volume = "volume",
         /// Track pan.
         Pan = "pan",

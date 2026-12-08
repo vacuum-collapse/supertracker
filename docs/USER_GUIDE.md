@@ -280,7 +280,7 @@ Each typed value is one Undo step, and the cursor then moves on by the edit step
 | E | Filter resonance (emphasis) | 0–95% |
 | G | Pitch glide | −24…24 semitones |
 | H | Reverb send (hall) | 0–100% |
-| L | Volume (level): scales the track's level under its fader (and volume lane) | 0–100% |
+| L | Volume (level): scales the track's level under its fader (and volume lane); 100% is that level | 0–200% |
 | O | Sample offset | 0–99% |
 | P | Pan | −100 left … 100 right |
 | Q | Microtiming (delay the note) | 0–95% of the row |
@@ -347,7 +347,7 @@ A step effect belongs to one of two groups.
 - OFF and CUT end no effect: nothing sounds, and the next note ends them.
 - While an effect holds, the automation lane of its parameter waits. It resumes at the next note.
 - Play, a seek and a song pattern change start from the plain values, as they always did. An edit made while the song plays keeps what is held.
-- Volume is a factor under the fader (fader 50% with a volume effect of 50% plays at 25%), and a volume lane keeps running under it.
+- Volume is a factor under the fader, from 0 to 200% (fader 50% with a volume effect of 50% plays at 25%; 100% is the track's own level), and a volume lane keeps running under it.
 
 **Effects that shape how a note starts** act on the note of their own step and hold nothing: probability, ratchet, reverse, offset, glide, glide from the previous note, microtiming, arpeggio and slice. (A ratchet repeats over the empty rows after it; reverse and offset on a step without a note steer the sample that plays.) **Fade out** is a command: it acts once, on the notes that sound when its step plays.
 

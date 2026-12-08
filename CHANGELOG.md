@@ -30,6 +30,10 @@
 
 ### Changed
 
+- **The Volume step effect goes up to 200%.** 100% is the track's level, as before, and every existing value means
+  what it meant. The typed code `L` takes 0–200, and so do the picker, AI control and the Tracker's FX list. The
+  Tracker import writes a volume above the instrument's level as this effect.
+
 - **A step effect holds until the next note.** Every step effect that sets a value now follows one rule, as in
   every tracker: volume, pan, pitch, cutoff, resonance, the sends, position and plug-in parameter effects hold from
   their step until the next note on their track. That note returns the value to the track's or the instrument's

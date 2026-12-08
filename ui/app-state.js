@@ -9,7 +9,8 @@
       ['automation', 'Automation'], ['song', 'Song'], ['recording', 'Recording']];
 
   const FX = {
-    volume: [0, 1, 0.01],
+    // A factor on the track's level: 1 (100%) is that level, up to 2 (200%), which is what the engine takes.
+    volume: [0, 2, 0.01],
     pan: [-1, 1, 0.01],
     pitch: [-24, 24, 1],
     cutoff: [20, 20000, 1],

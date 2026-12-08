@@ -67,7 +67,7 @@ Prints the JSON result; exits 1 with the error message on failure.
 - Notes: `C-4` (= MIDI 60), `C4`, `C#4`, `Db3`, MIDI numbers, `OFF`, `CUT`. Chords: `notes: ["C-4","E-4","G-4"]`
   or `chord: [0,4,7]` / `"minor"`.
 - Step FX: `probability 50%`, `ratchet 3`, `pitch -12`, `cutoff 800Hz`, `pan -30%`, `reverse`,
-  `arpeggio 37` (+3 +7), `microtiming 25%`, `volume 80%`, `slice 4`, `glide -12`, `delay 40%`,
+  `arpeggio 37` (+3 +7), `microtiming 25%`, `volume 80%` (0–200%, 100% = the track's level), `slice 4`, `glide -12`, `delay 40%`,
   `reverb 30%`, `offset 25%`, `resonance 50%`, `lowpass 800Hz`, `highpass 200Hz`, `bandpass 1.2kHz`,
   `finetune -25ct`, `drive 40%`, `bitDepth 8`, `slide -3` (semitones per row), `fade 2 rows`,
   `portamento 1.5 rows`, `lfoRate 6Hz`, `lfo2Rate 0.5Hz`. Percent types take percent numbers. An effect that sets a value

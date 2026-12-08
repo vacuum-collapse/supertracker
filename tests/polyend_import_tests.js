@@ -186,9 +186,8 @@ test('steps: notes, the special notes, instruments by their Tracker number; volu
   const cell = step => step && [step.note, step.instrument, step.velocity, step.gate, step.fx1 || null, step.fx2 || null];
   assert.deepEqual(a.map(cell), [
     [60, 0, 100, 0, null, null],
-    // The bass is at -6 dB: a volume of 0 dB is twice its level, more than the volume effect (a factor up to 1)
-    // or velocity 127 gives. It plays at 127, and that is said.
-    [127, 1, 127, 0, null, null],
+    // The bass is at -6 dB: a volume of 0 dB is twice its level. The volume effect goes up to 200%.
+    [127, 1, 100, 0, fx('volume', 1.995), null],
     [-1, 1, 100, 0, null, null],
     [0, 1, 100, 0, null, null],
     [-2, 1, 100, 0, null, null],
@@ -202,10 +201,11 @@ test('steps: notes, the special notes, instruments by their Tracker number; volu
     // -6 dB on the kick (0 dB): half.
     [65, 0, 100, 0, fx('volume', .5), null]
   ]);
-  // A MIDI channel: its velocity, or the volume as velocity. The quiet sample far above its level: velocity 127.
-  assert.deepEqual(m.slice(0, 5).map(step => [step.note, step.instrument, step.velocity, step.fx1 || null]), [[60, 3, 90, null], [61, 3, 100, null], [60, 2, 127, null], [60, 2, 127, null], [60, 2, 100, null]]);
+  // A MIDI channel: its velocity, or the volume as velocity. The quiet sample (-24 dB) far above twice its level:
+  // it plays at twice, and that is said.
+  assert.deepEqual(m.slice(0, 5).map(step => [step.note, step.instrument, step.velocity, step.fx1 || null]), [[60, 3, 90, null], [61, 3, 100, null], [60, 2, 100, fx('volume', 2)], [60, 2, 100, fx('volume', 2)], [60, 2, 100, null]]);
   assert.deepEqual(b.map(step => step && [step.note, step.instrument, step.velocity]), [[48, 0, 100], null, [-1, 0, 100], [50, 0, 100]]);
-  assert.deepEqual(effects(report), { 'approximated: Volume (louder than velocity 127 gives: it plays at 127)': 3 });
+  assert.deepEqual(effects(report), { "approximated: Volume (more than twice the instrument's level: it plays at twice)": 2 });
   assert.ok(report.lines.includes('1 note names an instrument the Tracker did not describe; it plays the instrument before it on the track.'));
   assert.ok(p.patterns.every(pattern => pattern.automation.length === 0), 'no automation lanes');
   assert.ok(!('stepEffects' in p), 'an import plays by the one rule: step effects hold until the next note');

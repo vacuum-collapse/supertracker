@@ -56,6 +56,7 @@ This part of the link knows nothing about how the stock firmware stores projects
   file's size, and a copy already there with that size is not read again. A cancelled or failed fetch leaves
   nothing. One fetch runs at a time; a new `polyend.cardFetch` or `polyend.cardList` cancels the one that runs
   (the user has moved on), and waits for it to end before it asks the device.
+  The first slice of a file is asked for alone; further slices go in flight once it is answered. When card work or a project import ends, however it ends (done, a cache hit, cancelled, failed, replaced by a newer request), the host sends nothing more of the card or project kind until every request of that work was answered or given up (at most the time one answer may take). So the two never overlap on the wire, and the device is never left with requests of one job while the next starts.
 - The Tracker's Sample Loader page: the **Source** option, which already chooses between Samples, NKS, Plug-ins
   and Kits, has a fifth value, **Card**, for a device that sets the capability. No button, list or key changes.
   In the Card view the list shows the card's folders and its audio files (`.wav`, `.aif`, `.aiff`, `.flac`,

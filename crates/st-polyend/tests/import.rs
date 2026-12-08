@@ -365,7 +365,7 @@ fn an_import_is_cancelled_and_only_one_runs() {
     let mut scripted = card();
     scripted.silent_reads = u32::MAX;
     let device = device(scripted);
-    let rig = rig(&device, |options| options.import.slice = Duration::from_secs(30));
+    let rig = rig(&device, |options| options.import.slice = Duration::from_millis(1500));
     let running = {
         let (service, folder) = (rig.service.clone(), rig.folder.clone());
         std::thread::spawn(move || service.import_project("my song", &folder).map_err(|error| error.0))
@@ -399,7 +399,7 @@ fn the_session_ending_ends_the_import() {
     let mut scripted = card();
     scripted.silent_reads = u32::MAX;
     let device = device(scripted);
-    let rig = rig(&device, |options| options.import.slice = Duration::from_secs(30));
+    let rig = rig(&device, |options| options.import.slice = Duration::from_millis(1500));
     let running = {
         let (service, folder) = (rig.service.clone(), rig.folder.clone());
         std::thread::spawn(move || service.import_project("my song", &folder).map_err(|error| error.0))
@@ -418,7 +418,7 @@ fn the_card_pulled_in_the_middle_ends_the_import_with_its_reason() {
     let mut scripted = card();
     scripted.silent_reads = u32::MAX;
     let device = device(scripted);
-    let rig = rig(&device, |options| options.import.slice = Duration::from_secs(30));
+    let rig = rig(&device, |options| options.import.slice = Duration::from_millis(1500));
     let running = {
         let (service, folder) = (rig.service.clone(), rig.folder.clone());
         std::thread::spawn(move || service.import_project("my song", &folder).map_err(|error| error.0))

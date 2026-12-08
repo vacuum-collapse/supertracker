@@ -22,7 +22,7 @@
      position and the LFO rates become the step effect of the same kind. On the Tracker the value takes the place of
      the instrument's own setting; where SuperTracker's effect is an offset (pan, pitch, finetune) the import
      writes the difference to the instrument's own;
-   - volume becomes the volume effect as a factor on the instrument's level (louder than that level: the velocity);
+   - volume becomes the volume effect as a factor on the instrument's level, up to twice that level;
    - chance, roll, micro-move, reverse, sample position, slice and glide (as a time) become the note effects of
      their row; a gate length is the note's gate; a fade note is the Fade out effect;
    - Effect off, and a Tracker effect without a counterpart, on a step without a note, end what their column held:
@@ -326,15 +326,9 @@
               if (!isSampler) { if (playsNote) out.velocity = clamp(Math.round(level * 100), 1, 127); else return needsNote(); return null; }
               // The Tracker's volume takes the place of the instrument's level: here it is a factor on it.
               const factor = level / own.gain;
-              if (factor <= 1) return value('volume', round(factor, 3));
-              if (playsNote) {
-                // Louder than the instrument: the velocity gives up to 127.
-                out.velocity = clamp(Math.round(factor * 100), 1, 127);
-                if (factor * 100 > 127.5) noteEffect(`${entry.label} (louder than velocity 127 gives: it plays at 127)`, 'approximated');
-                return null;
-              }
-              noteEffect(`${entry.label} (louder than the instrument's level on a step without a note: it plays at that level)`, 'approximated');
-              return value('volume', 1);
+              // Up to twice the instrument's level; more than that plays at twice, and is said.
+              if (factor > 2.005) noteEffect(`${entry.label} (more than twice the instrument's level: it plays at twice)`, 'approximated');
+              return value('volume', round(clamp(factor, 0, 2), 3));
             }
             case 'pan': return value('pan', round(clamp(clamp(plain, -1, 1) - own.pan, -1, 1), 2));
             case 'tune': {

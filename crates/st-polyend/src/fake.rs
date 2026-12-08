@@ -69,13 +69,15 @@ pub struct CardFiles {
     pub busy: u32,
     /// The next this many `CARD_READ` are not answered.
     pub silent_reads: u32,
+    /// Only this many more `CARD_READ` are answered; the ones after them are not.
+    pub answered_reads: Option<u32>,
     /// Reads at this offset answer `READ_ERROR` this many times first.
     pub read_errors: HashMap<u32, u32>,
 }
 
 impl Default for CardFiles {
     fn default() -> Self {
-        CardFiles { card: true, files: Default::default(), folders: Vec::new(), short_page: 0, busy: 0, silent_reads: 0, read_errors: HashMap::new() }
+        CardFiles { card: true, files: Default::default(), folders: Vec::new(), short_page: 0, busy: 0, silent_reads: 0, answered_reads: None, read_errors: HashMap::new() }
     }
 }
 
@@ -86,6 +88,8 @@ struct CardState {
     lists: Vec<(u16, String)>,
     /// Every `CARD_READ`: `(offset, path)`.
     reads: Vec<(u32, String)>,
+    /// When every card and project request arrived: `(time, message id)`.
+    log: Vec<(Instant, u8)>,
     /// Where the last listing answer ended: `(path, next start)`.
     cursor: Option<(String, usize)>,
 }
@@ -447,6 +451,11 @@ impl FakeDevice {
         lock(&self.state.0).card.lists.clone()
     }
 
+    /// When each request of the card and project kind (`TP_*`, `CARD_*`) arrived: `(time, message id)`.
+    pub fn request_log(&self) -> Vec<(Instant, u8)> {
+        lock(&self.state.0).card.log.clone()
+    }
+
     /// Every `CARD_READ` received: `(offset, path)`.
     pub fn card_reads(&self) -> Vec<(u32, String)> {
         lock(&self.state.0).card.reads.clone()
@@ -525,6 +534,11 @@ impl FakeDevice {
                 if state.card.files.silent_reads > 0 {
                     state.card.files.silent_reads -= 1;
                     return;
+                }
+                match state.card.files.answered_reads.as_mut() {
+                    Some(0) => return,
+                    Some(left) => *left -= 1,
+                    None => {}
                 }
                 let mut data = card::Data { req, offset, total: 0, status: card_status::OK, data: Vec::new() };
                 let has_card = state.card.files.card;
@@ -912,8 +926,10 @@ impl FakeDevice {
                     } else if (msg::FILE_BEGIN..=msg::FILE_ABORT).contains(&frame.msg_id) {
                         self.file_message(&mut state, &frame);
                     } else if (msg::TP_LIST_REQ..=msg::TP_CLOSE).contains(&frame.msg_id) {
+                        state.card.log.push((Instant::now(), frame.msg_id));
                         self.import_message(&mut state, &frame);
                     } else if frame.msg_id == msg::CARD_DIR_REQ || frame.msg_id == msg::CARD_READ {
+                        state.card.log.push((Instant::now(), frame.msg_id));
                         self.card_message(&mut state, &frame);
                     } else if frame.msg_id == msg::PING && state.pong {
                         let mut pong = vec![msg::PONG];

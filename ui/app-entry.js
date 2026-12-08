@@ -23,7 +23,7 @@
     ['E', 'resonance', 'Filter resonance (emphasis)', 'percent', '0–95%'],
     ['G', 'glide', 'Pitch glide', 'semis', '−24…24 semitones'],
     ['H', 'reverb', 'Reverb send (hall)', 'percent', '0–100%'],
-    ['L', 'volume', 'Volume (level)', 'percent', '0–100% of the fader'],
+    ['L', 'volume', 'Volume (level)', 'percent', '0–200% of the track\'s level (100% = that level)'],
     ['O', 'offset', 'Sample offset', 'percent', '0–99% of the sample'],
     ['P', 'pan', 'Pan', 'percent', '−100 left … 100 right'],
     ['Q', 'microtiming', 'Microtiming (delay the note)', 'percent', '0–95% of the row'],

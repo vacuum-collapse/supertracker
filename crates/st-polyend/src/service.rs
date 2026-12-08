@@ -694,13 +694,25 @@ impl PolyendService {
                 return Err(Error("A firmware transfer to the Tracker is running. Import the project when it is done.".into()));
             }
         }
+        // Card work gives way to an import (it is cancelled), and work that is ending is waited
+        // for: its requests are answered or given up before this one sends its first.
+        let deadline = Instant::now() + self.shared.options.card.answer.max(self.shared.options.import.slice) + Duration::from_secs(2);
         let mut import = lock(&self.shared.import);
-        if import.busy {
-            return Err(Error("The Tracker's card is already being read for an import. Wait until that is done, or cancel it.".into()));
+        while import.busy {
+            if !import.card && !import.cancel {
+                return Err(Error("The Tracker's card is already being read for an import. Wait until that is done, or cancel it.".into()));
+            }
+            import.cancel = true;
+            self.shared.import_changed.notify_all();
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(Error("The Tracker's card is still being read. Try again in a moment.".into()));
+            }
+            import = self.shared.import_changed.wait_timeout(import, left.min(Duration::from_millis(20))).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
         }
         let card_req = import.card_req;
         *import = ImportBox { busy: true, cancel: false, card: false, card_req, frames: VecDeque::new() };
-        Ok(Some(ImportLink { shared: self.shared.clone(), session, max_payload, card: false }))
+        Ok(Some(ImportLink { shared: self.shared.clone(), session, max_payload, card: false, pending: Mutex::new(Vec::new()) }))
     }
 
     /// Command `polyend.projects`: the projects on the Tracker's card,
@@ -770,10 +782,11 @@ impl PolyendService {
         if lock(&self.shared.firmware).transfer.is_some() {
             return Err(Error("A firmware transfer to the Tracker is running. Read the card when it is done.".into()));
         }
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + self.shared.options.card.answer.max(self.shared.options.import.slice) + Duration::from_secs(2);
         let mut import = lock(&self.shared.import);
         while import.busy {
-            if !import.card {
+            // An import that runs is not disturbed; one that was cancelled is waited for.
+            if !import.card && !import.cancel {
                 return Err(Error("A project is being imported from the Tracker's card. Wait until it is done, or cancel it.".into()));
             }
             import.cancel = true;
@@ -786,7 +799,7 @@ impl PolyendService {
         }
         let card_req = import.card_req;
         *import = ImportBox { busy: true, cancel: false, card: true, card_req, frames: VecDeque::new() };
-        Ok(ImportLink { shared: self.shared.clone(), session, max_payload, card: true })
+        Ok(ImportLink { shared: self.shared.clone(), session, max_payload, card: true, pending: Mutex::new(Vec::new()) })
     }
 
     /// Command `polyend.cardList`: the folder `path` of the Tracker's SD card,
@@ -853,10 +866,16 @@ struct ImportLink {
     max_payload: usize,
     /// It is card work: its cancellation has its own words.
     card: bool,
+    /// The requests sent and not answered yet: `(request message id, req, when it is given up)`.
+    pending: Mutex<Vec<(u8, Option<u16>, Instant)>>,
 }
 
 impl Drop for ImportLink {
+    /// The work is over, however it ended. Before anything else of the card or project kind is
+    /// sent, every request of this work has been answered or has timed out: the device is never
+    /// left with requests of one job while the next one starts.
     fn drop(&mut self) {
+        self.drain();
         let mut import = lock(&self.shared.import);
         let card_req = import.card_req;
         *import = ImportBox { card_req, ..ImportBox::default() };
@@ -866,6 +885,61 @@ impl Drop for ImportLink {
 }
 
 impl ImportLink {
+    /// How long one request of this work may stay unanswered.
+    fn answer_time(&self) -> Duration {
+        if self.card {
+            self.shared.options.card.answer
+        } else {
+            self.shared.options.import.slice
+        }
+    }
+
+    /// Takes the answers in `frames` off the list of open requests.
+    fn note_answers(&self, frames: &[(u8, Vec<u8>)]) {
+        let mut pending = lock(&self.pending);
+        for (id, payload) in frames {
+            let req = payload.get(..2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+            match *id {
+                msg::CARD_DIR => pending.retain(|(asked, number, _)| !(*asked == msg::CARD_DIR_REQ && *number == req)),
+                msg::CARD_DATA => pending.retain(|(asked, number, _)| !(*asked == msg::CARD_READ && *number == req)),
+                msg::TP_DATA => pending.retain(|(asked, number, _)| !(*asked == msg::TP_READ && *number == req)),
+                msg::TP_LIST => {
+                    if let Some(at) = pending.iter().position(|(asked, _, _)| *asked == msg::TP_LIST_REQ) {
+                        pending.remove(at);
+                    }
+                }
+                msg::TP_STATUS => {
+                    // CLOSED answers TP_CLOSE; OPEN and ERROR answer TP_OPEN.
+                    let closed = payload.first() == Some(&crate::ids::import_state::CLOSED);
+                    pending.retain(|(asked, _, _)| *asked != if closed { msg::TP_CLOSE } else { msg::TP_OPEN });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The requests that still wait for an answer and are not given up yet.
+    fn open_requests(&self) -> usize {
+        let now = Instant::now();
+        let mut pending = lock(&self.pending);
+        pending.retain(|(_, _, deadline)| *deadline > now);
+        pending.len()
+    }
+
+    /// Waits until every request sent was answered or has timed out (or the session is gone).
+    fn drain(&self) {
+        while self.open_requests() > 0 && self.alive().is_ok() {
+            let frames: Vec<(u8, Vec<u8>)> = {
+                let mut import = lock(&self.shared.import);
+                if import.frames.is_empty() {
+                    import = self.shared.import_changed.wait_timeout(import, Duration::from_millis(5)).unwrap_or_else(|poisoned| poisoned.into_inner()).0;
+                }
+                import.frames.drain(..).collect()
+            };
+            self.note_answers(&frames);
+        }
+    }
+
     /// Whether the session the import started in still runs.
     fn alive(&self) -> Result<(), Error> {
         let control = lock(&self.shared.control);
@@ -884,8 +958,16 @@ impl Wire for ImportLink {
         if out.active.is_none() {
             return Err(Error("The connection to the Tracker was lost during the import.".into()));
         }
+        let asked = match message.first().copied() {
+            Some(id @ (msg::CARD_DIR_REQ | msg::CARD_READ | msg::TP_READ)) => Some((id, message.get(1..3).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]])))),
+            Some(id @ (msg::TP_LIST_REQ | msg::TP_OPEN | msg::TP_CLOSE)) => Some((id, None)),
+            _ => None,
+        };
         out.queue.push_back(message);
         drop(out);
+        if let Some((id, req)) = asked {
+            lock(&self.pending).push((id, req, Instant::now() + self.answer_time()));
+        }
         self.shared.out_changed.notify_all();
         Ok(())
     }
@@ -898,7 +980,10 @@ impl Wire for ImportLink {
                 return Err(Error(if self.card { CARD_CANCELLED } else { CANCELLED }.into()));
             }
             if !import.frames.is_empty() {
-                return Ok(import.frames.drain(..).collect());
+                let frames: Vec<(u8, Vec<u8>)> = import.frames.drain(..).collect();
+                drop(import);
+                self.note_answers(&frames);
+                return Ok(frames);
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {

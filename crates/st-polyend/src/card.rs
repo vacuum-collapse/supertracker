@@ -6,7 +6,9 @@
 //! * A fetch reads the file with `CARD_READ {req, offset, path}` from offset 0 upwards, four
 //!   slices of at most 1024 bytes in flight, into a temporary file next to its place in the cache,
 //!   and renames it when it is whole. A file already in the cache with the size the device
-//!   reports is not read again. A cancelled or failed fetch leaves nothing.
+//!   reports is not read again. A cancelled or failed fetch leaves nothing. The first slice is
+//!   asked for alone; when the work ends early, the service waits for the requests still in flight
+//!   before anything else of the card or project kind is sent (`ImportLink::drain` in `service.rs`).
 //! * The device serves one path at a time and answers `BUSY` for another while requests wait (and
 //!   during a firmware transfer or a project import): `BUSY` is asked again after a short pause.
 //!   A slice that is not answered in time, or answered `READ_ERROR`, is asked for again a few

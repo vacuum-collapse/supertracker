@@ -843,7 +843,7 @@ What is converted:
 | Slice, wavetable and granular instruments | The sampler's Slice, Wavetable and Granular modes with the slice points, the wavetable window and position, the grain length, position, shape and direction |
 | MIDI instruments | External MIDI instruments on the same channel; their notes get the channel's velocity. Choose the MIDI output yourself |
 | Notes, note off, cut | Notes without a gate, OFF, CUT. A fade is an OFF |
-| Volume | The volume effect on the same step, as a factor on the instrument's level (the Tracker's volume takes the place of that level). Louder than the instrument's level: the note's velocity, up to 127 |
+| Volume | The volume effect on the same step, as a factor on the instrument's level (the Tracker's volume takes the place of that level), up to 200% |
 | Pan, tune, finetune | The pan, pitch and finetune effects. The Tracker's value takes the place of the instrument's own; these three effects are offsets here, so the import writes the difference |
 | Low-pass, high-pass, band-pass, resonance | The effects of the same names: the filter of the note is of that type at that cutoff |
 | Delay send, reverb send, overdrive, bit depth, wavetable and granular position | The delay, reverb, drive, bit depth and position effects |
@@ -864,7 +864,7 @@ What is not converted, and listed in the notice when a project uses it: tempo an
 effects, the MIDI effects, a roll slower than one hit a row, an LFO rate effect for a parameter the instrument
 has no LFO on, chance, micro-move, glide and gate length on a step without a note, envelopes on anything but
 volume and cutoff, a third LFO, the delay and hold stages of an envelope, an instrument's glide time. A backward
-loop plays as a ping-pong loop. A volume above what velocity 127 gives plays at 127. A step holds two effects:
+loop plays as a ping-pong loop. A volume of more than twice the instrument's level plays at twice. A step holds two effects:
 what the import adds itself (the selected slice of a "slice" instrument, the send of an instrument whose sends
 differ from its track's) goes into a free column and is left out and counted where there is none.
 
@@ -1387,6 +1387,10 @@ device serves one path at a time: a request for another path while requests wait
 asks again after 60 ms, for up to 5 s. So the host does one piece of card work at a time, and a new card command
 cancels a copy that runs (the user has moved on). A slice that is not answered within 3 s, or answered
 `READ_ERROR`, is asked for again, three times. Card work is refused during a project import and a firmware transfer.
+
+The first slice of a file is asked for alone; further slices go in flight once it is answered. When card work or a project import ends, however it ends (done, a cache hit, cancelled, failed, replaced by a newer request), the host sends nothing more of the card or project kind until every request of that work was answered or given up (at most the time one answer may take). So the two never overlap on the wire, and the device is never left with requests of one job while the next starts. A project
+import that starts while a file is copied cancels the copy; card work that starts while an import runs is refused,
+and after a cancelled import it waits for the import's requests.
 
 ### Project import over the link
 

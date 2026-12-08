@@ -49,7 +49,7 @@ test('FX table: stock letters, device ranges, and every device value survives de
   assert.equal(PT.fxToDevice('cutoff', 20), 0); assert.equal(PT.fxToDevice('cutoff', 20000), 100); assert.equal(PT.fxToDevice('cutoff', 632), 50);
   assert.equal(PT.fxToHost('cutoff', 50), 632); assert.equal(PT.fxToDevice('resonance', .95), 100); assert.equal(PT.fxToDevice('microtiming', .25), 25);
   assert.equal(PT.fxToDevice('probability', .5), 50); assert.equal(PT.fxToDevice('ratchet', 3), 3); assert.equal(PT.fxToDevice('arpeggio', 0x37), 0x37);
-  assert.equal(PT.fxToDevice('volume', 7), 100, 'clamped');
+  assert.equal(PT.fxToDevice('volume', 7), 200, 'clamped'); assert.equal(PT.fxToDevice('volume', 1), 100); assert.equal(PT.fxToHost('volume', 150), 1.5);
 });
 
 test('cells: note, OFF, CUT, none, instrument, velocity, micro-timing, effects and EXTRA both ways', () => {

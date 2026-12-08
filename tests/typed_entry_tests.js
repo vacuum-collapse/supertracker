@@ -149,7 +149,7 @@ test('step editor parsing: FX codes and names, instrument numbers and name prefi
   assert.deepEqual(JSON.parse(JSON.stringify(parseFX('F800').fx)), { type: 'lowpass', value: 800 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('I').fx)), { type: 'highpass', value: 1000 });
   assert.deepEqual(JSON.parse(JSON.stringify(parseFX('U-3').fx)), { type: 'slide', value: -3 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('Z200').fx)), { type: 'fade', value: 2 });
   assert.deepEqual(JSON.parse(JSON.stringify(parseFX('M150').fx)), { type: 'portamento', value: 1.5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('V8').fx)), { type: 'bitDepth', value: 8 });
-  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('K50').fx)), { type: 'drive', value: .5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('N2400').fx)), { type: 'bandpass', value: 2400 });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseFX('K50').fx)), { type: 'drive', value: .5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('L150').fx)), { type: 'volume', value: 1.5 }); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('L200').fx)), { type: 'volume', value: 2 }); assert.match(parseFX('L201').error || '', /./); assert.deepEqual(JSON.parse(JSON.stringify(parseFX('N2400').fx)), { type: 'bandpass', value: 2400 });
   assert(h.ST.commands.some(c => c[0] === 'effectCodes'));
 });
 
