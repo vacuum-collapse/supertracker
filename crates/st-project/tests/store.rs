@@ -323,9 +323,19 @@ fn recovery_reattaches_the_file_only_while_it_is_unchanged() {
     let (reopened, _) = reopen();
     assert!(reopened.path().is_none() && reopened.is_dirty(), "recovery without a record is untitled and dirty");
 
-    // Untitled sessions stay untitled and dirty.
+    // Untitled sessions stay untitled: unedited ones come back clean (quitting asked nothing,
+    // so the next quit must not ask either), edited ones dirty.
     session.accept_new_project(Some(minimal(None))).unwrap();
+    assert!(!session.is_dirty());
     session.autosave().unwrap();
+    let (reopened, _) = reopen();
+    assert!(reopened.path().is_none() && !reopened.is_dirty(), "an untouched untitled session reopens clean");
+    session.update(named("Sketch"), true).unwrap();
+    session.autosave().unwrap();
+    let (reopened, name) = reopen();
+    assert!(name.as_deref() == Some("Sketch") && reopened.path().is_none() && reopened.is_dirty(), "an edited untitled session reopens dirty");
+    // An untitled copy the record does not describe is dirty.
+    fs::write(session.recovery_file(), named("Elsewhere").to_json()).unwrap();
     let (reopened, _) = reopen();
     assert!(reopened.path().is_none() && reopened.is_dirty());
 }

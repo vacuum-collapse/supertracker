@@ -75,7 +75,8 @@ quotes, so they work the same in cmd, PowerShell and sh.
 On Windows, run the command-line modes through `supertracker.com`, which is next to `supertracker.exe` (typing
 `supertracker` finds it first): it waits for the result and passes on the output and the exit code, so
 redirection (`> file`), `$o = supertracker --ctl summary` and `%ERRORLEVEL%` / `$LASTEXITCODE` work.
-`supertracker.exe` is the window; it still prints when started from a terminal, but the shell does not wait for it.
+`supertracker.exe` is the window; it still prints when started from a terminal, but the shell does not wait for it,
+so `Get-Content init.json | .\supertracker.exe --mcp` captures nothing: pipe into `.\supertracker --mcp` instead.
 MCP clients start `supertracker.exe --mcp` (above): they talk over pipes and need no console.
 
 ## Conventions

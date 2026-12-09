@@ -318,7 +318,8 @@ impl Session {
     ///
     /// The session keeps its file (and is dirty only if it had unsaved changes) when the record
     /// describes this recovery file and the project file on disk still has the content the
-    /// session last read or wrote. Otherwise (file changed or gone, record missing or stale) it
+    /// session last read or wrote. An untitled session the record describes reopens untitled,
+    /// dirty only if it had edits. Otherwise (file changed or gone, record missing or stale) it
     /// reopens untitled and dirty. On failure the session is unchanged.
     pub fn restore(&mut self) -> Result<Option<&Project>> {
         let recovery = self.recovery_file();
@@ -348,6 +349,10 @@ impl Session {
                 } else if file.is_absolute() {
                     self.suggested_file = Some(file.to_path_buf());
                 }
+            } else if current && text("path").is_none() {
+                // An untitled session comes back as it was: unedited stays unedited (a quit that
+                // asked nothing must not leave a session that asks next time), edits stay unsaved.
+                self.dirty = record.get("dirty").and_then(Value::as_bool).unwrap_or(true);
             }
             let attachment = self.path.clone().zip(self.file_sha256.clone());
             self.last_recovery = Some((recovery_hash, attachment));

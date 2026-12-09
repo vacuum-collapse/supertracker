@@ -268,6 +268,16 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             }
             DefWindowProcW(hwnd, message, wparam, lparam)
         }
+        // An editor shown again after the host's dialog closed took the activation (its plug-in
+        // focused itself): the host's window, where the person was, gets it back.
+        WM_ACTIVATE if (wparam & 0xFFFF) as u32 != WA_INACTIVE && giving_back() => {
+            PostMessageW(hwnd, WM_GIVE_BACK, 0, 0);
+            DefWindowProcW(hwnd, message, wparam, lparam)
+        }
+        WM_GIVE_BACK => {
+            give_back_activation();
+            0
+        }
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
     }
 }
@@ -310,6 +320,36 @@ thread_local! {
     static WINDOWS: RefCell<Vec<Rc<Shared>>> = const { RefCell::new(Vec::new()) };
     /// The host's main window (0: none) and whether it shows something modal.
     static HOST: Cell<(usize, bool)> = const { Cell::new((0, false)) };
+    /// Until when an editor that becomes active hands the activation back to the host's window
+    /// (just after editors hidden for the host's dialog were shown again).
+    static GIVE_BACK_UNTIL: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
+/// Posted to an editor window to give the activation back to the host's window.
+const WM_GIVE_BACK: u32 = WM_APP + 0x51;
+
+/// How long after a host dialog closes an editor's activation goes back to the host's window.
+const GIVE_BACK_FOR: std::time::Duration = std::time::Duration::from_millis(600);
+
+fn giving_back() -> bool {
+    GIVE_BACK_UNTIL.with(|until| until.get()).is_some_and(|until| std::time::Instant::now() < until)
+}
+
+/// Makes the host's window the active one again if one of this process's editor windows is.
+fn give_back_activation() {
+    let owner = owner();
+    if owner.is_null() {
+        return;
+    }
+    // SAFETY: plain window queries; SetForegroundWindow on the host's window, which this
+    // process may do while it holds the foreground.
+    unsafe {
+        let front = GetForegroundWindow();
+        let ours = WINDOWS.with(|windows| windows.borrow().iter().any(|shared| !shared.closed.get() && (shared.window.get() == front || IsChild(shared.window.get(), front) != 0)));
+        if ours {
+            SetForegroundWindow(owner);
+        }
+    }
 }
 
 fn unregister(shared: &Rc<Shared>) {
@@ -337,6 +377,7 @@ pub fn set_host(window: u64, modal: bool) {
     HOST.with(|host| host.set((window as usize, modal)));
     let owner = owner();
     let windows: Vec<Rc<Shared>> = WINDOWS.with(|windows| windows.borrow().clone());
+    let mut shown = false;
     for shared in windows {
         if shared.closed.get() {
             continue;
@@ -350,8 +391,15 @@ pub fn set_host(window: u64, modal: bool) {
                 ShowWindow(hwnd, SW_HIDE);
             } else if !modal && shared.hidden_for_host.replace(false) {
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                shown = true;
             }
         }
+    }
+    // The person goes on in the host's window: an editor that takes the activation as it comes
+    // back (now, or in a moment from its plug-in) gives it back.
+    if shown && !owner.is_null() {
+        GIVE_BACK_UNTIL.with(|until| until.set(Some(std::time::Instant::now() + GIVE_BACK_FOR)));
+        give_back_activation();
     }
 }
 
@@ -920,5 +968,29 @@ mod tests {
         // SAFETY: as above.
         assert!(unsafe { GetWindow(hwnd, GW_OWNER) }.is_null(), "no owner from a handle that is no window");
         set_host(0, false);
+    }
+
+    /// Editors shown again after the host's dialog hand the activation back to the host's
+    /// window for a moment (a plug-in that focuses itself as it is shown); a host without a
+    /// window gets nothing.
+    #[test]
+    fn editors_shown_after_a_host_dialog_give_the_activation_back() {
+        let host = EditorWindow::open("host", Box::new(|| {})).unwrap();
+        let host_hwnd = host.shared.window.get();
+        // It plays the host's window: not one of the editors.
+        unregister(&host.shared);
+        let editor = EditorWindow::open("editor", Box::new(|| {})).unwrap();
+        GIVE_BACK_UNTIL.with(|until| until.set(None));
+        set_host(0xDEAD_0000, true);
+        set_host(0xDEAD_0000, false);
+        assert!(!giving_back(), "no host window: nothing to give back to");
+        set_host(host_hwnd as u64, true);
+        set_host(host_hwnd as u64, false);
+        assert!(giving_back(), "the editors came back: activation goes to the host for a moment");
+        // SAFETY: plain query on our own window.
+        assert_eq!(unsafe { GetWindow(editor.shared.window.get(), GW_OWNER) }, host_hwnd);
+        set_host(0, false);
+        drop(editor);
+        drop(host);
     }
 }
