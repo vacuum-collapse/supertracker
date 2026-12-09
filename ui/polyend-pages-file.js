@@ -25,9 +25,9 @@
   const SC = enums.Screen, LAYOUT = enums.Layout, LF = enums.ListFlags, KS = enums.KeyState, KEY = enums.Key;
   const RECENT = 16;
   const state = () => pages.stateOf(SC.FILE);
-  const baseName = path => String(path || '').split('/').pop() || '';
+  const baseName = path => window.STUtil.fileName(path);
   const stem = path => baseName(path).replace(/\.[^.]+$/, '');
-  const folderOf = path => { const text = String(path || ''); const at = text.lastIndexOf('/'); return at > 0 ? text.slice(0, at) : at === 0 ? '/' : ''; };
+  const folderOf = path => window.STUtil.folderOf(path);
   const join = (folder, name) => `${folder.replace(/\/$/, '')}/${name}`;
   /** A file name from a project or pattern name (no slashes or control characters). */
   const safe = name => String(name || '').replace(/[/\\:\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled';
@@ -243,7 +243,7 @@
   /** A path for the narrow text box of the Open page (two columns, about 17 characters): the device wraps at spaces
       only, so "/Users/me/Music/Tracker..." would be clipped. One line per few folders, the file name last. */
   function pathLines(path, width = 17) {
-    const parts = String(path || '').split('/').filter(Boolean), lines = [];
+    const parts = window.STUtil.pathParts(path).filter(Boolean), lines = [];
     let line = '';
     parts.forEach((part, i) => {
       const piece = i === parts.length - 1 ? part : `${part}/`;

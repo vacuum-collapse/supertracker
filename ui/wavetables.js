@@ -19,7 +19,7 @@
   }
   /** Readable table name for a built-in path ('' for any other sample). */
   const displayName = path => parse(path)?.name || '';
-  const fileName = path => String(path || '').split('/').pop();
+  const fileName = path => window.STUtil.fileName(path);
 
   function accept(list) {
     catalogue = (Array.isArray(list) ? list : [])

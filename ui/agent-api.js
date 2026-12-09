@@ -1426,7 +1426,7 @@
   const SAMPLE_LIST_MAX = 500, SAMPLE_EXTENSIONS = new Set(['wav', 'wave', 'aif', 'aiff', 'aifc', 'caf', 'flac', 'mp3', 'mp2', 'mp1', 'm4a', 'mp4', 'm4b', 'aac', 'ogg', 'oga']);
   let sampleListSerial = 0;
   const fileRow = path => {
-    const parts = path.split('/').filter(Boolean), file = parts.at(-1) || path, dot = file.lastIndexOf('.');
+    const parts = window.STUtil.pathParts(path).filter(Boolean), file = parts.at(-1) || path, dot = file.lastIndexOf('.');
     return { id: path, path, name: dot > 0 ? file.slice(0, dot) : file, kind: 'sample', extension: dot > 0 ? file.slice(dot + 1).toLowerCase() : '', pack: parts.at(-2) || '', category: '', tags: [] };
   };
   function sampleListOut(list) {

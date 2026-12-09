@@ -141,7 +141,7 @@
         ? ['The folder could not be fully indexed. Choose it again to retry access.']
         : [];
     return `<div class="browser-root ${report.failed ? 'has-error' : ''}" title="${html(root.path)}"><span class="browser-root-dot ${report.failed || root.available === false ? 'unavailable' : ''}">`
-        + `</span><div class="browser-root-copy"><strong>${html(root.name || root.path.split('/').pop())}</strong><small>${html(report.label)}</small>${problems.length ? `<details class="browser-root-problem"><summary id="browser-root-details-${encodeURIComponent(root.path)}">Read / index details</summary>${problems.map(message => `<p>${html(message)}</p>`).join('')}</details>`
+        + `</span><div class="browser-root-copy"><strong>${html(root.name || window.STUtil.fileName(root.path))}</strong><small>${html(report.label)}</small>${problems.length ? `<details class="browser-root-problem"><summary id="browser-root-details-${encodeURIComponent(root.path)}">Read / index details</summary>${problems.map(message => `<p>${html(message)}</p>`).join('')}</details>`
         + `<button class="browser-root-rechoose" id="browser-root-rechoose-${encodeURIComponent(root.path)}" data-browser-rechoose-root="${html(root.path)}">Choose `
         + `folder again…</button>` : ''}</div>`
         + `<button class="browser-root-remove" id="browser-root-remove-${encodeURIComponent(root.path)}" data-browser-remove-root="${html(root.path)}"`
@@ -426,7 +426,7 @@
     if (field === 'sampleTypes') return typeNames[value] || value;
     if (field === 'keys') return prettyKey(value);
     if (field === 'extensions') return value.toUpperCase();
-    if (field === 'roots') return library().roots.find(root => root.path === value)?.name || value.split('/').filter(Boolean).pop() || value;
+    if (field === 'roots') return library().roots.find(root => root.path === value)?.name || window.STUtil.fileName(value) || value;
     return value;
   }
   function facetOptions(field){

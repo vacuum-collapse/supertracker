@@ -29,7 +29,7 @@
   const limit = (value, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(Number(value)) ? Number(value) : lo));
   const note = value => `${['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][((value % 12) + 12) % 12]}${Math.floor(value / 12) - 1}`;
   const sliceNote = (root, index, count) => { let value = root + index; while (value > 127) value -= count; return note(value); };
-  const fileName = path => String(path || '').split('/').pop();
+  const fileName = path => window.STUtil.fileName(path);
   const markerList = inst => Array.isArray(inst.slicePoints) && inst.slicePoints.length
       ? inst.slicePoints
       : Array.isArray(inst.slices)

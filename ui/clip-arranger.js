@@ -108,7 +108,7 @@
     }
     return ticks;
   }
-  const clipName = clip => clip.name || local.metadata.get(clipPath(clip))?.name || clipPath(clip).split('/').pop() || 'Audio clip';
+  const clipName = clip => clip.name || local.metadata.get(clipPath(clip))?.name || window.STUtil.fileName(clipPath(clip)) || 'Audio clip';
   async function info(path) {
     if (local.metadata.has(path)) return local.metadata.get(path);
     if (local.requests.has(path)) return local.requests.get(path);
@@ -278,7 +278,7 @@
         id: uid(),
         track,
         path,
-        name: metadata?.name || path.split('/').pop(),
+        name: metadata?.name || window.STUtil.fileName(path),
         startBeat,
         durationBeats: beatsFromSeconds(startBeat, duration, destinationProject),
         sourceDuration: duration,

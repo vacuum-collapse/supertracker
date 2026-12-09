@@ -32,7 +32,18 @@
     return String(event?.key ?? '').toLowerCase();
   }
 
-  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey };
+  /* Paths as the host gives them: "/" separates folders, and in a Windows path (one that starts with a drive letter
+     or "\\") so does "\". pathParts splits a path into them; fileName is the last non-empty one
+     ("C:\Music\Kick.wav" -> "Kick.wav"), folderOf the path without it ("/" for a file at the root). */
+  const isWindowsPath = path => /^[A-Za-z]:[\\/]|^\\\\/.test(path);
+  const pathParts = path => { const text = String(path ?? ''); return text.split(isWindowsPath(text) ? /[\\/]/ : '/'); };
+  const fileName = path => pathParts(path).filter(Boolean).pop() || '';
+  function folderOf(path) {
+    const text = String(path ?? ''), at = isWindowsPath(text) ? Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\')) : text.lastIndexOf('/');
+    return at > 0 ? text.slice(0, at) : at === 0 ? text[0] : '';
+  }
+
+  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf };
   if (typeof module === 'object' && module.exports) module.exports = STUtil;
   if (root) root.STUtil = STUtil;
 })(typeof window !== 'undefined' ? window : null);

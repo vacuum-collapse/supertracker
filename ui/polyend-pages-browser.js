@@ -52,7 +52,7 @@
   const DEFAULT_PREVIEW_VOLUME = .35;
   const state = () => pages.stateOf(SC.SAMPLE_LOADER);
   const db = v => { if (!(v > 0.00001)) return '-inf dB'; const r = Math.round(20 * Math.log10(v) * 100) / 100; return `${(Object.is(r, -0) ? 0 : r).toFixed(2)} dB`; };
-  const baseName = path => String(path || '').split('/').filter(Boolean).pop() || String(path || '');
+  const baseName = path => window.STUtil.fileName(path) || String(path || '');
   const request = (command, payload = {}) => S().request(command, payload);
 
   // ---- The library as folders --------------------------------------------------------------------------------

@@ -182,7 +182,7 @@
   async function loadKit(path, { stay = true, replace = false } = {}) {
     if (ui.loading) { S().toast('A kit is still loading.'); return false; }
     const p = project(), target = replace ? cursorGroup(p) : null,
-      name = String(path || '').split('/').pop().replace(/\.[^.]+$/, '') || 'kit';
+      name = window.STUtil.fileName(path).replace(/\.[^.]+$/, '') || 'kit';
     if (replace && !target) { S().toast('Move the cursor to a group (kit) to replace it.'); return false; }
     let published = false, finish;
     ui.loading = new Promise(resolve => { finish = resolve; });
@@ -256,7 +256,7 @@
   async function saveKitAs() {
     const group = cursorGroup(), p = project();
     if (!group) { S().toast('Move the cursor to a group (kit) to save it.'); return false; }
-    const name = await S().askText('Save kit as', group.libraryPath?.split('/').pop().replace(/\.stkit$/i, '') || group.name, 'Save kit');
+    const name = await S().askText('Save kit as', (group.libraryPath && window.STUtil.fileName(group.libraryPath).replace(/\.stkit$/i, '')) || group.name, 'Save kit');
     if (!name || project() !== p || !G().byID(p, group.id)) return false;
     return writeKit(group, { name });
   }

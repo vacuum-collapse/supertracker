@@ -21,8 +21,8 @@
   const store = (key, value) => app().request('settings.set', { key, value }).catch(() => {});
 
   // ---- recent projects
-  const fileName = path => String(path).split('/').pop().replace(/\.supertracker$/i, '');
-  const folder = path => String(path).split('/').slice(0, -1).join('/').replace(/^\/Users\/[^/]+/, '~');
+  const fileName = path => window.STUtil.fileName(path).replace(/\.supertracker$/i, '');
+  const folder = path => window.STUtil.folderOf(path).replace(/^\/Users\/[^/]+/, '~');
   /** Puts `path` first in the list of recent projects. */
   function rememberProject(path) {
     if (typeof path !== 'string' || !path.startsWith('/') || !app().state.native) return;

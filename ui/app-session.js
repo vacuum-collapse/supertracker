@@ -195,7 +195,7 @@
       updateTransport();
       cleanRecordings();
       window.STWelcome?.rememberProject?.(result?.path);
-      const savedMessage = 'Project saved' + (result?.path ? ' · ' + result.path.split('/').pop() : '');
+      const savedMessage = 'Project saved' + (result?.path ? ' · ' + window.STUtil.fileName(result.path) : '');
       // The song is saved either way; a plug-in that could not give its state kept its last one.
       const pluginWarnings = Array.isArray(result?.pluginWarnings) ? result.pluginWarnings : [];
       const warnings = pluginWarnings.concat(result?.recoveryWarning ? ['Recovery copy could not be updated: ' + result.recoveryWarning] : []);
@@ -405,7 +405,7 @@
       if (result?.warnings?.length) {
         openModal(importing
             ? 'MIDI imported'
-            : 'MIDI exported', `<div class="stack"><p>${esc(result.path?.split('/').pop() || 'MIDI file')}</p>`
+            : 'MIDI exported', `<div class="stack"><p>${esc((result.path && window.STUtil.fileName(result.path)) || 'MIDI file')}</p>`
             + `<div class="notice">${result.warnings.map(esc).join('<br>')}</div></div>`);
       } else {
         toast(importing ? 'MIDI file imported' : 'MIDI file exported');

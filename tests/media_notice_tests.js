@@ -12,7 +12,8 @@ function boot() {
   const STApp = { $: () => null, state, toast: (message, kind) => toasts.push({ message, kind }), receiveSampleMetadata: noop, acceptProject: noop, refresh: noop,
     receiveNoteRecordingStatus: noop, updateTransport: noop, receiveCountInStatus: noop, updatePlayhead: noop, pianoHighlight: noop, projectAction: noop, perform: noop,
     latencyNote: () => '', receiveAcknowledgedMIDI: noop, endRecordTake: noop };
-  const window = { STApp, STNativeEvents: { consume: () => false } };
+  // util.js is one of the page's foundation scripts (file names of paths).
+  const window = { STApp, STNativeEvents: { consume: () => false }, STUtil: require('../ui/util.js') };
   const context = vm.createContext({ window, document: { querySelector: () => null },
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: id => { timers[id - 1] = null; } });
   vm.runInContext(web.source('app-events.js'), context, { filename: 'app-events.js' });
@@ -50,4 +51,14 @@ function boot() {
   page.settle();
   assert.match(page.toasts[2].message, /4 audio clip files \(a\.wav, b\.wav, c\.wav, …\)/);
   console.log('PASS one missing file keeps the host\'s own message; repeats are counted once');
+}
+
+{
+  // A Windows path names its file after the last backslash.
+  const page = boot();
+  page.event('sample.error', { instrument: 0, path: 'C:\\Samples\\kick 01.wav', error: 'kick 01.wav could not be found.' });
+  page.settle();
+  assert.match(page.toasts.at(-1).message, /kick 01\.wav/);
+  assert.doesNotMatch(page.toasts.at(-1).message, /Samples\\/);
+  console.log('PASS a Windows path is named by its file');
 }
