@@ -10,6 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export SUPERTRACKER_AUDIO_DEVICE="${SUPERTRACKER_AUDIO_DEVICE:-null}"
 TARGET="${CARGO_TARGET_DIR:-$PWD/target}"
+# Executables end in .exe on Windows (Git Bash, MSYS2 or Cygwin).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe ;; *) EXE= ;; esac
 WHAT="${1:-all}"
 # The Playwright version the browser test is run with (also in docs/TESTING.md and the CI workflow).
 PLAYWRIGHT_VERSION=1.65.1
@@ -68,7 +70,7 @@ e2e() {
   # The host looks for the plug-in container next to its own executable; the test loads the CLAP test plug-in.
   # Both are built here so the test never runs against older ones.
   CARGO_TARGET_DIR="$TARGET" cargo build --manifest-path crates/plugin-host/Cargo.toml -p stpc-container -p stpc-clap-test-plugin || return 1
-  SUPERTRACKER_BIN="$TARGET/debug/supertracker" node tests/host_e2e/run.js
+  SUPERTRACKER_BIN="$TARGET/debug/supertracker$EXE" node tests/host_e2e/run.js
 }
 case "$WHAT" in
   rust) rust ;;

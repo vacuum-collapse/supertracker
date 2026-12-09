@@ -14,10 +14,13 @@ const { chromium } = require('playwright');
 const repository = path.join(__dirname, '../..');
 const NOTE = { note: 64, instrument: 0, velocity: 97 };
 
+/** The ending of executables on this system. */
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
 function executable() {
   const candidates = [process.argv[2], process.env.SUPERTRACKER_BIN,
-    process.env.CARGO_TARGET_DIR && path.join(process.env.CARGO_TARGET_DIR, 'debug/supertracker'),
-    path.join(repository, 'target/debug/supertracker'), path.join(repository, 'target/release/supertracker')].filter(Boolean);
+    process.env.CARGO_TARGET_DIR && path.join(process.env.CARGO_TARGET_DIR, 'debug/supertracker' + EXE),
+    path.join(repository, 'target/debug/supertracker' + EXE), path.join(repository, 'target/release/supertracker' + EXE)].filter(Boolean);
   const found = candidates.find(candidate => fs.existsSync(candidate));
   if (!found) throw new Error('Build the host first (cargo build -p st-app) or pass the path to supertracker. Looked in:\n  ' + candidates.join('\n  '));
   return found;
@@ -141,8 +144,9 @@ const GAIN = 'clap:org.supertracker.test.gain';
 /** The plug-in container and the CLAP test plug-in of crates/plugin-host next to the host executable (the place the
     host looks for its container), built there when missing; the plug-in is installed into `<folder>/Plug-Ins`. */
 function installTestPlugin(bin, folder) {
-  const build = path.dirname(bin), library = path.join(build, process.platform === 'darwin' ? 'libstpc_clap_test_plugin.dylib' : 'libstpc_clap_test_plugin.so');
-  if (!fs.existsSync(path.join(build, 'supertracker-plugin-container')) || !fs.existsSync(library)) {
+  const libraryName = { darwin: 'libstpc_clap_test_plugin.dylib', win32: 'stpc_clap_test_plugin.dll' }[process.platform] || 'libstpc_clap_test_plugin.so';
+  const build = path.dirname(bin), library = path.join(build, libraryName);
+  if (!fs.existsSync(path.join(build, 'supertracker-plugin-container' + EXE)) || !fs.existsSync(library)) {
     const built = spawnSync('cargo', ['build', '--manifest-path', path.join(repository, 'crates/plugin-host/Cargo.toml'), '-p', 'stpc-container', '-p', 'stpc-clap-test-plugin',
       ...(path.basename(build) === 'release' ? ['--release'] : [])], { env: { ...process.env, CARGO_TARGET_DIR: path.dirname(build) }, encoding: 'utf8', timeout: 900000 });
     if (built.status !== 0 || !fs.existsSync(library)) throw new Error('The plug-in container and its test plug-in could not be built next to ' + bin + ':\n' + built.stderr);
@@ -593,7 +597,10 @@ async function main() {
     host = null;
 
     // ---- Termination signals end the host through the same shutdown as Quit ---------------------
-    for (const [signal, number] of [['SIGTERM', 15], ['SIGINT', 2], ['SIGHUP', 1]]) {
+    // Windows has no signals (Node can only end a process there by force); its console events take
+    // their place, and crates/st-app/tests/console_events.rs sends them to the host instead.
+    if (process.platform === 'win32') console.log('SKIP termination signals: Windows has none (see crates/st-app/tests/console_events.rs)');
+    else for (const [signal, number] of [['SIGTERM', 15], ['SIGINT', 2], ['SIGHUP', 1]]) {
       ({ host } = await startHost(bin, folder));
       const socket = JSON.parse(ctl(bin, folder, 'app.ping').stdout).socket;
       assert.ok(fs.existsSync(socket), 'the control socket is open: ' + socket);
@@ -607,7 +614,7 @@ async function main() {
       assert.equal(ctl(bin, folder, 'app.ping').status, 1, 'no client reaches a host that has ended');
       host = null;
     }
-    pass('SIGTERM, SIGINT and SIGHUP end the host with its services shut down (control socket removed, recovery copy written)');
+    if (process.platform !== 'win32') pass('SIGTERM, SIGINT and SIGHUP end the host with its services shut down (control socket removed, recovery copy written)');
     console.log(`\n${passed} checks passed.`);
   } finally {
     await browser?.close();

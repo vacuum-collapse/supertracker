@@ -884,29 +884,85 @@ pub fn discover_registrations(preference_directories: &[PathBuf], service_center
             let name = entry.file_name().to_string_lossy().into_owned();
             let Some(key) = name.strip_prefix("com.native-instruments.").and_then(|rest| rest.strip_suffix(".plist")) else { continue };
             let Some(path) = read_bounded(&entry.path(), 1_048_575).and_then(|data| plist_string(&data, "ContentDir")).and_then(|content| posix_path(&content, boot_volume)) else { continue };
-            let (mut product, mut company, mut effect) = (key.to_string(), String::new(), None);
-            if let Some(xml) = read_bounded(&service_center.join(format!("{key}.xml")), 4 * 1024 * 1024).and_then(|data| String::from_utf8(data).ok()) {
-                product = xml_value(&xml, "Name").unwrap_or_else(|| key.to_string());
-                company = xml_value(&xml, "Company").unwrap_or_default();
-                if let Some(at) = xml.find("<PluginID fx=\"") {
-                    let rest = &xml[at + 14..];
-                    effect = if rest.starts_with("true\"") { Some(true) } else if rest.starts_with("false\"") { Some(false) } else { None };
-                }
-            }
-            if company.is_empty() && product == key {
-                if let Some((prefix, _)) = key.split_once('-') {
-                    company = prefix.to_string();
-                }
-            }
-            let content_dir = normalized(&path);
-            result.insert(content_dir.clone(), Registration { name: product, company, content_dir, effect });
+            let registration = registration(key, &path, service_center);
+            result.insert(registration.content_dir.clone(), registration);
         }
     }
     result.into_values().collect()
 }
 
-/// The registrations of the products installed on this machine. Empty where the platform has
-/// no such registry this crate reads (everything but macOS).
+/// The registration of product `key` whose content is in `path`, with what the Service Center
+/// XML in `service_center` says about it.
+fn registration(key: &str, path: &str, service_center: &Path) -> Registration {
+    let (mut product, mut company, mut effect) = (key.to_string(), String::new(), None);
+    if let Some(xml) = read_bounded(&service_center.join(format!("{key}.xml")), 4 * 1024 * 1024).and_then(|data| String::from_utf8(data).ok()) {
+        product = xml_value(&xml, "Name").unwrap_or_else(|| key.to_string());
+        company = xml_value(&xml, "Company").unwrap_or_default();
+        if let Some(at) = xml.find("<PluginID fx=\"") {
+            let rest = &xml[at + 14..];
+            effect = if rest.starts_with("true\"") { Some(true) } else if rest.starts_with("false\"") { Some(false) } else { None };
+        }
+    }
+    if company.is_empty() && product == key {
+        if let Some((prefix, _)) = key.split_once('-') {
+            company = prefix.to_string();
+        }
+    }
+    Registration { name: product, company, content_dir: normalized(path), effect }
+}
+
+/// Product registrations from (product key, content folder) pairs, as the Windows registry has
+/// them under `HKEY_LOCAL_MACHINE\SOFTWARE\Native Instruments\<Product>` (`ContentDir`), with the
+/// Service Center XML files in `service_center`. Products without a content folder are left out.
+pub fn registrations_from(products: impl IntoIterator<Item = (String, String)>, service_center: &Path) -> Vec<Registration> {
+    let mut result: BTreeMap<String, Registration> = BTreeMap::new();
+    for (key, content) in products {
+        let content = content.trim();
+        if content.is_empty() {
+            continue;
+        }
+        let registration = registration(&key, content, service_center);
+        result.insert(registration.content_dir.clone(), registration);
+    }
+    result.into_values().collect()
+}
+
+/// The `ContentDir` of every product key under `HKEY_LOCAL_MACHINE\SOFTWARE\Native Instruments`.
+#[cfg(windows)]
+fn windows_products() -> Vec<(String, String)> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ};
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let mut products = Vec::new();
+    // SAFETY: registry calls on a key this function opens and closes; every buffer is passed
+    // with its size in the unit the call expects.
+    unsafe {
+        let mut root: HKEY = std::ptr::null_mut();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide("SOFTWARE\\Native Instruments").as_ptr(), 0, KEY_READ, &mut root) != 0 {
+            return products;
+        }
+        for index in 0..4096u32 {
+            let mut name = [0u16; 256];
+            let mut length = name.len() as u32;
+            let status = RegEnumKeyExW(root, index, name.as_mut_ptr(), &mut length, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            if status != 0 {
+                break;
+            }
+            let key = String::from_utf16_lossy(&name[..length as usize]);
+            let mut value = vec![0u16; 1024];
+            let mut bytes = (value.len() * 2) as u32;
+            let read = RegGetValueW(root, name.as_ptr(), wide("ContentDir").as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), value.as_mut_ptr().cast(), &mut bytes);
+            if read == 0 {
+                let characters = (bytes as usize / 2).saturating_sub(1).min(value.len());
+                products.push((key, String::from_utf16_lossy(&value[..characters])));
+            }
+        }
+        RegCloseKey(root);
+    }
+    products
+}
+
+/// The registrations of the products installed on this machine: the preference files on macOS,
+/// the registry on Windows. Empty elsewhere (Native Instruments products do not exist there).
 pub fn system_registrations() -> Vec<Registration> {
     #[cfg(target_os = "macos")]
     {
@@ -921,7 +977,12 @@ pub fn system_registrations() -> Vec<Registration> {
             .unwrap_or_else(|| "Macintosh HD".to_string());
         discover_registrations(&directories, Path::new("/Library/Application Support/Native Instruments/Service Center"), &boot_volume)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let common = std::env::var_os("CommonProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Program Files\\Common Files"));
+        registrations_from(windows_products(), &common.join("Native Instruments").join("Service Center"))
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         Vec::new()
     }

@@ -7,7 +7,7 @@ use common::TempDir;
 use serde_json::{json, Value};
 use st_library::api::*;
 use st_library::kit::catalog::KitsBrowseResponse;
-use st_library::nks::catalog::{discover_registrations, plist_string, posix_path, Extra};
+use st_library::nks::catalog::{discover_registrations, plist_string, posix_path, registrations_from, Extra};
 use st_library::nks::fixtures::preset;
 use st_library::nks::{ArtMatch, NksArtwork, NksBrowseResponse, NksCatalog};
 use st_library::{Library, LibraryConfig};
@@ -370,6 +370,16 @@ fn product_registrations() {
     assert_eq!((deep.company.as_str(), deep.content_dir.clone(), deep.effect), ("Native Instruments", normalized("/Users/Shared/Deep Matter Library"), Some(false)));
     let arturia = registrations.iter().find(|registration| registration.name == "Arturia-DX7").unwrap();
     assert_eq!((arturia.company.as_str(), arturia.content_dir.clone(), arturia.effect), ("Arturia", normalized("/Volumes/Drive/A & B"), None), "without Service Center data the vendor is the key's prefix");
+
+    // The same from the Windows registry's (product, ContentDir) pairs: a product without a
+    // content folder is left out, and the Service Center XML is read the same way.
+    let content = temp.mkdir("Deep Matter Library");
+    let from_registry = registrations_from(
+        [("Deep Matter".to_string(), format!("{content}{}", std::path::MAIN_SEPARATOR)), ("Arturia-DX7".to_string(), String::new())],
+        &temp.join("Service Center"),
+    );
+    assert_eq!(from_registry.len(), 1);
+    assert_eq!((from_registry[0].name.as_str(), from_registry[0].company.as_str(), from_registry[0].content_dir.clone(), from_registry[0].effect), ("Deep Matter", "Native Instruments", normalized(&content), Some(false)));
 }
 
 

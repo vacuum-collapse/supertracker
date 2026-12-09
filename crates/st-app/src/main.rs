@@ -17,13 +17,21 @@
 //! However the host ends, its services are shut down ([`st_host::areas::services::Services::shutdown`]):
 //! the AI control socket is closed, hardware controllers are released, external MIDI instruments
 //! are silenced. That happens on Quit (both modes) and on
-//! SIGINT, SIGTERM and SIGHUP (`signals.rs`), which also write the recovery copy first.
+//! SIGINT, SIGTERM and SIGHUP (`signals.rs`), which also write the recovery copy first. On Windows
+//! the console events (Ctrl+C, Ctrl+Break, closing the console, logging off, shutting down) take
+//! their place (`windows.rs`).
+//!
+//! On Windows the executable is a windowed program: no console window opens with the window.
+//! The command-line modes print to the terminal they were started from, or to their pipes.
+
+// A windowed program on Windows (no console window); test harnesses keep their console.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
 mod cli;
 mod menus;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod native;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod screenshot;
 mod serve;
 #[cfg(unix)]
@@ -31,6 +39,8 @@ mod signals;
 mod ui;
 mod websocket;
 mod window;
+#[cfg(windows)]
+mod windows;
 
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
@@ -40,6 +50,11 @@ use std::time::Duration;
 use st_host::{install, Bridge, Dialogs, Host, HostOptions, NoDialogs, ScriptedDialogs};
 
 fn main() -> ExitCode {
+    // The command-line modes print; a windowed program started from a terminal has no handles.
+    #[cfg(windows)]
+    if std::env::args_os().skip(1).any(|argument| argument.to_str().is_some_and(|text| text.starts_with("--"))) {
+        windows::attach_parent_console();
+    }
     let options = match cli::parse(std::env::args_os().skip(1), |name| std::env::var_os(name)) {
         Ok(cli::Parsed::Run(options)) => options,
         Ok(cli::Parsed::Mcp) => return exit_code(st_host::areas::agent::run_mcp()),
@@ -96,7 +111,19 @@ pub(crate) fn watch_signals(host: &Arc<Host>) {
             host.services.shutdown();
         });
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        let host = host.clone();
+        windows::watch_console_events(move |number, event| {
+            eprintln!("supertracker: terminating on {event} (console event {number}).");
+            host.session.stop();
+            if let Err(error) = host.session.save_recovery() {
+                eprintln!("supertracker: the recovery copy could not be written: {error}");
+            }
+            host.services.shutdown();
+        });
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = host;
 }
 

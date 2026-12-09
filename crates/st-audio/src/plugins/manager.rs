@@ -1482,12 +1482,13 @@ pub fn automatable(info: &ParameterInfo) -> bool {
 }
 
 /// macOS 14 and later: the host application must yield activation to the container's
-/// process before that process can make its editor window key. A no-op elsewhere, and in a
-/// host without a window. The AppKit call (`-[NSApplication yieldActivationToApplication:]`)
-/// is made by the window layer, which installs it with [`set_activation_yielder`]; it has not
-/// run on a Mac yet.
+/// process before that process can make its editor window key. Windows: the foreground process
+/// must allow the container to take the foreground (`AllowSetForegroundWindow`). A no-op
+/// elsewhere, and in a host without a window. The platform call
+/// (`-[NSApplication yieldActivationToApplication:]`, `AllowSetForegroundWindow`) is made by the
+/// window layer, which installs it with [`set_activation_yielder`].
 pub fn yield_activation(_container_pid: u32) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         // st-app registers the AppKit call (see `set_activation_yielder`).
         if let Some(yielder) = ACTIVATION_YIELDER.get() {
@@ -1499,7 +1500,7 @@ pub fn yield_activation(_container_pid: u32) {
 type Yielder = Box<dyn Fn(u32) + Send + Sync>;
 static ACTIVATION_YIELDER: std::sync::OnceLock<Yielder> = std::sync::OnceLock::new();
 
-/// Installs what [`yield_activation`] calls (the window layer, on macOS).
+/// Installs what [`yield_activation`] calls (the window layer, on macOS and Windows).
 pub fn set_activation_yielder(yielder: Yielder) {
     let _ = ACTIVATION_YIELDER.set(yielder);
 }

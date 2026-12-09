@@ -10,29 +10,35 @@
 //! AI clients get their screenshots from here too: the request arrives as an event of the loop and
 //! the web view takes the picture (`screenshot.rs`).
 //!
-//! Implemented for macOS and Linux (GTK). The macOS-only parts are type-checked from Linux and have
-//! not run on a Mac yet; docs/HOST.md lists what was exercised.
+//! Implemented for macOS, Linux (GTK) and Windows (WebView2; the menu bar is in the window, and
+//! the interface is served from `https://supertracker.localhost/`, the form WebView2 gives a custom
+//! scheme). The macOS-only parts are type-checked from Linux and have not run on a Mac yet;
+//! docs/HOST.md lists what was exercised.
+//!
+//! On Windows a second start of the executable for the same support folder hands its project
+//! file to this window and exits (`windows.rs`), as a project opened from Finder reaches the open
+//! window on macOS.
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn run(_: &crate::cli::Options) -> Result<(), String> {
-    Err("The window is implemented for macOS and Linux. On this system, run with --serve and open the printed address in a browser.".to_string())
+    Err("The window is implemented for macOS, Linux and Windows. On this system, run with --serve and open the printed address in a browser.".to_string())
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use desktop::run;
 
 /// What the window shows before the page has drawn, and behind anything the page leaves
 /// transparent: red, green, blue, alpha.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub const BACKGROUND: (u8, u8, u8, u8) = (14, 17, 22, 255);
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod desktop {
     use std::borrow::Cow;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     use std::sync::mpsc;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -54,9 +60,13 @@ mod desktop {
     use super::BACKGROUND;
     use crate::{native, screenshot, serve};
 
-    /// The interface is loaded from `supertracker://localhost/…`, served from the interface folder.
+    /// The interface is loaded from `supertracker://localhost/…` (WebView2:
+    /// `https://supertracker.localhost/…`), served from the interface folder.
     const SCHEME: &str = "supertracker";
+    #[cfg(not(windows))]
     const START_URL: &str = "supertracker://localhost/index.html";
+    #[cfg(windows)]
+    const START_URL: &str = "https://supertracker.localhost/index.html";
     const QUIT_ID: &str = "app:quit";
     const CONTEXT_ID: &str = "context:";
     /// An interface that has not reacted to the quit question after this long is treated as hung.
@@ -72,8 +82,12 @@ mod desktop {
         ShowContextMenu(ContextMenuPayload, Reply<ContextMenuResult>),
         /// The context menu with this serial closed; a choice, if any, was posted before this.
         ContextMenuClosed(u64),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         ChooseFile(FileDialog, mpsc::Sender<Option<PathBuf>>),
+        /// Another start of the executable handed over a project file to open, or nothing (the
+        /// window comes forward).
+        #[cfg(windows)]
+        HandOver(Option<PathBuf>),
         Quit(QuitProgress),
         #[cfg(target_os = "macos")]
         TitleBar { double_click: bool },
@@ -164,7 +178,7 @@ mod desktop {
             Ok(native::choose_file(dialog))
         }
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         fn choose(&self, dialog: &FileDialog) -> st_host::Result<Option<PathBuf>> {
             let (answer, chosen) = mpsc::channel();
             if !self.poster.post(UserEvent::ChooseFile(dialog.clone(), answer)) {
@@ -187,6 +201,18 @@ mod desktop {
     pub fn run(options: &Options) -> Result<(), String> {
         let interface = crate::ui::locate(options.ui.as_deref())?;
         let support = st_host::support_dir().map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        {
+            // One window per support folder: a window that is open already takes the project.
+            let project = options.open.as_ref().map(|project| std::path::absolute(project).unwrap_or_else(|_| project.clone()));
+            if crate::windows::hand_over(&support, project.as_deref()) {
+                return Ok(());
+            }
+            if let Some(message) = crate::windows::missing_webview2() {
+                crate::windows::alert("SuperTracker needs WebView2", &message);
+                return Err(message);
+            }
+        }
 
         let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
         let poster = Arc::new(Poster(Mutex::new(event_loop.create_proxy())));
@@ -202,7 +228,7 @@ mod desktop {
         let dialogs: Arc<dyn Dialogs> = crate::scripted_dialogs(options).unwrap_or_else(|| Arc::new(NativeDialogs { poster: poster.clone() }));
         let mut bridge = Bridge::builder();
         // On the main thread: the MIDI service is created here (CoreMIDI wants that).
-        let host = Arc::new(install(&mut bridge, HostOptions::new(support, dialogs)).map_err(|error| error.to_string())?);
+        let host = Arc::new(install(&mut bridge, HostOptions::new(support.clone(), dialogs)).map_err(|error| error.to_string())?);
         // A profile's first launch shows the welcome panel.
         let _ = host.settings.greet_new_profile();
         crate::watch_signals(&host);
@@ -234,6 +260,23 @@ mod desktop {
                 }
             }));
         }
+        #[cfg(windows)]
+        {
+            // A plug-in container's editor window may come to the front (Windows lets only the
+            // foreground process allow that).
+            st_host::areas::plugins::set_activation_yielder(Box::new(crate::windows::allow_foreground));
+        }
+        #[cfg(windows)]
+        let _hand_overs = {
+            let poster = poster.clone();
+            crate::windows::HandOvers::listen(&support, move |project| {
+                poster.post(UserEvent::HandOver(project));
+            })
+            .inspect_err(|error| eprintln!("supertracker: later starts cannot hand their files to this window: {error}"))
+            .ok()
+        };
+        #[cfg(not(windows))]
+        let _ = &support;
         if let Some(agent) = &host.services.agent {
             // AI clients ask for screenshots on a thread of the control server; the web view takes
             // them on this one. A loop that is busy for too long costs the client an error.
@@ -275,6 +318,12 @@ mod desktop {
         let menu_bar = build_menu_bar()?;
         #[cfg(target_os = "macos")]
         menu_bar.init_for_nsapp();
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowExtWindows;
+            // SAFETY: the window's own handle, valid while the window lives (as long as the loop).
+            unsafe { menu_bar.init_for_hwnd(window.hwnd()) }.map_err(|error| format!("The menu bar could not be created: {error}."))?;
+        }
         #[cfg(target_os = "linux")]
         {
             use tao::platform::unix::WindowExtUnix;
@@ -316,14 +365,20 @@ mod desktop {
                 }
             })
             // The page never navigates away; links open in the browser through `app.external`.
-            .with_navigation_handler(|url| url.starts_with("supertracker:") || url == "about:blank")
+            .with_navigation_handler(|url| url.starts_with("supertracker:") || url.starts_with("https://supertracker.localhost/") || url == "about:blank")
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_back_forward_navigation_gestures(false)
             .with_hotkeys_zoom(false)
             .with_accept_first_mouse(true)
             .with_background_color(BACKGROUND)
             .with_devtools(true);
-        #[cfg(target_os = "macos")]
+        #[cfg(windows)]
+        let web_view_builder = {
+            use wry::WebViewBuilderExtWindows;
+            // https: the page is a secure context, as it is under the custom scheme elsewhere.
+            web_view_builder.with_https_scheme(true)
+        };
+        #[cfg(any(target_os = "macos", windows))]
         let web_view = web_view_builder.build(&window);
         #[cfg(target_os = "linux")]
         let web_view = {
@@ -333,6 +388,10 @@ mod desktop {
             web_view_builder.build_gtk(container)
         };
         let web_view = web_view.map_err(|error| format!("The interface could not be shown: {error}."))?;
+        // WebView2 keeps the keyboard to itself: the menu's Ctrl+Q is taken from it here (the
+        // page owns the other shortcuts, as in a browser).
+        #[cfg(windows)]
+        quit_on_ctrl_q(&web_view, poster.clone());
         // The interface is attached: AI control may listen.
         host.services.start_agent();
 
@@ -385,6 +444,18 @@ mod desktop {
                     use gtk::prelude::Cast;
                     let _ = answer.send(native::choose_file(&dialog, window.gtk_window().upcast_ref()));
                 }
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::ChooseFile(dialog, answer)) => {
+                    let _ = answer.send(native::choose_file(&dialog, &window));
+                }
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::HandOver(project)) => {
+                    if let Some(path) = project.filter(|path| is_project_file(path)) {
+                        host.session.request_open(path);
+                    }
+                    window.set_minimized(false);
+                    window.set_focus();
+                }
                 Event::UserEvent(UserEvent::Quit(progress)) => match progress {
                     QuitProgress::Deciding | QuitProgress::Stay(_) => quit_deadline = None,
                     QuitProgress::Proceed => finish = true,
@@ -406,6 +477,11 @@ mod desktop {
                 Event::UserEvent(UserEvent::Screenshot(request)) => screenshot::take(&web_view, request),
                 #[cfg(target_os = "macos")]
                 Event::UserEvent(UserEvent::Screenshot(request)) => screenshot::take(&web_view, window.scale_factor(), request),
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::Screenshot(request)) => {
+                    let logical: LogicalSize<f64> = window.inner_size().to_logical(window.scale_factor());
+                    screenshot::take(&web_view, logical.width, request)
+                }
                 Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => begin_quit(&host.lifecycle, &mut quit_deadline, &mut finish),
                 Event::WindowEvent { event: WindowEvent::Resized(size), .. } => remember_size(&window, size, &mut frame),
                 Event::WindowEvent { event: WindowEvent::Moved(position), .. } => {
@@ -444,6 +520,8 @@ mod desktop {
                     );
                     #[cfg(target_os = "macos")]
                     let quit_anyway = native::confirm(title, detail, "Quit Anyway", "Keep Working");
+                    #[cfg(windows)]
+                    let quit_anyway = native::confirm(title, detail, "Quit Anyway", "Keep Working", &window);
                     #[cfg(target_os = "linux")]
                     let quit_anyway = {
                         use tao::platform::unix::WindowExtUnix;
@@ -495,6 +573,37 @@ mod desktop {
                 None => ControlFlow::Wait,
             };
         });
+    }
+
+    /// Ctrl+Q (without Shift or Alt) in the web view chooses Quit.
+    #[cfg(windows)]
+    fn quit_on_ctrl_q(web_view: &wry::WebView, poster: Arc<Poster>) {
+        use webview2_com::AcceleratorKeyPressedEventHandler;
+        use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN};
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+        use wry::WebViewExtWindows;
+
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, arguments| {
+            let Some(arguments) = arguments else { return Ok(()) };
+            let (mut kind, mut key) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32);
+            // SAFETY: COM calls on the event's arguments with places for their results;
+            // GetKeyState has no preconditions.
+            unsafe {
+                arguments.KeyEventKind(&mut kind)?;
+                arguments.VirtualKey(&mut key)?;
+                let down = |code: u16| GetKeyState(i32::from(code)) < 0;
+                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && key == u32::from(b'Q') && down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU) {
+                    arguments.SetHandled(true)?;
+                    poster.post(UserEvent::Menu(QUIT_ID.to_string()));
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: registers the handler on this window's web view controller, which keeps it.
+        if let Err(error) = unsafe { web_view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
+            eprintln!("supertracker: Ctrl+Q is not available: {error}");
+        }
     }
 
     /// The window was asked to close, or Quit was chosen.
@@ -654,6 +763,13 @@ mod desktop {
             use tao::platform::unix::WindowExtUnix;
             let window: &gtk::Window = window.gtk_window().upcast_ref();
             menu.show_context_menu_for_gtk_window(window, Some(position));
+        }
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowExtWindows;
+            // SAFETY: the window's own handle, valid for the duration of the call. The choice is
+            // dispatched (as a menu event) before the call returns.
+            unsafe { menu.show_context_menu_for_hwnd(window.hwnd(), Some(position)) };
         }
         poster.post(UserEvent::ContextMenuClosed(serial));
         Ok((menu, ids))

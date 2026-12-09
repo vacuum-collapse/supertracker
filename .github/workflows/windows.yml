@@ -80,6 +80,24 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/test.sh e2e
 
+      # The package, as the Linux build is packaged: the executables, the interface, the licence
+      # and the notices in one folder (scripts/build.sh), zipped.
+      - name: Build the package
+        if: ${{ !cancelled() }}
+        run: scripts/build.sh release
+
+      - name: Package (zip)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Compress-Archive -Path build/supertracker -DestinationPath SuperTracker-windows-x86_64-untested.zip
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: SuperTracker-windows-x86_64-untested
+          path: SuperTracker-windows-x86_64-untested.zip
+          if-no-files-found: error
+
       - name: Keep the logs of failed interface tests
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
