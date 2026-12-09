@@ -1,8 +1,9 @@
 //! Windows: console events end the host the way termination signals do on Unix (the browser
 //! test checks the signals there; Node cannot send a console event to one process). Ctrl+Break
 //! is sent to `supertracker --serve` in a process group of its own, on a console the test shares
-//! with it: the services are shut down (the control pipe is gone), the recovery copy is written,
-//! and the exit status is 128 + 21.
+//! with it: the services are shut down (the control pipe is gone), the session ends in order
+//! (the recovery copy is written and the support folder's `Running` marker of an unfinished run
+//! is removed), and the exit status is 128 + 21.
 #![cfg(windows)]
 
 use std::io::{BufRead, BufReader, Read};
@@ -52,8 +53,9 @@ fn ctrl_break_ends_the_host_with_its_services_shut_down() {
         assert!(Instant::now() < deadline, "AI control does not answer");
         std::thread::sleep(Duration::from_millis(100));
     }
-    let recovery = support.join("Recovery.supertracker");
-    let _ = std::fs::remove_file(&recovery);
+    // Present while the host runs; an orderly end (the recovery copy) removes it.
+    let running = support.join("Running");
+    assert!(running.is_file(), "the host marks its run");
 
     // SAFETY: sends Ctrl+Break to the host's process group on the console both are attached to.
     let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, host.id()) };
@@ -73,7 +75,7 @@ fn ctrl_break_ends_the_host_with_its_services_shut_down() {
     host.stderr.take().unwrap().read_to_string(&mut log).unwrap();
     assert_eq!(status.code(), Some(128 + 21), "{log}");
     assert!(log.contains("terminating on Ctrl+Break (console event 21)."), "{log}");
-    assert!(recovery.is_file(), "the recovery copy is written first: {log}");
+    assert!(!running.exists(), "the run ended in order, through the recovery copy: {log}");
     assert_eq!(ping(&support), Some(1), "no client reaches a host that has ended");
     let _ = std::fs::remove_dir_all(&folder);
 }

@@ -822,7 +822,9 @@ fn a_crash_inside_a_plug_in_leaves_the_song_playing_and_restore_brings_it_back_w
     assert_bits(&after, |i| reference[4096 + i], "the insert passes through");
     wait_until("the loss to be reported", || events.lock().unwrap().iter().any(|event| matches!(event, PluginEvent::Lost { key, .. } if key == "fx")));
     let lost = events.lock().unwrap().iter().find_map(|event| if let PluginEvent::Lost { reason, .. } = event { Some(reason.clone()) } else { None }).unwrap();
-    assert!(lost.contains("crashed") && lost.contains("signal 6"), "{lost}");
+    // An abort: SIGABRT on Unix, the fast-fail exception on Windows.
+    let abort = if cfg!(windows) { "exception 0xC0000409" } else { "signal 6" };
+    assert!(lost.contains("crashed") && lost.contains(abort), "{lost}");
     let status = inserts(&engine);
     assert_eq!((status[0]["available"].clone(), status[0]["lost"].clone()), (json!(false), json!(true)));
     assert_eq!(status[1]["available"], true, "the other container is unaffected");
@@ -869,6 +871,10 @@ fn a_plug_in_that_cannot_be_loaded_passes_through_and_one_that_keeps_crashing_is
         std::fs::copy(&artifacts().vst3_library, binaries.join("CrashOnLoad")).unwrap();
         let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\n<key>CFBundleExecutable</key><string>CrashOnLoad</string>\n<key>CFBundleIdentifier</key><string>org.supertracker.tests.crash-on-load</string>\n<key>CFBundlePackageType</key><string>BNDL</string>\n</dict></plist>\n";
         std::fs::write(crashing.join("Contents").join("Info.plist"), plist).unwrap();
+    } else if cfg!(windows) {
+        let binaries = crashing.join("Contents").join(format!("{}-win", std::env::consts::ARCH));
+        std::fs::create_dir_all(&binaries).unwrap();
+        std::fs::copy(&artifacts().vst3_library, binaries.join("CrashOnLoad.vst3")).unwrap();
     } else {
         let binaries = crashing.join("Contents").join(format!("{}-linux", std::env::consts::ARCH));
         std::fs::create_dir_all(&binaries).unwrap();

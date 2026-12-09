@@ -343,10 +343,22 @@ mod windows {
         }
     }
 
+    /// `path` for the wide-character file functions: a long path (export staging folders nest
+    /// deeply) gets the `\\?\` form, which the functions need beyond 260 characters, as the
+    /// standard library does for its own calls.
     fn wide(path: &Path) -> io::Result<Vec<u16>> {
         let mut text: Vec<u16> = path.as_os_str().encode_wide().collect();
         if text.contains(&0) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "name contains a NUL character"));
+        }
+        let backslash = u16::from(b'\\');
+        if text.len() >= 248 && !text.starts_with(&[backslash, backslash]) {
+            // The full path with \ separators and without . and .., which the \\?\ form takes
+            // literally.
+            let full: Vec<u16> = std::path::absolute(path)?.as_os_str().encode_wide().map(|unit| if unit == u16::from(b'/') { backslash } else { unit }).collect();
+            let prefix: &str = if full.starts_with(&[backslash, backslash]) { "\\\\?\\UNC" } else { "\\\\?\\" };
+            let rest = if full.starts_with(&[backslash, backslash]) { &full[1..] } else { &full[..] };
+            text = prefix.encode_utf16().chain(rest.iter().copied()).collect();
         }
         text.push(0);
         Ok(text)

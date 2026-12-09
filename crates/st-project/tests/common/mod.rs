@@ -58,7 +58,8 @@ impl TempDir {
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).expect("temporary folder");
         // Tests compare against canonical paths (macOS's /var is a link to /private/var).
-        TempDir(std::fs::canonicalize(&path).expect("canonical temporary folder"))
+        // In the form relinking reports paths (on Windows without the \\?\ prefix).
+        TempDir(st_project::media::plain(std::fs::canonicalize(&path).expect("canonical temporary folder")))
     }
     pub fn path(&self) -> &Path {
         &self.0

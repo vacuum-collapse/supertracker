@@ -11,7 +11,8 @@ impl TempDir {
         let path = std::env::temp_dir().join(format!("st-library-{label}-{}-{}", std::process::id(), st_library::util::unique_id()));
         std::fs::create_dir_all(&path).unwrap();
         // Tests compare path text: use the canonical spelling (macOS /tmp is a link).
-        TempDir(std::fs::canonicalize(&path).unwrap())
+        // Canonical, in the form the library reports paths (on Windows without the \\?\ prefix).
+        TempDir(st_project::media::plain(std::fs::canonicalize(&path).unwrap()))
     }
     pub fn path(&self) -> &Path {
         &self.0

@@ -784,6 +784,8 @@ struct Desired<'a> {
 
 fn crash_text(reason: &ExitReason) -> String {
     match reason {
+        // Windows reports the exception code a process ended with (0xC0000409 for an abort).
+        ExitReason::Crashed { signal } if cfg!(windows) => format!("its plug-in process crashed (exception {:#010X})", *signal as u32),
         ExitReason::Crashed { signal } => format!("its plug-in process crashed (signal {signal})"),
         ExitReason::Exited { code } => format!("its plug-in process exited (code {code})"),
         ExitReason::Hung => "it stopped answering and its plug-in process was ended".to_string(),

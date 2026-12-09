@@ -62,8 +62,10 @@ impl Fixture {
         Self::in_folder(folder, extra)
     }
 
+    /// `name` ("a/b.wav") in the test's folder, written as the system writes paths (on Windows
+    /// with \ throughout).
     fn file(&self, name: &str) -> PathBuf {
-        self.folder.path().join(name)
+        self.folder.path().join(name).components().collect()
     }
 }
 

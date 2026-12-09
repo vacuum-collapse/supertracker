@@ -423,3 +423,22 @@ fn a_whole_export_with_real_audio_goes_through_the_transaction() {
     }
     std::fs::remove_dir_all(&folder).ok();
 }
+
+/// Staging folders nest a few levels below the destination; deep below a long folder the paths
+/// pass 260 characters, which Windows' file functions only take in their long form.
+#[test]
+fn an_export_deep_in_long_folder_names_is_published() {
+    let folder = fixture_root("deep");
+    let deep = folder.join("a".repeat(60)).join("b".repeat(60)).join("c".repeat(60)).join("d".repeat(60));
+    std::fs::create_dir_all(&deep).unwrap();
+    let target = deep.join("out.wav");
+    assert!(target.as_os_str().len() > 260, "{}", target.as_os_str().len());
+    let mut tx = ExportTransaction::new(&target, ExportKind::File).unwrap();
+    let entry = tx.register("one.wav").unwrap();
+    bytes("ready", &entry.delivery_path);
+    assert_eq!(tx.publish().unwrap(), vec![target.clone()]);
+    assert_eq!(content(&target), "ready");
+    staging_gone(&tx);
+    no_staging_in(&deep);
+    std::fs::remove_dir_all(&folder).ok();
+}
