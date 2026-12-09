@@ -29,6 +29,8 @@ Usage: supertracker [options] [project.supertracker]
                            --make-default also makes it the default for new projects. Both paths
                            are absolute; --support writes to that folder instead of the support
                            folder.
+  --register-file-type     Windows: open .supertracker files with this executable (double-click,
+                           Open with), for this user only. --unregister-file-type undoes it.
   --help, --version
 
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
@@ -57,6 +59,8 @@ pub enum Parsed {
     Control(Vec<String>),
     /// `--install-hardware-template <descriptors.json> [--make-default] [--support <folder>]`.
     InstallHardwareTemplate { descriptors: PathBuf, support: Option<PathBuf>, make_default: bool },
+    /// `--register-file-type` (true) or `--unregister-file-type` (false).
+    FileType(bool),
     Help,
     Version,
 }
@@ -79,6 +83,8 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>, environment: impl Fn
             "--help" => return Ok(Parsed::Help),
             "--version" => return Ok(Parsed::Version),
             "--mcp" => return Ok(Parsed::Mcp),
+            "--register-file-type" => return Ok(Parsed::FileType(true)),
+            "--unregister-file-type" => return Ok(Parsed::FileType(false)),
             // Everything after --ctl belongs to the call (the JSON may start with anything).
             "--ctl" => return Ok(Parsed::Control(arguments.by_ref().map(|argument| argument.to_string_lossy().into_owned()).collect())),
             "--install-hardware-template" => template.0 = Some(value("a descriptors file")?),
@@ -145,6 +151,8 @@ mod tests {
         );
         // Without a method, the control client itself explains the usage.
         assert_eq!(run(&["--ctl"]), Ok(Parsed::Control(Vec::new())));
+        assert_eq!(run(&["--register-file-type"]), Ok(Parsed::FileType(true)));
+        assert_eq!(run(&["--unregister-file-type"]), Ok(Parsed::FileType(false)));
         assert_eq!(run(&["--ctl", "help", "--version"]), Ok(Parsed::Control(vec!["help".to_string(), "--version".to_string()])), "what follows --ctl is the call");
         assert_eq!(
             run(&["--install-hardware-template", "/d.json", "--support", "/private"]),

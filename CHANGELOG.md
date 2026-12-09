@@ -1,5 +1,22 @@
 # Release notes
 
+## Unreleased
+
+### Added
+
+- **Windows (x86-64, Windows 10 and 11).** SuperTracker builds and runs on Windows with the features it has on
+  macOS and Linux. The window is a WebView2 window with its menu bar in the window, and the keys are the Linux
+  ones (Ctrl where macOS has Cmd). Audio goes through WASAPI, MIDI through the Windows MIDI API, and plug-ins
+  (VST3 and CLAP) run in container processes as on the other systems. Settings, recovery copies and the library
+  live in `%APPDATA%\SuperTracker`. AI control (`--mcp`, `--ctl`) goes through a local named pipe that only your
+  user can open. The Polyend Tracker is found by its USB ids and talks over its COM port. A second start hands
+  its project file to the open window, so "Open with" and double-clicked projects reach it;
+  `supertracker.exe --register-file-type` makes `.supertracker` files open with it for your user. Ctrl+C and
+  Ctrl+Break end `--serve` the way termination signals do elsewhere. A missing WebView2 Runtime is reported
+  with where to get it. Every push to a Windows branch builds the app and runs all the automated tests on a
+  Windows machine; the Windows app has not been used by hand yet. The build is the zip
+  `SuperTracker-windows-x86_64-untested`.
+
 ## 0.3.0 — December 2026
 
 Step effects hold until the next note, eleven new step effects, and two things for the Polyend Tracker: importing

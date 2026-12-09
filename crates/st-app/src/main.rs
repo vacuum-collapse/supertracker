@@ -60,6 +60,7 @@ fn main() -> ExitCode {
         Ok(cli::Parsed::Mcp) => return exit_code(st_host::areas::agent::run_mcp()),
         Ok(cli::Parsed::Control(arguments)) => return exit_code(st_host::areas::agent::run_control(&arguments, std::io::stdout(), std::io::stderr())),
         Ok(cli::Parsed::InstallHardwareTemplate { descriptors, support, make_default }) => return exit_code(st_host::hardware_template::install(&descriptors, support.as_deref(), make_default)),
+        Ok(cli::Parsed::FileType(register)) => return file_type(register),
         Ok(cli::Parsed::Help) => {
             println!("{}", cli::USAGE);
             return ExitCode::SUCCESS;
@@ -83,6 +84,27 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("supertracker: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `--register-file-type` and `--unregister-file-type`.
+fn file_type(register: bool) -> ExitCode {
+    #[cfg(windows)]
+    let outcome = if register { windows::register_file_type() } else { windows::unregister_file_type() };
+    #[cfg(not(windows))]
+    let outcome: Result<String, String> = {
+        let _ = register;
+        Err("Project files are registered on Windows only; macOS and Linux take the file types from the application's package.".to_string())
+    };
+    match outcome {
+        Ok(message) => {
+            println!("{message}");
+            ExitCode::SUCCESS
+        }
         Err(message) => {
             eprintln!("supertracker: {message}");
             ExitCode::FAILURE

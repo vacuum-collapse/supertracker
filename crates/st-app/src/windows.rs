@@ -12,6 +12,9 @@
 //!   user can open ([`hand_over`], [`HandOvers`]), and exits. This is how "Open with" and a
 //!   double-clicked project file reach the open window, as Finder's open events do on macOS.
 //! - **Plug-in editors** of a container process may come to the front ([`allow_foreground`]).
+//! - **Project files.** `--register-file-type` makes `.supertracker` files open with this executable
+//!   for the current user (`HKEY_CURRENT_USER\Software\Classes`, no administrator rights), as a
+//!   portable program cannot be installed; `--unregister-file-type` removes that again.
 //! - **WebView2.** The window needs the Microsoft Edge WebView2 Runtime; without it the user is
 //!   told where to get it ([`missing_webview2`]).
 
@@ -117,6 +120,16 @@ pub fn missing_webview2() -> Option<String> {
     }
 }
 
+/// Where WebView2 keeps its data: `%LOCALAPPDATA%\SuperTracker\WebView2` (caches are not for the
+/// roaming profile), or `WebView2` in the support folder when `SUPERTRACKER_SUPPORT_DIR` chose one.
+pub fn webview_data_folder(support: &Path) -> PathBuf {
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|folder| folder.is_absolute());
+    match local {
+        Some(local) if std::env::var_os("SUPERTRACKER_SUPPORT_DIR").is_none() => local.join("SuperTracker").join("WebView2"),
+        _ => support.join("WebView2"),
+    }
+}
+
 /// The endpoint of the hand-over pipe for a support folder (st-agent turns it into a pipe name).
 fn endpoint(support: &Path) -> PathBuf {
     support.join("window.pipe")
@@ -192,6 +205,92 @@ impl Drop for HandOvers {
     }
 }
 
+const PROGRAM_ID: &str = "SuperTracker.Project";
+
+fn registry_error(what: &str, status: u32) -> String {
+    format!("{what}: {}", std::io::Error::from_raw_os_error(status as i32))
+}
+
+/// Sets the default value of `HKEY_CURRENT_USER\Software\Classes\<key>` (created if needed).
+fn set_class_value(key: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ};
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let path = wide(&format!("Software\\Classes\\{key}"));
+    let name = name.map(wide);
+    let data = wide(value);
+    // SAFETY: registry calls with NUL-terminated strings; the key opened here is closed here.
+    unsafe {
+        let mut handle: HKEY = std::ptr::null_mut();
+        let status = RegCreateKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, std::ptr::null(), REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, std::ptr::null(), &mut handle, std::ptr::null_mut());
+        if status != 0 {
+            return Err(registry_error(&format!("Could not write the registry key {key}"), status));
+        }
+        let status = RegSetValueExW(handle, name.as_ref().map_or(std::ptr::null(), |name| name.as_ptr()), 0, REG_SZ, data.as_ptr().cast(), (data.len() * 2) as u32);
+        RegCloseKey(handle);
+        if status != 0 {
+            return Err(registry_error(&format!("Could not write the registry key {key}"), status));
+        }
+    }
+    Ok(())
+}
+
+fn notify_shell() {
+    use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    // SAFETY: tells Explorer that file associations changed; no items are passed.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
+}
+
+/// The command lines that open a project with `executable`: (open command, icon).
+pub fn file_type_commands(executable: &Path) -> (String, String) {
+    let executable = executable.display();
+    (format!("\"{executable}\" \"%1\""), format!("\"{executable}\",0"))
+}
+
+/// Opens `.supertracker` files with this executable, for this user.
+pub fn register_file_type() -> Result<String, String> {
+    let executable = std::env::current_exe().map_err(|error| format!("This program's own path is unknown: {error}."))?;
+    let executable = full_path(executable);
+    let (open, icon) = file_type_commands(&executable);
+    let name = executable.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "supertracker.exe".to_string());
+    set_class_value(".supertracker", None, PROGRAM_ID)?;
+    set_class_value(PROGRAM_ID, None, "SuperTracker project")?;
+    set_class_value(&format!("{PROGRAM_ID}\\DefaultIcon"), None, &icon)?;
+    set_class_value(&format!("{PROGRAM_ID}\\shell\\open\\command"), None, &open)?;
+    // The program in "Open with", for this file type.
+    set_class_value(&format!("Applications\\{name}\\SupportedTypes"), Some(".supertracker"), "")?;
+    set_class_value(&format!("Applications\\{name}\\shell\\open\\command"), None, &open)?;
+    notify_shell();
+    Ok(format!("Project files (.supertracker) now open with {} for this user.", executable.display()))
+}
+
+/// Undoes [`register_file_type`] (only what it wrote).
+pub fn unregister_file_type() -> Result<String, String> {
+    use windows_sys::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let name = std::env::current_exe().ok().and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())).unwrap_or_else(|| "supertracker.exe".to_string());
+    for key in [format!("Software\\Classes\\{PROGRAM_ID}"), format!("Software\\Classes\\Applications\\{name}"), "Software\\Classes\\.supertracker".to_string()] {
+        // SAFETY: deletes a key of this user's classes that this program created.
+        let status = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, wide(&key).as_ptr()) };
+        if status != 0 && status != windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND {
+            return Err(registry_error(&format!("Could not remove the registry key {key}"), status));
+        }
+    }
+    notify_shell();
+    Ok("Project files (.supertracker) are no longer registered for this user.".to_string())
+}
+
+fn full_path(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).map(without_verbatim_prefix).unwrap_or(path)
+}
+
+/// A canonical path without the `\\?\` prefix (as `st_project::media::plain`).
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') && rest.len() < 260 => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 /// Shows `text` in a message box (a windowed program has no other place to say it).
 pub fn alert(title: &str, text: &str) {
     let _ = rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(title).set_description(text).set_buttons(rfd::MessageButtons::Ok).show();
@@ -208,6 +307,14 @@ mod tests {
         assert_eq!(event_number(CTRL_BREAK_EVENT).map(|(number, _)| number), Some(21));
         assert_eq!(event_number(CTRL_CLOSE_EVENT).map(|(number, _)| number), Some(1));
         assert_eq!(event_number(99), None);
+    }
+
+    #[test]
+    fn project_files_open_with_this_executable() {
+        let (open, icon) = file_type_commands(Path::new(r"C:\Programs\SuperTracker\supertracker.exe"));
+        assert_eq!(open, r#""C:\Programs\SuperTracker\supertracker.exe" "%1""#);
+        assert_eq!(icon, r#""C:\Programs\SuperTracker\supertracker.exe",0"#);
+        assert_eq!(without_verbatim_prefix(PathBuf::from(r"\\?\C:\x\a.exe")), PathBuf::from(r"C:\x\a.exe"));
     }
 
     #[test]

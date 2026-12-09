@@ -348,7 +348,15 @@ mod desktop {
         let connection = Rc::new(bridge.connect(outbox.clone()));
         let acknowledged = Rc::new(std::cell::Cell::new(false));
         let files = interface.clone();
-        let web_view_builder = WebViewBuilder::new()
+        // WebView2 keeps its data (caches, storage) in a folder of the user's, not next to the
+        // executable, which may be read-only.
+        #[cfg(windows)]
+        let mut web_context = wry::WebContext::new(Some(crate::windows::webview_data_folder(&support)));
+        #[cfg(windows)]
+        let web_view_builder = WebViewBuilder::new_with_web_context(&mut web_context);
+        #[cfg(not(windows))]
+        let web_view_builder = WebViewBuilder::new();
+        let web_view_builder = web_view_builder
             .with_custom_protocol(SCHEME.to_string(), move |_, request| serve_file(&files, &request))
             .with_url(START_URL)
             .with_ipc_handler({

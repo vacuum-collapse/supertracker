@@ -35,6 +35,41 @@ next to it may fail without failing the run. Not in CI: the window smoke test (X
 hand), the macOS-only tests (Audio Units), and what needs a release build (the CPU budgets, which are enforced
 in optimized builds only, and the benchmarks). CI builds the macOS app; its tests run on a Mac, by hand.
 
+## On Windows
+
+`.github/workflows/windows.yml` runs on every push to a branch named `windows` or `windows-*`, on GitHub's
+`windows-latest` machine (x86-64, MSVC), with the silent audio device:
+
+- both Rust workspaces (`cargo test --workspace` and the plug-in container's),
+- `scripts/test.sh ui` and `scripts/test.sh e2e` (in Git Bash, with the Playwright version above),
+- `scripts/build.sh release`, zipped as the artifact `SuperTracker-windows-x86_64-untested.zip`.
+
+To run the same on a Windows computer: install Rust with the MSVC toolchain (the Visual Studio Build Tools,
+"Desktop development with C++"), Git for Windows and Node.js, and run `scripts/test.sh` in Git Bash. The
+repository's `.gitattributes` keeps LF line endings, which the scripts and several tests rely on.
+
+What differs on Windows:
+
+- AI control goes through a named pipe instead of a Unix socket; `crates/st-agent/tests/control_socket.rs`
+  runs over either through `st_agent::transport`.
+- The browser test cannot send termination signals (Windows has none; Node can only end a process by force
+  there). `crates/st-app/tests/console_events.rs` sends Ctrl+Break to `supertracker --serve` instead and checks
+  the same shutdown: status 128 + 21, the recovery copy, the control pipe gone.
+- Tests that make symbolic links need Developer Mode or administrator rights; without them they say so and
+  skip the link checks (the CI machine has the rights).
+- The plug-in tests build `supertracker-plugin-container.exe` and the test plug-ins as `.dll` files, laid
+  out as a CLAP file and a VST3 bundle (`Contents/x86_64-win`).
+
+Tests that do not run on Windows, each behind `cfg(unix)` with its reason:
+
+| Test | Why |
+|---|---|
+| `st-polyend`: `tests/pty.rs` and the pseudo-terminal tests in `src/serial.rs` | A pseudo terminal stands in for the Tracker's serial port; Windows has none for a COM port without a virtual serial driver. The COM port code has unit tests (`src/serial_windows.rs`). |
+| `st-agent`: `the_listener_removes_only_its_own_socket`, and the file-mode and stale-socket checks in `control_socket.rs` | They are about the socket file; a Windows pipe is not a file. |
+| `st-samples`: the second half of `staging_identity_and_extra_files` and `parent_identity_and_abandoned_cleanup` | They rename folders an export holds open; Windows refuses that, which the tests assert instead. |
+| Symbolic-link checks in `st-library` (`kit.rs`, `library.rs`), `st-project` (`relink.rs`, `store.rs`), `st-app` (`serve.rs`) and `st-host` (`plugins.rs`) | They were Unix-only before the port: links need special rights on Windows. |
+| The termination-signal part of the browser test | See above: `console_events.rs` covers it. |
+
 ## Suites
 
 | Suite | Command | What it covers |
