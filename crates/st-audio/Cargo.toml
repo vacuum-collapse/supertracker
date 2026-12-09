@@ -21,3 +21,7 @@ rustfft = "6"
 cpal = "0.16"
 # The plug-in container's client: supervisor, instances, scanner (crates/plugin-host, its own workspace).
 stpc-client = { path = "../plugin-host/crates/client" }
+
+# COM stays loaded for the audio host on Windows (src/device/system.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Com"] }

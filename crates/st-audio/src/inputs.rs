@@ -881,7 +881,7 @@ impl SystemInput {
             .name("audio-input".to_string())
             .spawn(move || {
                 let open = || -> Result<(cpal::Stream, u32, f64), String> {
-                    let host = cpal::default_host();
+                    let host = crate::device::system::host();
                     let device = host.input_devices().map_err(|error| format!("The audio inputs could not be listed: {error}"))?.find(|device| device.name().is_ok_and(|device| device == name)).ok_or_else(|| format!("The audio input {name} is not connected."))?;
                     let configs = device.supported_input_configs().map_err(|error| format!("{name} cannot be used for input: {error}"))?;
                     let (range, rate) = choose_input(configs, sample_rate as u32).ok_or_else(|| format!("{name} offers no input format."))?;

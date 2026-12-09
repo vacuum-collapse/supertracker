@@ -2314,6 +2314,7 @@ dependencies = [
  "st-samples",
  "stpc-client",
  "tracker-engine",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
