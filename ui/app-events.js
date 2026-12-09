@@ -104,6 +104,9 @@
       receiveSampleMetadata(payload.instrument, payload.sample);
     } else if (type === 'sample.error') {
       mediaProblem('sample', payload);
+    } else if (type === 'plugin.changed' && payload?.what === 'edited') {
+      // The host saw a plug-in changed in its window: the session shows as edited (app-session.js).
+      app.pluginEdited?.(payload);
     } else if (type === 'plugin.error') {
       const text = payload.error || payload.message || 'Plug-in could not be restored';
       // The review is open already: it is where the plug-in is restored, not a command to choose.

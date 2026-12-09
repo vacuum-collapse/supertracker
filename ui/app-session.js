@@ -90,7 +90,7 @@
         return;
       }
       try {
-        const result = await request('project.autosave', { project: owner });
+        const result = await request('project.autosave', { project: owner, dirty: !!state.dirty });
         if (result?.deferred && state.project === owner) scheduleAutosave(1000);
       } catch {}
     }, delay);
@@ -105,6 +105,46 @@
 
   function settleRecordedAutomation(options = {}) {
     return window.STAutomationRecord?.finishPass?.(options) !== false;
+  }
+
+  /* Whether the plug-in states the host gives (`engine.snapshot`) hold an edit of the song's. Only a plug-in's state
+     counts, never what the host measures of it (latency, tail time): and only a plug-in the host saw changed since
+     its state was loaded or saved (`pluginsEdited`: a parameter set here or in its window, a preset, its word that
+     its state changed while its window was open), as many plug-ins give a different state every time they are asked. */
+  function pluginStateEdited(held, snapshot) {
+    const edited = new Set(Array.isArray(snapshot?.pluginsEdited) ? snapshot.pluginsEdited : []);
+    if (!edited.size) return false;
+    return (snapshot.audioPlugins || []).some((plugin, index) => {
+      if (!edited.has(plugin?.instanceID)) return false;
+      const before = (held || []).find(item => item?.instanceID === plugin.instanceID) || held?.[index];
+      return (before?.state ?? null) !== (plugin.state ?? null);
+    });
+  }
+
+  /* A plug-in the host saw changed (`plugin.changed` {what: "edited"}: a knob turned in its window, a patch chosen
+     there) shows the session as edited at once, when its state is no longer the song's. Checked a moment after the
+     last report, one plug-in at a time. */
+  const editChecks = new Map();
+  function pluginEdited(payload) {
+    const id = payload?.instanceID;
+    if (!id) return;
+    clearTimeout(editChecks.get(id));
+    editChecks.set(id, setTimeout(() => {
+      editChecks.delete(id);
+      checkPluginEdit(payload).catch(() => {});
+    }, 300));
+  }
+  async function checkPluginEdit(payload) {
+    if (!state.native || !state.engineReady || app.startupPending) return;
+    const owner = state.project,
+      item = (owner.audioPlugins || []).find(plugin => plugin?.instanceID === payload.instanceID);
+    if (!item) return;
+    const read = await request('plugin.state', { owner: item.owner ?? payload.owner, kind: item.kind ?? payload.kind, slot: item.slot ?? payload.slot });
+    if (state.project !== owner || typeof read?.state !== 'string' || read.state === item.state) return;
+    item.state = read.state;
+    state.dirty = true;
+    updateTransport();
+    scheduleAutosave();
   }
 
   async function captureNativeEdits(options = {}) {
@@ -137,12 +177,9 @@
       const failed = snapshot.audioPlugins.find(plugin => plugin?.stateError);
       if (failed) throw new Error((failed.name || 'A plug-in') + ': ' + failed.stateError);
       if (stableJSON(owner.audioPlugins) !== stableJSON(snapshot.audioPlugins)) {
+        if (pluginStateEdited(owner.audioPlugins, snapshot)) state.dirty = true;
         window.STNKSControls?.adoptPlugins?.(snapshot.audioPlugins);
         owner.audioPlugins = snapshot.audioPlugins;
-        // The host says whether a plug-in was changed since its state was loaded or saved (a parameter set
-        // here or in its window, a preset, its word that its state changed). Many plug-ins give a different
-        // state every time they are asked: without a change that is not an edit.
-        if (snapshot.pluginsEdited) state.dirty = true;
         updateTransport();
       }
       return true;
@@ -423,6 +460,7 @@
   }
 
   Object.assign(app, {
+    pluginEdited,
     acceptProject, scheduleAutosave, settleRecordedAutomation, captureNativeEdits, projectAction, replaceSession,
     midiFileAction, quitBlocker, flushEditsForQuit, hostQuitRequested
   });

@@ -774,14 +774,31 @@ impl Audio {
         Ok(json!({ "sent": sent, "owner": owner, "instrument": instrument }))
     }
 
-    /// `engine.snapshot`. `pluginsEdited: true` when a plug-in was changed since its state was
-    /// loaded or saved (absent otherwise); `markSaved` (a save is writing this capture) starts
-    /// that over.
+    /// `engine.snapshot`. `pluginsEdited`: the instanceIDs of the descriptors whose plug-in was
+    /// changed since its state was loaded or saved (absent when there are none); `markSaved` (a
+    /// save is writing this capture) starts that over.
     fn snapshot(&self, payload: SnapshotPayload) -> Result<Value> {
         let edited = self.engine.plugins_edited();
         let mut snapshot = self.engine.snapshot();
         if edited {
-            snapshot["pluginsEdited"] = json!(true);
+            let ids: Vec<Value> = snapshot["audioPlugins"]
+                .as_array()
+                .map(|plugins| {
+                    plugins
+                        .iter()
+                        .filter(|plugin| {
+                            let owner = plugin["owner"].as_str().unwrap_or_default();
+                            let instrument = plugin["kind"] == "instrument";
+                            let slot = plugin["slot"].as_u64().unwrap_or(0) as usize;
+                            self.engine.descriptor_edited(owner, instrument, slot, plugin["instanceID"].as_str())
+                        })
+                        .map(|plugin| plugin["instanceID"].clone())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !ids.is_empty() {
+                snapshot["pluginsEdited"] = Value::Array(ids);
+            }
         }
         if payload.mark_saved {
             self.engine.mark_plugins_saved();

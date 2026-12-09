@@ -301,10 +301,16 @@ struct HostedControl {
     /// Tables the audio thread may still be reading; freed with the instance.
     old_tables: Vec<*mut ParamTable>,
     editor_open: bool,
+    /// When the editor window was last opened.
+    editor_opened_at: Option<std::time::Instant>,
 }
 
 // SAFETY: the raw table pointers are only freed in `Drop`, when no other reference exists.
 unsafe impl Send for HostedControl {}
+
+/// How long after its window opens a plug-in's word that its state changed is taken as the
+/// window opening, not an edit (see [`Hosted::state_dirty_is_edit`]).
+const EDITOR_OPENING: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// One plug-in instance in a container, shared by the manager and the processor that renders it.
 pub struct Hosted {
@@ -522,10 +528,19 @@ impl Hosted {
     }
 
     /// Something changed the plug-in; not while a state is loading (that is the loading).
-    pub(crate) fn note_edit(&self) {
-        if !self.loading.load(Ordering::Acquire) {
-            self.edited.store(true, Ordering::Release);
-        }
+    /// True when the plug-in was not counted as changed before.
+    pub(crate) fn note_edit(&self) -> bool {
+        !self.loading.load(Ordering::Acquire) && !self.edited.swap(true, Ordering::AcqRel)
+    }
+
+    /// The plug-in said its state changed, without a parameter to show for it. That is an edit
+    /// made in its window only while the window is open and past the moment it opens: many
+    /// plug-ins mark themselves changed when their window opens or closes (a zoom factor
+    /// written into their state), and after a state was loaded into them. A patch or preset
+    /// chosen in the window also moves parameters, which count on their own.
+    fn state_dirty_is_edit(&self) -> bool {
+        let control = self.control();
+        control.editor_open && control.editor_opened_at.is_some_and(|opened| opened.elapsed() >= EDITOR_OPENING)
     }
 
     fn remember_value(&self, id: u64, normalized: f64) {
@@ -546,7 +561,7 @@ impl Hosted {
         }
         let blocks = self.instance.stats().blocks;
         self.instance.set_parameter(id, value).map_err(|error| self.explain(error))?;
-        self.note_edit();
+        let _ = self.note_edit();
         if let Some(normalized) = self.table().normalized(id, value) {
             self.remember_value(id, normalized);
         }
@@ -662,7 +677,7 @@ impl Hosted {
     pub fn load_preset(&self, id: u32) -> Result<(), String> {
         self.settle();
         self.instance.load_preset(id).map_err(|error| self.explain(error))?;
-        self.note_edit();
+        let _ = self.note_edit();
         {
             let mut control = self.control();
             control.pending_sets.clear();
@@ -685,7 +700,11 @@ impl Hosted {
             ClientError::Unsupported => format!("{} has no editor window on this system. Its parameters are on the plug-in's pages.", self.identity.display_name()),
             other => self.explain(other),
         })?;
-        self.control().editor_open = true;
+        {
+            let mut control = self.control();
+            control.editor_open = true;
+            control.editor_opened_at = Some(std::time::Instant::now());
+        }
         Ok((info.width, info.height, info.window_id))
     }
 
@@ -1460,7 +1479,9 @@ impl PluginManager {
                 HostEvent::ParameterGesture { instance, id, begin } => {
                     if let Some(key) = key_of(instance) {
                         if let Some(hosted) = self.hosted(&key).filter(|_| begin) {
-                            hosted.note_edit();
+                            if hosted.note_edit() {
+                                self.emit(PluginEvent::Changed { key: key.clone(), what: "edited" });
+                            }
                         }
                         self.flush_values(&mut values);
                         self.emit(PluginEvent::Gesture { key, address: id, begin });
@@ -1468,14 +1489,24 @@ impl PluginManager {
                 }
                 HostEvent::ParametersRescan { instance } => {
                     if let Some(hosted) = key_of(instance).and_then(|key| self.hosted(&key)) {
+                        // The values changed all at once (a patch or preset chosen in its window):
+                        // a value other than before, and not one automation moves, is an edit.
+                        let before = hosted.base_values();
                         let _ = hosted.refresh_parameters();
+                        let after = hosted.base_values();
+                        let moved = after.iter().any(|(id, value)| !hosted.automated.contains(*id) && before.iter().find(|(known, _)| known == id).is_some_and(|(_, old)| (old - value).abs() > 1e-6));
+                        if moved && hosted.note_edit() {
+                            self.emit(PluginEvent::Changed { key: hosted.key.clone(), what: "edited" });
+                        }
                         self.emit(PluginEvent::Changed { key: hosted.key.clone(), what: "parameters" });
                     }
                 }
                 HostEvent::StateDirty { instance } => {
                     if let Some(key) = key_of(instance) {
                         if let Some(hosted) = self.hosted(&key) {
-                            hosted.note_edit();
+                            if hosted.state_dirty_is_edit() && hosted.note_edit() {
+                                self.emit(PluginEvent::Changed { key: key.clone(), what: "edited" });
+                            }
                         }
                         self.emit(PluginEvent::Changed { key, what: "state" });
                     }
@@ -1507,8 +1538,8 @@ impl PluginManager {
             // the plug-in's window changed it. (A plug-in repeating a value it was given or
             // loaded with changed nothing.)
             let moved = hosted.table().base(id).is_none_or(|base| (base - normalized).abs() > 1e-6);
-            if moved && !hosted.automated.contains(id) {
-                hosted.note_edit();
+            if moved && !hosted.automated.contains(id) && hosted.note_edit() {
+                self.emit(PluginEvent::Changed { key: key.clone(), what: "edited" });
             }
             hosted.remember_value(id, normalized);
             self.emit(PluginEvent::Parameter { key, address: id, normalized, value });

@@ -537,7 +537,7 @@ async function run(){
     console.log('PASS Closing prompt cancels; discarded demo resets native document identity');
   }
   {
-    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'old'}];h.handlers.set('engine.snapshot',()=>({audioPlugins:[{owner:'master',kind:'effect',slot:0,state:'edited in native window'}],pluginsEdited:true}));
+    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.project.audioPlugins=[{instanceID:'fx',owner:'master',kind:'effect',slot:0,state:'old'}];h.handlers.set('engine.snapshot',()=>({audioPlugins:[{instanceID:'fx',owner:'master',kind:'effect',slot:0,state:'edited in native window'}],pluginsEdited:['fx']}));
     const pending=h.ST.perform('new');await tick();assert.equal(h.ST.state.modal,'unsaved');await h.element('#unsaved-save').click();await pending;
     assert.equal(h.calls.find(x=>x.command==='project.save').payload.project.audioPlugins[0].state,'edited in native window');
     console.log('PASS Native plug-in edits trigger protection and are included in Save');
@@ -550,6 +550,34 @@ async function run(){
     assert.equal(await h.ST.captureNativeEdits(),true);assert.equal(h.ST.state.dirty,false);assert.equal(h.ST.state.project.audioPlugins[0].state,'copy 1');
     assert.equal(await h.ST.perform('new'),true);assert.equal(h.calls.filter(x=>x.command==='project.new').length,1);
     console.log('PASS a plug-in state that reads differently without an edit is no edit');
+  }
+  {
+    // Reopened over itself: the host measures another tail time and latency, the state is the song's. Even with the
+    // plug-in counted as changed (a word from it while loading), no question.
+    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;
+    h.ST.state.project.audioPlugins=[{instanceID:'surge',owner:'track:t0',kind:'instrument',slot:0,state:'patch',tailTime:1.8375,latency:0}];
+    h.handlers.set('engine.snapshot',()=>({audioPlugins:[{instanceID:'surge',owner:'track:t0',kind:'instrument',slot:0,state:'patch',tailTime:2,latency:0.001}],pluginsEdited:['surge']}));
+    assert.equal(await h.ST.captureNativeEdits(),true);assert.equal(h.ST.state.dirty,false);assert.equal(h.ST.state.project.audioPlugins[0].tailTime,2);
+    assert.equal(await h.ST.perform('new'),true);assert.equal(h.calls.filter(x=>x.command==='project.new').length,1);
+    console.log('PASS what the host measures of a plug-in (tail time, latency) is never an edit');
+  }
+  {
+    // A knob turned in the plug-in's window: the host reports the plug-in changed, the session shows as edited at once
+    // (no quit needed), with the state it has now.
+    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.native=true;h.ST.startupPending=false;
+    h.ST.state.project.audioPlugins=[{instanceID:'tal',owner:'track:t0',kind:'instrument',slot:0,state:'as saved'}];
+    h.handlers.set('plugin.state',payload=>({...payload,instanceID:'tal',state:'knob turned'}));
+    h.window.nativeEvent({type:'plugin.changed',payload:{what:'edited',owner:'track:t0',kind:'instrument',slot:0,instanceID:'tal'}});
+    h.advance(400);await tick();
+    assert.equal(h.ST.state.dirty,true);assert.equal(h.ST.state.project.audioPlugins[0].state,'knob turned');
+    assert.equal(JSON.stringify(h.calls.find(x=>x.command==='plugin.state').payload),JSON.stringify({owner:'track:t0',kind:'instrument',slot:0}));
+    // A change that left the state as the song has it (the knob turned back) is no edit.
+    const g=harness();g.ST.state.dirty=false;g.ST.state.engineReady=true;g.ST.state.native=true;g.ST.startupPending=false;
+    g.ST.state.project.audioPlugins=[{instanceID:'tal',owner:'track:t0',kind:'instrument',slot:0,state:'as saved'}];
+    g.handlers.set('plugin.state',payload=>({...payload,state:'as saved'}));
+    g.window.nativeEvent({type:'plugin.changed',payload:{what:'edited',owner:'track:t0',kind:'instrument',slot:0,instanceID:'tal'}});
+    g.advance(400);await tick();assert.equal(g.ST.state.dirty,false);
+    console.log('PASS a plug-in the host reports changed marks the session edited without a quit');
   }
   {
     for(const malformed of [false,true]){

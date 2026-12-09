@@ -243,7 +243,7 @@ fn inserts_are_loaded_changed_moved_saved_and_restored_through_the_bridge() {
     assert_eq!(edited(), None, "reading the states is no edit");
     let slot = json!({ "owner": "track:a", "kind": "effect", "slot": 3 });
     fixture.request("plugin.parameter", with(slot.clone(), json!({ "address": clap_gain::GAIN.to_string(), "value": 0.9 })));
-    assert_eq!(edited(), Some(json!(true)), "a parameter set through SuperTracker is an edit");
+    assert_eq!(edited(), Some(json!([loaded["instanceID"]])), "a parameter set through SuperTracker is an edit, of that plug-in");
     let removed = fixture.request("plugin.remove", slot.clone());
     assert_eq!((removed["removed"].clone(), removed["instanceIDs"].clone()), (json!(true), json!([loaded["instanceID"]])));
     assert!(fixture.host.request("plugin.parameters", slot.clone()).unwrap_err().contains("slot 4 of this channel is empty"));

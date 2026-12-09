@@ -128,6 +128,18 @@ impl AudioEngine {
         self.plugins.get().is_some_and(|manager| manager.all().iter().any(|hosted| hosted.edited()))
     }
 
+    /// Whether the plug-in of one descriptor (every instance that renders it) was changed since
+    /// its state was loaded or saved (see [`AudioEngine::plugins_edited`]).
+    pub fn descriptor_edited(&self, owner: &str, instrument: bool, slot: usize, instance_id: Option<&str>) -> bool {
+        let Some(manager) = self.plugins.get() else { return false };
+        if let Some(hosted) = manager.find(owner, instrument, slot, instance_id) {
+            if hosted.edited() {
+                return true;
+            }
+        }
+        self.insert_keys(owner, instrument, slot, instance_id).iter().any(|key| manager.hosted(key).is_some_and(|hosted| hosted.edited()))
+    }
+
     /// The states the plug-ins hold now were saved: [`Engine::plugins_edited`] starts over.
     pub fn mark_plugins_saved(&self) {
         if let Some(manager) = self.plugins.get() {

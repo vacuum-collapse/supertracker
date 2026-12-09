@@ -76,6 +76,10 @@ impl Drop for Foreground<'_> {
 pub struct PublishPayload {
     pub project: Option<Value>,
     pub replace: bool,
+    /// Whether the interface's session has unsaved changes. `false`: this publication is no
+    /// edit (the project the interface starts with, defaults filled in); its own edits are
+    /// marked before they are published.
+    pub dirty: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -111,6 +115,9 @@ impl Default for SavePayload {
 pub struct ProjectPayload {
     pub project: Option<Value>,
     pub path: Option<PathBuf>,
+    /// `project.autosave`: whether the interface's session has unsaved changes (its "edited"
+    /// mark), which the recovery record then says.
+    pub dirty: Option<bool>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -472,7 +479,15 @@ impl Session {
         st_project::validate::validate(&project)?;
         let _foreground = self.foreground();
         let result = self.prepare_audio(&project, payload.replace)?;
-        self.document().update(project, true)?;
+        let mut document = self.document();
+        if payload.dirty == Some(false) {
+            // Not an edit: whether the session is edited stays as it is (the interface's next
+            // autosave says what it knows).
+            document.refresh(project)?;
+        } else {
+            document.update(project, true)?;
+        }
+        drop(document);
         Ok(result.unwrap_or_else(|| json!({ "audio": false })))
     }
 
@@ -610,7 +625,13 @@ impl Session {
             return Ok(json!({ "saved": false, "deferred": true }));
         }
         if let Some(project) = payload.project {
-            self.document().update(Project::from_value(project)?, true)?;
+            let mut document = self.document();
+            document.update(Project::from_value(project)?, true)?;
+            // The interface knows whether its session is edited; a copy of an untouched session
+            // written differently from the host's (defaults filled in) is not an edit.
+            if let Some(dirty) = payload.dirty {
+                document.set_dirty(dirty);
+            }
         }
         self.write_recovery()?;
         Ok(json!({ "saved": true }))

@@ -763,6 +763,38 @@ fn an_untouched_untitled_session_stays_clean_through_quit() {
     assert_eq!((ready["project"].clone(), ready["dirty"].clone()), (project("Sketch"), json!(true)));
 }
 
+/// 0.4.0: the periodic recovery copy of a fresh, untouched session says it is unedited, so a
+/// crash then does not bring it back as edited. The interface publishes the project it starts
+/// with (defaults filled in, where the host held none) as no edit; an edit it marks is one.
+#[test]
+fn the_periodic_autosave_of_an_untouched_session_says_unedited() {
+    let fixture = Fixture::new();
+    let record = |fixture: &Fixture| -> Value { serde_json::from_slice(&std::fs::read(fixture.folder.path().join("support/Recovery-session.json")).unwrap()).unwrap() };
+    let ready = fixture.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["dirty"].clone()), (Value::Null, json!(false)), "a fresh start: no recovery copy");
+    fixture.host.request("engine.project", json!({"project": project("Untitled session"), "dirty": false})).unwrap();
+    fixture.services.session.start_autosave_timer(Duration::from_millis(20));
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !fixture.folder.path().join("support/Recovery-session.json").exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(60));
+    assert_eq!(record(&fixture)["dirty"], json!(false), "the periodic copy of an untouched session: {}", record(&fixture));
+    // Killed now: the next launch is clean.
+    fixture.services.session.stop();
+    let relaunched = fixture.relaunch(|_| {});
+    let ready = relaunched.host.request("ready", json!({})).unwrap();
+    assert_eq!(ready["dirty"], json!(false), "after a crash, the untouched session comes back unedited");
+
+    // An edit: the interface marks it, publishes it and autosaves; the periodic copy says edited.
+    relaunched.host.request("engine.project", json!({"project": project("Sketch"), "dirty": true})).unwrap();
+    relaunched.host.request("project.autosave", json!({"project": project("Sketch"), "dirty": true})).unwrap();
+    assert_eq!(record(&relaunched)["dirty"], json!(true));
+    // An autosave of what the interface knows to be unedited says so, whatever the host compared.
+    relaunched.host.request("project.autosave", json!({"project": project("Sketch, defaults filled in"), "dirty": false})).unwrap();
+    assert_eq!(record(&relaunched)["dirty"], json!(false));
+}
+
 /// 0.2.1: an unnamed session takes its file's name when it is saved; a named one keeps its name.
 #[test]
 fn an_untitled_session_is_named_after_its_file_when_saved() {

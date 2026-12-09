@@ -180,6 +180,12 @@ impl Session {
         Ok(changed)
     }
 
+    /// Says whether the session has unsaved changes, as the interface that holds the edits
+    /// knows it (its own flag, which its "edited" mark shows).
+    pub fn set_dirty(&mut self, dirty: bool) {
+        self.dirty = dirty;
+    }
+
     /// Stores `project` as the open project without changing whether the session has unsaved
     /// changes: for state the host collects itself (the plug-ins' state for the recovery copy),
     /// which is not an edit.
