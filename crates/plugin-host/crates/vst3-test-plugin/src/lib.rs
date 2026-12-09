@@ -331,6 +331,23 @@ fn module_file_name() -> String {
             return path.rsplit('/').next().unwrap_or("").to_string();
         }
     }
+    #[cfg(windows)]
+    // SAFETY: the module containing this function's code is looked up without taking a
+    // reference; the name is written into a local buffer of the size passed.
+    unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{
+            GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        };
+        let mut module = std::ptr::null_mut();
+        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        if GetModuleHandleExW(flags, (GetPluginFactory as *const c_void).cast(), &mut module) != 0 {
+            let mut buffer = [0u16; 1024];
+            let len = GetModuleFileNameW(module, buffer.as_mut_ptr(), buffer.len() as u32) as usize;
+            let path = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+            return path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+        }
+    }
     String::new()
 }
 

@@ -420,7 +420,7 @@ fn crash_inside_a_clap_plugin_is_contained_and_the_state_restored() {
     }
     env.wait_event("crash report", LONG, |e| {
         matches!(e, HostEvent::ContainerExited { container: c, reason: ExitReason::Crashed { signal }, lost, .. }
-            if *c == container && *signal == libc::SIGSEGV && lost == &vec![victim.id()])
+            if *c == container && *signal == CRASH_ACCESS_VIOLATION && lost == &vec![victim.id()])
     });
 
     // Restart: the plug-in comes back with the state the host last fetched.
@@ -436,7 +436,7 @@ fn crash_inside_a_clap_plugin_is_contained_and_the_state_restored() {
     let block = run(&victim, &input, 2, 128, &[Event::param(0, plug::PARAM_CRASH as u64, 1.0)]);
     assert!(block.outcome.fell_back());
     env.wait_event("abort report", LONG, |e| {
-        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == libc::SIGABRT)
+        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == CRASH_ABORT)
     });
     env.finish();
 }
@@ -452,11 +452,8 @@ fn loading_errors_are_reported() {
     expect_error(InstanceConfig { options: String::new(), ..gain_config() }, "path of the .clap file");
     expect_error(InstanceConfig { plugin_id: "org.example.missing".into(), ..gain_config() }, "has no plug-in");
     // A shared library that is not a CLAP plug-in.
-    let libc_path = ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists());
-    if let Some(path) = libc_path {
-        expect_error(InstanceConfig { options: path.into(), ..gain_config() }, "not a CLAP plug-in");
+    if let Some(path) = foreign_library() {
+        expect_error(InstanceConfig { options: path.to_string_lossy().into_owned(), ..gain_config() }, "not a CLAP plug-in");
     }
     // None of that hurt the container: a good plug-in still loads in it.
     let instance = active(env.sup(), gain_config());

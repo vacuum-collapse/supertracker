@@ -673,7 +673,7 @@ fn crash_in_process_is_contained_and_flagged_within_the_block() {
             lost.sort();
             assert_eq!(
                 (container, pid, reason),
-                (crashed_container, crashed_pid, ExitReason::Crashed { signal: libc::SIGABRT })
+                (crashed_container, crashed_pid, ExitReason::Crashed { signal: CRASH_ABORT })
             );
             assert_eq!(lost, lost_ids);
         }
@@ -684,7 +684,7 @@ fn crash_in_process_is_contained_and_flagged_within_the_block() {
             *e == HostEvent::InstanceLost {
                 instance: id,
                 container: crashed_container,
-                reason: ExitReason::Crashed { signal: libc::SIGABRT },
+                reason: ExitReason::Crashed { signal: CRASH_ABORT },
             }
         });
     }
@@ -721,7 +721,7 @@ fn instrument_in_a_crashed_container_falls_silent() {
     assert_eq!(block.outcome.flags, PROCESS_LOST | PROCESS_FALLBACK);
     assert!(block.outputs.iter().flatten().all(|&s| s == 0.0), "a lost instrument is silent");
     env.wait_event("segfault reported", LONG, |e| {
-        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == libc::SIGSEGV)
+        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == CRASH_ACCESS_VIOLATION)
     });
     env.finish();
 }
@@ -730,8 +730,8 @@ fn instrument_in_a_crashed_container_falls_silent() {
 fn crash_on_the_main_thread_fails_the_request_and_is_classified() {
     let env = TestEnv::new(GroupingPolicy::PerInstance);
     let cases = [
-        (1.0, ExitReason::Crashed { signal: libc::SIGABRT }),
-        (2.0, ExitReason::Crashed { signal: libc::SIGSEGV }),
+        (1.0, ExitReason::Crashed { signal: CRASH_ABORT }),
+        (2.0, ExitReason::Crashed { signal: CRASH_ACCESS_VIOLATION }),
         (3.0, ExitReason::Exited { code: 7 }),
     ];
     for (value, expected) in cases {

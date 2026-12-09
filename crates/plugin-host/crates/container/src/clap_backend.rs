@@ -81,26 +81,19 @@ impl ClapBackend {
             return Ok(library.factory);
         }
         start_log_thread();
-        // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. (By reading.)
-        let binary = if path.is_dir() {
+        // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. Linux and Windows:
+        // the .clap file is the library itself.
+        let binary = if cfg!(target_os = "macos") && path.is_dir() {
             let stem = path.file_stem().ok_or_else(|| PluginError::failed("bad CLAP bundle path"))?;
             path.join("Contents").join("MacOS").join(stem)
         } else {
             path.to_path_buf()
         };
-        let c_binary =
-            CString::new(binary.to_string_lossy().as_bytes()).map_err(|_| PluginError::failed("bad path"))?;
         let c_path = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| PluginError::failed("bad path"))?;
         // SAFETY: loading a plug-in runs its initialisers; that is what this process is for.
         let factory = unsafe {
-            let handle = libc::dlopen(c_binary.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
-            if handle.is_null() {
-                let reason = libc::dlerror();
-                let reason =
-                    if reason.is_null() { "unknown error".into() } else { CStr::from_ptr(reason).to_string_lossy() };
-                return Err(PluginError::failed(format!("cannot load {}: {reason}", binary.display())));
-            }
-            let entry = libc::dlsym(handle, c"clap_entry".as_ptr()) as *const clap_plugin_entry;
+            let handle = crate::dylib::open(&binary).map_err(PluginError::failed)?;
+            let entry = crate::dylib::symbol(handle, c"clap_entry") as *const clap_plugin_entry;
             if entry.is_null() {
                 return Err(PluginError::failed(format!("{} is not a CLAP plug-in (no clap_entry)", binary.display())));
             }

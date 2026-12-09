@@ -11,5 +11,10 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-libc.workspace = true
 vst3.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

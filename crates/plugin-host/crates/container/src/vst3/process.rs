@@ -898,7 +898,7 @@ impl Vst3Processor {
                 }
             }
         }
-        context.state = state;
+        context.state = state as _;
         context
     }
 
