@@ -696,7 +696,24 @@ Not on Windows: the macOS accessory-application and full-screen space behaviour 
 
 ### What ran on Windows
 
-WINDOWS_RESULTS_PLACEHOLDER
+The plug-in host's whole test suite runs on a Windows machine on every push of a `windows-*` branch (`.github/workflows/windows.yml`: GitHub's `windows-latest`, Windows Server, x86-64, MSVC, an interactive desktop session without a display attached). The run of December 2026 that this section describes: **150 tests passed, none failed**, 2 ignored as on the other systems (the round-trip measurement and a documentation example). The same suites as on Linux run unchanged, with real container processes, real sockets, sections and events: transport (13, including handles passed between processes, a frame with handles refused by the host's end, 5 MB frames, events with 2 ms timeouts), `integration` (34: crashes, hangs, restarts, state, every policy, host death), `realtime` (3: no allocation on the audio thread, also over events and the high-resolution timer), `missed_blocks` (4), `stress` (1), `vst3` (10), `vst3_realtime` (1), `clap` (10), `scan` (4: scanning real test plug-ins next to ones that abort, fault, hang or are no libraries; crashes reported as "abort (fast fail)" and "access violation"), and the container's unit tests (64).
+
+Tests that exist only on Windows, all of which passed:
+
+* `vst3::the_editor_opens_in_a_window_draws_takes_clicks_and_resizes`: the VST3 test plug-in's HWND view in a container window: a picture made by the view (mode 1), a click that the view turns into an edit which reaches the host (gesture and value) and the processor's audio, a double click on which the view resizes itself through `IPlugFrame` and the window follows, title, focus, close, reopen.
+* `clap::embedded_editor_lives_in_a_container_window`: the CLAP test plug-in's embedded `win32` editor (offered when `STPC_CLAP_TEST_EMBEDDED` is set): created, parented, shown, a picture, a click, title, focus, close, reopen.
+* `transport` unit tests for the event wake-up (timeouts near 2 ms, waking from another thread, the local notifier) and for the handle rules of the control channel.
+
+What the clean-up checks mean on Windows: after every test no container still runs, and *this* process holds no handle to any of them (read from the system handle table). Process ids are compared together with the process's creation time, because Windows gives a freed id to the next process at once. The process object of an ended container can outlive it for a while when the system's multimedia scheduler service still refers to its "Pro Audio" threads; that is not counted.
+
+Not verified on Windows:
+
+* No third-party plug-in has run: only our own VST3 and CLAP test plug-ins. Real plug-ins (JUCE, VSTGUI, iPlug2 editors with their own threads, timers, OpenGL or Direct3D drawing, DPI handling, installers that place DLLs beside the plug-in) are untested.
+* The compositor's picture of an editor (mode 2) is tried by the editor test but not required to succeed there; no GPU-drawn editor has been pictured.
+* A real screen: monitors with another DPI (`WM_DPICHANGED` and the scale given to plug-ins), the foreground-following window policy against a real host window, keyboard focus with `AllowSetForegroundWindow`, user resizing of an editor's frame, and plug-ins that read the pointer position themselves instead of the mouse messages.
+* Audio timing on a real audio device (the transport's round trip was not measured there) and MMCSS behaviour under load.
+* Windows on ARM64, and Windows versions before 10 1803 (no `AF_UNIX`: the container cannot connect there).
+
 
 ## In the application
 
