@@ -180,7 +180,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "st-recorder-vst3"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "vst3",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-clap-test-plugin"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap-sys",
  "windows-sys",
@@ -197,7 +197,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-client"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "stpc-transport",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-container"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "block2",
  "clap-sys",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "stpc-transport",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-transport"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "windows-sys",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "stpc-vst3-test-plugin"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "vst3",

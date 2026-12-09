@@ -37,12 +37,12 @@ in optimized builds only, and the benchmarks). CI builds the macOS app; its test
 
 ## On Windows
 
-`.github/workflows/windows.yml` runs on every push to a branch named `windows` or `windows-*`, on GitHub's
+`.github/workflows/build.yml` runs on every push to `main`, every pull request and every tag, on GitHub's
 `windows-latest` machine (x86-64, MSVC), with the silent audio device:
 
 - both Rust workspaces (`cargo test --workspace` and the plug-in container's),
 - `scripts/test.sh ui` and `scripts/test.sh e2e` (in Git Bash, with the Playwright version above),
-- `scripts/build.sh release`, zipped as the artifact `SuperTracker-windows-x86_64-untested.zip`, and a check
+- `scripts/build.sh release`, zipped as the artifact `SuperTracker-windows-x86_64.zip`, and a check
   that neither executable imports the Visual C++ runtime (`dumpbin /dependents`): a clean Windows does not have
   it, so the C runtime is linked in (`.cargo/config.toml`), and the CI machine, which has Visual Studio, would not
   notice otherwise.

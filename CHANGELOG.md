@@ -1,6 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.4.0 — December 2026
+
+SuperTracker runs on Windows 10 and 11, with everything the Mac and Linux versions have except Audio Units.
 
 ### Added
 
@@ -13,9 +15,10 @@
   its project file to the open window, so "Open with" and double-clicked projects reach it;
   `supertracker.exe --register-file-type` makes `.supertracker` files open with it for your user. Ctrl+C and
   Ctrl+Break end `--serve` the way termination signals do elsewhere. A missing WebView2 Runtime is reported
-  with where to get it. Every push to a Windows branch builds the app and runs all the automated tests on a
-  Windows machine; the Windows app has not been used by hand yet. The build is the zip
-  `SuperTracker-windows-x86_64-untested`; it needs no Visual C++ redistributable.
+  with where to get it. Every push builds the app and runs all the automated tests on a
+  Windows machine, and the app has been used by hand on Windows 11 with third-party VST3 and CLAP plug-ins
+  (not yet with an audio interface, MIDI gear or a Tracker on a PC). The build is the zip
+  `SuperTracker-windows-x86_64`; it needs no Visual C++ redistributable.
   Use `supertracker` (`supertracker.com`, a console companion that waits and passes on output and exit
   codes) in cmd, PowerShell and scripts; `supertracker.exe` is the window. `--ctl` takes `key=value` params
   (`--ctl readPattern pattern=0`), which need no quotes in any shell.

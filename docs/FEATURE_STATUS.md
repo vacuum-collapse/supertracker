@@ -21,7 +21,7 @@ feature is twice: does the interface do it, and does the new host carry it.
 |---|---|---|---|---|
 | **macOS app** (Apple Silicon) | Built in CI; the tests run on a Mac by hand, not in CI | Used daily, built from this repository | An audio interface's output and line inputs; external MIDI synths and MIDI clock | VST3 and Audio Unit plug-ins in daily use; CLAP plug-ins little used |
 | **Linux app** (x86-64) | Every push, pull request and tag: both Rust workspaces, the interface tests and the browser test, on silent devices ([TESTING.md](TESTING.md#in-ci)) | Not tested thoroughly yet; the window smoke test opens the window under a virtual display, by hand | Not tested | Not tested; only the CLAP and VST3 test plug-ins |
-| **Windows app** (x86-64, Windows 10 and 11) | Every push to a `windows` branch: both Rust workspaces, the interface tests and the browser test, on silent devices, and the zipped build ([TESTING.md](TESTING.md#on-windows)) | Not launched by hand yet: no test opens the window (WebView2), its menus or its file choosers | Not tested: no WASAPI device, MIDI device or Polyend Tracker has been opened | Not tested; only the CLAP and VST3 test plug-ins |
+| **Windows app** (x86-64, Windows 10 and 11) | Every push, pull request and tag: both Rust workspaces, the interface tests and the browser test, on silent devices, and the zipped build ([TESTING.md](TESTING.md#on-windows)) | Used by hand in a Windows 11 virtual machine: the window (WebView2), menus, shortcuts, file choosers, AI control, display scaling at 100% and 150% | Not tested: no WASAPI device, MIDI device or Polyend Tracker has been opened (levels were measured, not heard) | Surge XT, Surge XT Effects, Dexed and TAL-NoiseMaker as VST3 and CLAP, Valhalla Supermassive as VST3: loading, parameters, rendering, saving and reopening, editor windows. No commercial plug-ins with a licence manager |
 
 Intel Macs are not in the table: they are untested.
 
@@ -56,8 +56,9 @@ Mac. That is use, not a test plan: it covers the hardware and plug-ins we use an
 - **The Linux application.** Linux is where the automated tests run, in CI on every push to `main` and every pull request, on silent test devices.
   The Linux build compiles, but the application itself has not been tested thoroughly there yet.
 - **The Windows application.** The same automated tests run on a Windows machine (GitHub's `windows-latest`), on
-  silent test devices. Nobody has used the Windows app by hand yet: its window, WASAPI devices, MIDI devices,
-  plug-in editor windows and a Polyend Tracker on a COM port are untried.
+  silent test devices, and the app has been used by hand in a Windows 11 virtual machine with free third-party
+  plug-ins. WASAPI devices, MIDI devices, a Polyend Tracker on a COM port and plug-ins with a licence manager
+  are untried.
 - **A complete pass by a person at the keyboard** through every feature.
 
 ## What the host does not do yet
