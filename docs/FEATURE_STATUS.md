@@ -21,8 +21,16 @@ feature is twice: does the interface do it, and does the new host carry it.
 |---|---|---|---|---|
 | **macOS app** (Apple Silicon) | Built in CI; the tests run on a Mac by hand, not in CI | Used daily, built from this repository | An audio interface's output and line inputs; external MIDI synths and MIDI clock | VST3 and Audio Unit plug-ins in daily use; CLAP plug-ins little used |
 | **Linux app** (x86-64) | Every push, pull request and tag: both Rust workspaces, the interface tests and the browser test, on silent devices ([TESTING.md](TESTING.md#in-ci)) | Not tested thoroughly yet; the window smoke test opens the window under a virtual display, by hand | Not tested | Not tested; only the CLAP and VST3 test plug-ins |
+| **Windows app** (x86-64, Windows 10 and 11) | Every push to a `windows` branch: both Rust workspaces, the interface tests and the browser test, on silent devices, and the zipped build ([TESTING.md](TESTING.md#on-windows)) | Not launched by hand yet: no test opens the window (WebView2), its menus or its file choosers | Not tested: no WASAPI device, MIDI device or Polyend Tracker has been opened | Not tested; only the CLAP and VST3 test plug-ins |
 
-Intel Macs and Windows are not in the table: Intel Macs are untested, Windows is not supported.
+Intel Macs are not in the table: they are untested.
+
+On Windows these work like on the other systems, with the platform's own means: AI control goes through a
+local named pipe that only the user can open (the Unix socket's place); the Polyend Tracker is a COM port found
+by its USB ids through SetupAPI; the support folder is `%APPDATA%\SuperTracker`; Ctrl+C, Ctrl+Break and the
+console closing take the place of termination signals; a second start hands its project file to the open window;
+Native Instruments products are found in the registry. The keys are the Linux ones (Ctrl where macOS has Cmd), and
+the menus are in the window.
 
 ## Used on real hardware (macOS)
 
@@ -47,6 +55,9 @@ Mac. That is use, not a test plan: it covers the hardware and plug-ins we use an
   written check.
 - **The Linux application.** Linux is where the automated tests run, in CI on every push to `main` and every pull request, on silent test devices.
   The Linux build compiles, but the application itself has not been tested thoroughly there yet.
+- **The Windows application.** The same automated tests run on a Windows machine (GitHub's `windows-latest`), on
+  silent test devices. Nobody has used the Windows app by hand yet: its window, WASAPI devices, MIDI devices,
+  plug-in editor windows and a Polyend Tracker on a COM port are untried.
 - **A complete pass by a person at the keyboard** through every feature.
 
 ## What the host does not do yet
@@ -56,7 +67,6 @@ Every command the interface sends is implemented ([HOST.md](HOST.md) has the tab
 | Feature | State |
 |---|---|
 | Control changes to CLAP plug-ins that accept only CLAP note events | Dropped: CLAP has no event for them. Pressure and pitch bend arrive as note expressions. |
-| Windows | Not supported: the plug-in host talks to its container process over Unix sockets. There is no window and no control socket. |
 
 ## Known gaps
 

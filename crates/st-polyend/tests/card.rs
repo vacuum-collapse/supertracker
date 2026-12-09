@@ -41,7 +41,9 @@ impl Rig {
                 if entry.path().is_dir() {
                     walk(&entry.path(), base, found);
                 } else {
-                    found.push(entry.path().strip_prefix(base).unwrap().to_string_lossy().into_owned());
+                    // The card's own notation: components joined with "/" on every system.
+                    let relative = entry.path().strip_prefix(base).unwrap().components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>();
+                    found.push(relative.join("/"));
                 }
             }
         }

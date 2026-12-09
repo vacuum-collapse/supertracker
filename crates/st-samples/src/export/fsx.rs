@@ -300,9 +300,10 @@ mod windows {
         VOLUME_NAME_DOS,
     };
 
-    /// An open directory. The handle lets others read, write, rename and delete it (as a path
-    /// would), and follows the directory wherever it is moved: operations relative to it ask for
-    /// its current path first.
+    /// An open directory. The handle shares reading, writing and deletion, and operations
+    /// relative to it ask for its current path first, so they act on this directory object. While
+    /// it is open Windows refuses to rename the folders that contain it, so the export's parent
+    /// and staging folders cannot be moved away and replaced under a running export.
     pub(crate) struct Dir(OwnedHandle);
 
     /// What the system says about a file, reduced to what identifies it and reveals a change.

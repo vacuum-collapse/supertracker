@@ -7,7 +7,9 @@
 //! made first under the same name is refused instead of joined; and both ends can ask for the
 //! other's process (`GetNamedPipeClientProcessId`, `GetNamedPipeServerProcessId`), which plays the
 //! part of the peer credentials on Unix. A pipe disappears with its last handle, so there is no
-//! stale file to replace. The bytes on the pipe are the same JSON lines as on the Unix socket.
+//! stale file to replace; a name still held by the connections of a listener that was closed
+//! (AI control turned off and on while a client keeps its end) is joined again, after checking
+//! that nobody listens on it and that the pipe belongs to this user. The bytes on the pipe are the same JSON lines as on the Unix socket.
 //!
 //! The endpoint is `\\.\pipe\SuperTracker-<hash>`: a path given as the endpoint (the support
 //! folder's `control.sock`, or `SUPERTRACKER_CONTROL_SOCKET`) is hashed into a pipe name, unless
@@ -49,8 +51,7 @@ use super::{Channel, Listener};
 use crate::ControlError;
 
 const BUFFER_BYTES: u32 = 64 * 1024;
-/// How long `listen` keeps trying when the pipe name is still held, by the instances of a
-/// listener of this process that is just closing or by another application.
+/// How long `listen` keeps trying to add an instance to a pipe whose name is still held.
 const NAME_PATIENCE: Duration = Duration::from_millis(600);
 
 /// The pipe name for an endpoint path.
@@ -450,21 +451,66 @@ pub fn listen(path: &Path) -> Result<Arc<dyn Listener>, ControlError> {
     let security = UserOnly::new().map_err(|error| ControlError::Transport(format!("Could not secure the control pipe: {error}.")))?;
     let deadline = Instant::now() + NAME_PATIENCE;
     let first = loop {
-        match instance(&name, true, &security) {
+        let failure = match instance(&name, true, &security) {
             Ok(handle) => break handle,
-            // The name exists: an application that is still listening, or instances of one that
-            // is just closing (in this process, when AI control is turned off and on again).
-            Err(error) if matches!(error.raw_os_error().map(|code| code as u32), Some(ERROR_ACCESS_DENIED | ERROR_PIPE_BUSY)) => {
-                if Instant::now() >= deadline {
-                    return Err(ControlError::Transport("Another SuperTracker window is already accepting AI control.".into()));
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            Err(error) => return Err(ControlError::Transport(format!("Could not open the control pipe {text}: {error}."))),
+            Err(error) => error,
+        };
+        if !matches!(failure.raw_os_error().map(|code| code as u32), Some(ERROR_ACCESS_DENIED | ERROR_PIPE_BUSY)) {
+            return Err(ControlError::Transport(format!("Could not open the control pipe {text}: {failure}.")));
+        }
+        // The name exists. An application that listens on it answers a client; otherwise what is
+        // left are connections of a listener that was closed (AI control turned off and on again
+        // while a client still holds its end), and this listener joins the pipe, if it is this
+        // user's own.
+        if answers(&name) {
+            return Err(ControlError::Transport("Another SuperTracker window is already accepting AI control.".into()));
+        }
+        match instance(&name, false, &security) {
+            Ok(handle) if owned_by_this_user(&handle) => break handle,
+            Ok(_) => return Err(ControlError::Transport(format!("The control pipe {text} belongs to another user. AI control was not started."))),
+            Err(error) if Instant::now() >= deadline => return Err(ControlError::Transport(format!("Could not open the control pipe {text}: {error}."))),
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
         }
     };
     let stop = event().map_err(|error| ControlError::Transport(format!("Could not open the control pipe: {error}.")))?;
     Ok(Arc::new(PipeListener { name, security, pending: Mutex::new(Some(first)), stop, closed: AtomicBool::new(false) }))
+}
+
+/// Whether a server listens on the pipe `name`: a client can connect, now or within a moment.
+fn answers(name: &[u16]) -> bool {
+    for attempt in 0..2 {
+        // SAFETY: a NUL-terminated name; a handle that opens is closed at once.
+        let handle = unsafe { CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, std::ptr::null_mut()) };
+        if owned(handle).is_ok() {
+            return true;
+        }
+        // Every instance is busy: a listening server makes a new one at once; leftovers never do.
+        // SAFETY: a NUL-terminated name.
+        if attempt == 1 || io::Error::last_os_error().raw_os_error() != Some(ERROR_PIPE_BUSY as i32) || unsafe { WaitNamedPipeW(name.as_ptr(), 150) } == 0 {
+            return false;
+        }
+    }
+    false
+}
+
+/// Whether the pipe of a server instance is owned by this user (it would not be when another
+/// user created the name first and let others add instances).
+fn owned_by_this_user(handle: &OwnedHandle) -> bool {
+    use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
+    use windows_sys::Win32::Security::{OWNER_SECURITY_INFORMATION, PSID};
+    let Some(mut mine) = user_of(None) else { return false };
+    let mut owner: PSID = std::ptr::null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: reads the owner of a handle this process holds; the descriptor the system
+    // allocates (which holds `owner`) is released with LocalFree after the comparison.
+    unsafe {
+        let status = GetSecurityInfo(raw(handle), SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &mut owner, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), &mut descriptor);
+        let same = status == 0 && !owner.is_null() && EqualSid(mine.as_mut_ptr() as *mut c_void, owner) != 0;
+        if !descriptor.is_null() {
+            LocalFree(descriptor);
+        }
+        same
+    }
 }
 
 pub fn connect(path: &Path) -> Result<Arc<dyn Channel>, ControlError> {

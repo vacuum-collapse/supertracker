@@ -386,7 +386,10 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(folder.path().join("outside.txt"), root.join("link.txt")).unwrap();
 
-        let found = |path: &str| resolve(&root, path).map(|file| file.strip_prefix(root.canonicalize().unwrap()).unwrap().to_string_lossy().into_owned());
+        // Relative to the folder, components joined with "/" on every system.
+        let found = |path: &str| {
+            resolve(&root, path).map(|file| file.strip_prefix(root.canonicalize().unwrap()).unwrap().components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+        };
         assert_eq!(found("/").as_deref(), Some("index.html"));
         assert_eq!(found("/index.html").as_deref(), Some("index.html"));
         assert_eq!(found("/app%20bridge.js").as_deref(), Some("app bridge.js"));

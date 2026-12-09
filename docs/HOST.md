@@ -519,10 +519,14 @@ Not exercised anywhere yet:
   output is unverified: a block's messages are delayed by the output latency the device reports
   with each callback (`st_audio::midi::RenderMidi::set_playback_delay`), which has only ever been
   zero (the null device).
-- **AI control on macOS and Windows**: Unix sockets on Linux only so far; Windows has no transport
-  (named pipes are not written), and no window, so no screenshots.
+- **AI control on Windows**: the named pipe (`crates/st-agent/src/pipe.rs`) is tested on the Windows CI
+  machine (the control socket tests, the MCP process end to end, `--ctl` and `--mcp` in the browser
+  test); WebView2's screenshot of the window has not run, because no test opens the window there.
 - The hung-page path of the quit handshake in a real window (covered in `st-host` tests only).
-- Windows: `--serve` should work; the window is not implemented there.
+- **The Windows window**: WebView2 through wry, the menu bar in the window (muda), file choosers and
+  the quit question (rfd), Ctrl+Q taken from WebView2, the hand-over of a project file from a second
+  start, and the missing-WebView2 message are type-checked and built on the Windows CI machine; no test
+  opens the window. `--serve`, `--ctl`, `--mcp` and the console events are tested there.
 
 Behaviour worth knowing:
 

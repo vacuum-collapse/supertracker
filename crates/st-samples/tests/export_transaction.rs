@@ -308,7 +308,17 @@ fn staging_identity_and_extra_files() {
     std::fs::remove_file(&extra).unwrap();
     let own_root = private_root(&tx);
     let moved_root = folder.join("moved-private");
-    std::fs::rename(&own_root, &moved_root).unwrap();
+    let moved = std::fs::rename(&own_root, &moved_root);
+    if cfg!(windows) {
+        // Windows does not rename a folder while folders inside it are open, as the transaction
+        // keeps them: the staging folder cannot be moved away and replaced at all.
+        assert_eq!(moved.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied, "the open staging folder stays where it is");
+        tx.discard().unwrap();
+        staging_gone(&tx);
+        std::fs::remove_dir_all(&folder).ok();
+        return;
+    }
+    moved.unwrap();
     let outsider = directory(&folder, "outsider");
     bytes("keep", &outsider.join("keep.txt"));
     if !link(&outsider, &own_root) {
@@ -337,13 +347,22 @@ fn parent_identity_and_abandoned_cleanup() {
     let entry = tx.register("one.wav").unwrap();
     bytes("ready", &entry.delivery_path);
     let moved = folder.join("moved-parent");
-    std::fs::rename(&parent, &moved).unwrap();
-    directory(&folder, "parent");
-    bytes("new-owner", &parent.join("out.wav"));
-    assert!(tx.publish().is_err(), "parent object replaced");
-    tx.discard().unwrap();
-    assert_eq!(content(&parent.join("out.wav")), "new-owner", "the new parent changed");
-    assert!(names(&moved).is_empty(), "cleanup through the open directory missed the moved original parent");
+    let renamed = std::fs::rename(&parent, &moved);
+    if cfg!(windows) {
+        // Windows does not rename a folder while folders inside it are open: the parent cannot be
+        // moved away and replaced while the export runs.
+        assert_eq!(renamed.unwrap_err().kind(), std::io::ErrorKind::PermissionDenied, "the export's parent stays where it is");
+        tx.discard().unwrap();
+        assert!(names(&parent).is_empty(), "the staging folder is removed");
+    } else {
+        renamed.unwrap();
+        directory(&folder, "parent");
+        bytes("new-owner", &parent.join("out.wav"));
+        assert!(tx.publish().is_err(), "parent object replaced");
+        tx.discard().unwrap();
+        assert_eq!(content(&parent.join("out.wav")), "new-owner", "the new parent changed");
+        assert!(names(&moved).is_empty(), "cleanup through the open directory missed the moved original parent");
+    }
 
     let abandoned_target = folder.join("abandoned.wav");
     let mut abandoned = ExportTransaction::new(&abandoned_target, ExportKind::File).unwrap();
