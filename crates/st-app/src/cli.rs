@@ -34,8 +34,9 @@ Usage: supertracker [options] [project.supertracker]
                            Open with), for this user only. --unregister-file-type undoes it.
   --help, --version
 
-On Windows, use supertracker.com (or just \"supertracker\") in cmd, PowerShell and scripts: it waits
-and passes on the output and the exit code; supertracker.exe is the window.
+On Windows, use supertracker.com in cmd, PowerShell and scripts: it waits and passes on the output
+and the exit code; supertracker.exe is the window. In cmd, type supertracker. In PowerShell, type
+.\\supertracker in its folder, or supertracker when that folder is on PATH.
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
 so does the control socket (SUPERTRACKER_CONTROL_SOCKET overrides it).
 SUPERTRACKER_TRACE=1 logs every bridge request and its outcome to standard error.

@@ -67,9 +67,20 @@
   const fileManagerName = () => hostPlatform === 'windows' ? 'Explorer' : hostPlatform === 'linux' ? 'File Manager' : 'Finder';
   /* Text written for a Mac in the host's words: Finder becomes Explorer or File Manager, "this Mac" "this
      computer" (macOS, and before the host has said, keep the text as it is). */
+  // Sentences about what exists on macOS only (Audio Units, its screen capture and its permission), in the words of
+  // the other systems; matched in full, so nothing else changes.
+  const ELSEWHERE = [
+    [/one per plug-in: AU, else VST3, else CLAP/g, 'one per plug-in: VST3, else CLAP'],
+    [/\(AU\/VST3\/CLAP\/built-in\)/g, '(VST3/CLAP/built-in)'],
+    [/, so no Screen Recording permission is needed\./g, '.'],
+    [/;\s*\\?"system\\?" is macOS's screen capture, which does need the permission\./g, '.'],
+    [/use the Apple delay\/reverb returns/g, "use the mixer's delay/reverb returns"]
+  ];
   function hostWording(text) {
-    if (typeof text !== 'string' || hostPlatform === 'macos' || hostPlatform === null || !/Finder|this Mac/.test(text)) return text;
-    return text.replace(/\bFinder\b/g, fileManagerName()).replace(/\bthis Mac\b/g, 'this computer');
+    if (typeof text !== 'string' || hostPlatform === 'macos' || hostPlatform === null) return text;
+    let result = text.replace(/\bFinder\b/g, fileManagerName()).replace(/\bthis Mac\b/g, 'this computer');
+    for (const [pattern, replacement] of ELSEWHERE) result = result.replace(pattern, replacement);
+    return result;
   }
 
   const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf, setPlatform, platform, plainPath, isAbsolutePath,

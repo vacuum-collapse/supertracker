@@ -595,6 +595,12 @@ pub fn connect(path: &Path) -> Result<Arc<dyn Channel>, ControlError> {
             Err(error) if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) => {
                 return Err(ControlError::NotRunning(format!("no control pipe {text}")));
             }
+            Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+                // The pipe admits only the user it belongs to: SuperTracker runs, as someone else.
+                return Err(ControlError::Transport(format!(
+                    "SuperTracker is running as another Windows user, and its AI control pipe {text} admits only that user. Run this command as the user who started SuperTracker."
+                )));
+            }
             Err(error) => return Err(ControlError::NotRunning(format!("{error} at {text}"))),
         }
     };

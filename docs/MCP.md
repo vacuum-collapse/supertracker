@@ -130,7 +130,7 @@ MCP clients start `supertracker.exe --mcp` (above): they talk over pipes and nee
 | `screenshot_plugin` | A PNG of a plug-in's own editor window (analysers, meters, curves, switches), made by the plug-in's own process: no Screen Recording permission |
 | `click_plugin` | A click or drag in a plug-in's own editor window (switches, tabs, buttons), in the pixels of `screenshot_plugin`'s picture; no pointer movement, no permission |
 | `open_plugin_editor` | Opens or closes a plug-in's editor window, so a sequence of clicks keeps its place |
-| `dialog` | Read the open dialog (title, message, status, buttons, fields) and answer it: `set` fields, `press` a button, `close` |
+| `dialog` | Read the open dialog (title, message, status, buttons, fields) and answer it: `set` fields, `press` a button, `close`. It also answers the quit question while SuperTracker is quitting, when other calls are turned away |
 | `open_project` | Open a project file by path; `ifUnsaved`: cancel (default) / save / discard |
 | `save_project`, `export_audio` | Save (path for new sessions); render song/pattern to WAV, chosen channels as stems (`channel`), with live line inputs left out (`skipLiveInputs`) |
 | `get_line_inputs`, `set_line_input` | Hardware line inputs per track: interface, inputs, monitor, gain, state (live / paused and why); switch on/off or move to the current interface as one undo step |

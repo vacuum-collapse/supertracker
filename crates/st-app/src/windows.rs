@@ -36,24 +36,39 @@ use windows_sys::Win32::System::Console::{
 /// output and error lead nowhere (a windowed program started from a terminal gets no handles),
 /// they are pointed at that console. Pipes and files the starter gave are kept as they are.
 pub fn attach_parent_console() {
-    let missing = |which| {
-        // SAFETY: GetStdHandle has no preconditions.
-        let handle: HANDLE = unsafe { GetStdHandle(which) };
-        handle.is_null() || handle == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE
-    };
-    let without_output = missing(STD_OUTPUT_HANDLE) && missing(STD_ERROR_HANDLE);
+    use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE};
+    use windows_sys::Win32::System::Console::STD_INPUT_HANDLE;
+    // The pipes and files the starter gave (`type request.json | supertracker.exe --mcp`, `> file`):
+    // attaching to a console may put the console in their place, so they are put back after it.
+    // SAFETY: GetStdHandle and GetFileType have no preconditions beyond a handle value.
+    let given = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].map(|which| unsafe {
+        let handle: HANDLE = GetStdHandle(which);
+        let real = !handle.is_null() && handle != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE && matches!(GetFileType(handle), FILE_TYPE_DISK | FILE_TYPE_PIPE);
+        (which, handle, real)
+    });
     // SAFETY: attaching fails harmlessly when the parent has no console. The console's output
-    // buffer is then opened and made the standard output and error (the handle stays open for
-    // the life of the process).
+    // buffer is opened for the outputs that have no pipe or file (the handle stays open for the
+    // life of the process).
     unsafe {
-        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 || !without_output {
+        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+            return;
+        }
+        for (which, handle, real) in given {
+            if real {
+                SetStdHandle(which, handle);
+            }
+        }
+        if given[1].2 && given[2].2 {
             return;
         }
         let name: Vec<u16> = "CONOUT$".encode_utf16().chain(std::iter::once(0)).collect();
         let output = CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
         if !output.is_null() && output != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
-            SetStdHandle(STD_OUTPUT_HANDLE, output);
-            SetStdHandle(STD_ERROR_HANDLE, output);
+            for (which, _, real) in &given[1..] {
+                if !real {
+                    SetStdHandle(*which, output);
+                }
+            }
         }
     }
 }
@@ -160,6 +175,53 @@ pub fn hand_over(support: &Path, project: Option<&Path>) -> bool {
     }
     let mut answer = [0u8; 3];
     matches!(channel.read(&mut answer), Ok(count) if answer[..count].starts_with(b"ok"))
+}
+
+/// How a window start goes on (see [`claim`]).
+pub enum Start {
+    /// This is the support folder's window.
+    First,
+    /// The open window took the project: nothing more to do.
+    HandedOver,
+    /// Another SuperTracker runs for the folder but took nothing for a while (it is quitting, or
+    /// busy): a second one must not start beside it.
+    Busy,
+}
+
+/// Makes this process the one window of `support`, or hands `project` to the one that is. The
+/// claim is a named mutex held until this process ends (also when it ends unexpectedly), so two
+/// starts at the same moment, or a start while the open one is quitting, never make two windows
+/// on one support folder, which would share its recovery copy and AI control pipe. A start that
+/// finds the folder claimed hands over, or waits up to `patience` for the claim to come free.
+pub fn claim(support: &Path, project: Option<&Path>, patience: Duration) -> Start {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, WAIT_ABANDONED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+    let name: Vec<u16> = format!(r"Local\SuperTracker-window-{}", st_agent::fnv1a(&support.to_string_lossy().to_lowercase())).encode_utf16().chain(Some(0)).collect();
+    // SAFETY: a NUL-terminated name. The handle is kept for the life of the process: the claim
+    // ends with it.
+    let (mutex, taken) = unsafe {
+        let mutex = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        (mutex, GetLastError() == ERROR_ALREADY_EXISTS)
+    };
+    if mutex.is_null() {
+        // No claim to be had (a name another user holds): the hand-over still decides.
+        return if hand_over(support, project) { Start::HandedOver } else { Start::First };
+    }
+    if !taken {
+        return Start::First;
+    }
+    let deadline = std::time::Instant::now() + patience;
+    loop {
+        if hand_over(support, project) {
+            return Start::HandedOver;
+        }
+        // SAFETY: a mutex handle this process holds; the wait makes this thread its owner.
+        match unsafe { WaitForSingleObject(mutex, 250) } {
+            WAIT_OBJECT_0 | WAIT_ABANDONED => return Start::First,
+            _ if std::time::Instant::now() >= deadline => return Start::Busy,
+            _ => {}
+        }
+    }
 }
 
 /// The open window's end of the hand-over pipe. Closed when dropped.

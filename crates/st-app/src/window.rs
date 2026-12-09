@@ -43,9 +43,45 @@ pub fn fit_frame(work: (i32, i32, i32, i32), frame: (i32, i32, i32, i32), placed
     (x.clamp(work_x, work_x + work_width - width), y.clamp(work_y, work_y + work_height - height), width, height)
 }
 
+/// Where a window goes and how large its content is when it starts (Windows): the content size it
+/// had (`content`, in pixels at the monitor's scale) plus the `frame` around it (title bar, menu
+/// bar, borders), fitted into the work area. Returns the frame's place and the content size.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn restored_frame(work: (i32, i32, i32, i32), frame: (i32, i32), position: (i32, i32), content: (i32, i32), placed: bool) -> (i32, i32, i32, i32) {
+    let (x, y, width, height) = fit_frame(work, (position.0, position.1, content.0 + frame.0, content.1 + frame.1), placed);
+    (x, y, width - frame.0, height - frame.1)
+}
+
+/// What is remembered of a window (Windows): its normal rectangle (workspace coordinates, as
+/// GetWindowPlacement gives them) as the frame's screen place, and the content size inside the
+/// frame.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn normal_frame(normal: (i32, i32, i32, i32), workspace_offset: (i32, i32), frame: (i32, i32)) -> (i32, i32, i32, i32) {
+    (normal.0 + workspace_offset.0, normal.1 + workspace_offset.1, normal.2 - frame.0, normal.3 - frame.1)
+}
+
 #[cfg(test)]
 mod placement_tests {
-    use super::fit_frame;
+    use super::{fit_frame, normal_frame, restored_frame};
+
+    #[test]
+    fn what_is_remembered_is_what_the_next_start_restores() {
+        // 100%: a frame of 16 × 59 pixels (borders, title bar and menu bar), a 1920 × 1040 work area.
+        let (work, frame) = ((0, 0, 1920, 1040), (16, 59));
+        let mut content = (1500, 873);
+        let mut place = (42, 0);
+        for _ in 0..5 {
+            let (x, y, width, height) = restored_frame(work, frame, place, content, true);
+            assert_eq!((x, y, width, height), (42, 0, 1500, 873), "the same place and size on every start");
+            // At quit the normal rectangle is the frame around that content.
+            let remembered = normal_frame((x, y, width + frame.0, height + frame.1), (0, 0), frame);
+            (place, content) = ((remembered.0, remembered.1), (remembered.2, remembered.3));
+        }
+        // A content size that does not fit is made smaller, once.
+        assert_eq!(restored_frame(work, frame, (0, 0), (2250, 1310), true), (0, 0, 1904, 981));
+        // A taskbar on top: workspace coordinates start below it.
+        assert_eq!(normal_frame((100, 0, 1516, 932), (0, 40), frame), (100, 40, 1500, 873));
+    }
 
     #[test]
     fn a_window_fits_into_the_work_area() {
@@ -240,8 +276,14 @@ mod desktop {
         {
             // One window per support folder: a window that is open already takes the project.
             let project = options.open.as_ref().map(|project| std::path::absolute(project).unwrap_or_else(|_| project.clone()));
-            if crate::windows::hand_over(&support, project.as_deref()) {
-                return Ok(());
+            match crate::windows::claim(&support, project.as_deref(), std::time::Duration::from_secs(10)) {
+                crate::windows::Start::First => {}
+                crate::windows::Start::HandedOver => return Ok(()),
+                crate::windows::Start::Busy => {
+                    let message = format!("SuperTracker is already running for the support folder {} and did not answer (it may be quitting, or waiting for an answer). Finish there, then start SuperTracker again.", support.display());
+                    crate::windows::alert("SuperTracker is already running", &message);
+                    return Err(message);
+                }
             }
             if let Some(message) = crate::windows::missing_webview2() {
                 crate::windows::alert("SuperTracker needs WebView2", &message);
@@ -359,14 +401,6 @@ mod desktop {
         let window = builder.build(&event_loop).map_err(|error| format!("The window could not be created: {error}."))?;
         #[cfg(windows)]
         {
-            fit_into_work_area(&window, stored.x.is_some() && stored.y.is_some());
-            window.set_visible(true);
-            if stored.maximized {
-                window.set_maximized(true);
-            }
-        }
-        #[cfg(windows)]
-        {
             // Plug-in editors are owned by the main window: above it, never above other programs.
             use tao::platform::windows::WindowExtWindows;
             st_host::areas::plugins::set_host_window(window.hwnd() as u64);
@@ -389,6 +423,17 @@ mod desktop {
                 .init_for_gtk_window(window.gtk_window(), window.default_vbox())
                 .map_err(|error| format!("The menu bar could not be created: {error}."))?;
         }
+        // Windows: placed once the menu bar is in the window (it takes its height from the
+        // content), at the remembered content size, then shown; maximised on top of that place.
+        #[cfg(windows)]
+        let frame_delta = {
+            let delta = fit_into_work_area(&window, stored.x.is_some() && stored.y.is_some(), LogicalSize::new(stored.width.max(MIN_SIZE.width), stored.height.max(MIN_SIZE.height)));
+            window.set_visible(true);
+            if stored.maximized {
+                window.set_maximized(true);
+            }
+            delta
+        };
         {
             let poster = poster.clone();
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
@@ -618,6 +663,12 @@ mod desktop {
             if finish && !finished {
                 finished = true;
                 frame.maximized = window.is_maximized();
+                // Windows: the place and size the window has when it is not maximised or
+                // minimised, whatever it is now.
+                #[cfg(windows)]
+                if let Some((x, y, width, height)) = normal_placement(&window, frame_delta) {
+                    (frame.x, frame.y, frame.width, frame.height) = (Some(x), Some(y), width, height);
+                }
                 if let Err(error) = host.settings.set("window", &frame) {
                     eprintln!("supertracker: the window's place could not be remembered: {error}");
                 }
@@ -685,34 +736,63 @@ mod desktop {
         }
     }
 
-    /// Windows: makes the window fit into the work area of its monitor (the screen without the
-    /// taskbar), at that monitor's scale: no taller or wider than it, and inside it; a window
-    /// without a remembered place is centred. The smallest size shrinks with it on a small screen.
+    /// The work area of the window's monitor and the offset of workspace coordinates from screen
+    /// coordinates there (a taskbar on top or left moves the work area).
     #[cfg(windows)]
-    fn fit_into_work_area(window: &Window, placed: bool) {
+    fn work_area(window: &Window) -> Option<((i32, i32, i32, i32), (i32, i32))> {
         use tao::platform::windows::WindowExtWindows;
         use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
         // SAFETY: the window's own handle; MONITORINFO is initialized with its size.
-        let work = unsafe {
+        unsafe {
             let monitor = MonitorFromWindow(window.hwnd() as _, MONITOR_DEFAULTTONEAREST);
             let mut info: MONITORINFO = std::mem::zeroed();
             info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
             if GetMonitorInfoW(monitor, &mut info) == 0 {
-                return;
+                return None;
             }
-            let area = info.rcWork;
-            (area.left, area.top, area.right - area.left, area.bottom - area.top)
-        };
-        let (Ok(outer_position), outer, inner) = (window.outer_position(), window.outer_size(), window.inner_size()) else { return };
-        // The frame around the content (title bar, menu bar, borders).
+            let (work, screen) = (info.rcWork, info.rcMonitor);
+            Some(((work.left, work.top, work.right - work.left, work.bottom - work.top), (work.left - screen.left, work.top - screen.top)))
+        }
+    }
+
+    /// Windows: places the window with content of `content` (the remembered size) in the work
+    /// area of its monitor, at that monitor's scale (see [`super::restored_frame`]); a window
+    /// without a remembered place is centred. The smallest size shrinks with a small screen.
+    /// Returns the frame's width and height around the content (title bar, menu bar, borders).
+    #[cfg(windows)]
+    fn fit_into_work_area(window: &Window, placed: bool, content: LogicalSize<f64>) -> (i32, i32) {
+        let (Ok(position), outer, inner) = (window.outer_position(), window.outer_size(), window.inner_size()) else { return (0, 0) };
         let frame = (outer.width.saturating_sub(inner.width) as i32, outer.height.saturating_sub(inner.height) as i32);
-        let fitted = super::fit_frame(work, (outer_position.x, outer_position.y, outer.width as i32, outer.height as i32), placed);
+        let Some((work, _)) = work_area(window) else { return frame };
         let scale = window.scale_factor();
-        let minimum = PhysicalSize::new((fitted.2 - frame.0).max(1) as u32, (fitted.3 - frame.1).max(1) as u32);
-        let min_logical: LogicalSize<f64> = minimum.to_logical(scale);
-        window.set_min_inner_size(Some(LogicalSize::new(MIN_SIZE.width.min(min_logical.width), MIN_SIZE.height.min(min_logical.height))));
-        window.set_inner_size(minimum);
-        window.set_outer_position(PhysicalPosition::new(fitted.0, fitted.1));
+        let wanted: PhysicalSize<u32> = content.to_physical(scale);
+        let (x, y, width, height) = super::restored_frame(work, frame, (position.x, position.y), (wanted.width as i32, wanted.height as i32), placed);
+        let fitted: LogicalSize<f64> = PhysicalSize::new(width as u32, height as u32).to_logical(scale);
+        window.set_min_inner_size(Some(LogicalSize::new(MIN_SIZE.width.min(fitted.width), MIN_SIZE.height.min(fitted.height))));
+        window.set_inner_size(PhysicalSize::new(width as u32, height as u32));
+        window.set_outer_position(PhysicalPosition::new(x, y));
+        frame
+    }
+
+    /// Windows: the window's normal place (screen coordinates of its frame) and content size in
+    /// layout units, also while it is maximised or minimised.
+    #[cfg(windows)]
+    fn normal_placement(window: &Window, frame: (i32, i32)) -> Option<(i32, i32, f64, f64)> {
+        use tao::platform::windows::WindowExtWindows;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT};
+        // SAFETY: the window's own handle; WINDOWPLACEMENT is initialized with its size.
+        let normal = unsafe {
+            let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
+            placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if GetWindowPlacement(window.hwnd() as _, &mut placement) == 0 {
+                return None;
+            }
+            placement.rcNormalPosition
+        };
+        let (_, offset) = work_area(window)?;
+        let (x, y, width, height) = super::normal_frame((normal.left, normal.top, normal.right - normal.left, normal.bottom - normal.top), offset, frame);
+        let content: LogicalSize<f64> = PhysicalSize::new(width.max(1) as u32, height.max(1) as u32).to_logical(window.scale_factor());
+        Some((x, y, content.width, content.height))
     }
 
     /// The window was asked to close, or Quit was chosen.

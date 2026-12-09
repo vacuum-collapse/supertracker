@@ -28,9 +28,13 @@ assert.equal(plainPath('\\\\?\\C:\\Music\\a.wav'), 'C:\\Music\\a.wav');
 assert.equal(plainPath('\\\\?\\UNC\\nas\\share\\a.wav'), '\\\\nas\\share\\a.wav');
 assert.equal(plainPath('//?/C:/Music/a.wav'), 'C:/Music/a.wav');
 assert.equal(hostWording('Show sample in Finder · saved on this Mac'), 'Show sample in Explorer · saved on this computer');
+assert.equal(hostWording('Load a plug-in (AU/VST3/CLAP/built-in) on a track; use the Apple delay/reverb returns.'), "Load a plug-in (VST3/CLAP/built-in) on a track; use the mixer's delay/reverb returns.");
+assert.equal(hostWording('so no Screen Recording permission is needed. method (the answer says which was used); "system" is macOS\'s screen capture, which does need the permission. Positions'),
+  'so no Screen Recording permission is needed. method (the answer says which was used). Positions'.replace(', so no Screen Recording permission is needed.', '.'));
 setPlatform('linux');
 assert.equal(hostWording('Show in Finder'), 'Show in File Manager');
 assert.ok(!isAbsolutePath('C:\\Music\\a.wav'), 'a drive letter is a name on Linux');
 setPlatform('macos');
 assert.equal(hostWording('Show in Finder'), 'Show in Finder');
+assert.equal(hostWording('(AU/VST3/CLAP/built-in)'), '(AU/VST3/CLAP/built-in)', 'macOS keeps its wording');
 console.log('PASS absolute paths, the long form and the words of each host system');

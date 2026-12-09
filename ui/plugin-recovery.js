@@ -11,7 +11,9 @@
   // A dialog whose project was replaced (undo, reload) is stale: close it rather than leave it inert.
   const settle = session => { if (active(session)) render(session); else if (owns(session)) app().closeModal(); };
   const name = item => item.identity.name || item.identity.componentID || 'Unknown plug-in';
-  const notes = values => (Array.isArray(values) ? values : []).map(value => typeof value === 'string' ? value : value?.message || '').filter(Boolean);
+  // Reasons are written for anywhere in the app; inside this dialog the advice to open it is left out.
+  const inDialog = text => text.replace(/[;.]?\s*[Cc]hoose Review interrupted plug-ins to [^.]*\./g, '.').replace(/\.\./g, '.');
+  const notes = values => (Array.isArray(values) ? values : []).map(value => typeof value === 'string' ? value : value?.message || '').filter(Boolean).map(inDialog);
   function setStatus(session, text, error = false) {
     session.message = text; session.error = error;
     if (!active(session)) return;

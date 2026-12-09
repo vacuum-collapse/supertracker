@@ -449,6 +449,16 @@ fn quitting_fences_requests_and_cancelling_does_not_revive_them() {
         assert_eq!(cancelled["error"]["message"], "The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.");
     }
     assert_eq!(page.methods(), ["slow"], "requests queued before or during the fence never ran");
+    // Looking at the app and answering its dialog (the quit question itself) pass the fence.
+    server.suspend_admission();
+    let answered: Value = serde_json::from_slice(&server.respond(b"{\"id\":20,\"method\":\"dialog\",\"params\":{\"press\":\"Discard\"}}")).unwrap();
+    assert_eq!(answered["result"]["method"], "dialog", "{answered}");
+    let looked: Value = serde_json::from_slice(&server.respond(b"{\"id\":21,\"method\":\"uiState\"}")).unwrap();
+    assert_eq!(looked["result"]["method"], "uiState", "{looked}");
+    let refused: Value = serde_json::from_slice(&server.respond(b"{\"id\":22,\"method\":\"undo\"}")).unwrap();
+    assert!(refused["error"]["message"].as_str().unwrap().contains("quitting"), "{refused}");
+    server.resume_admission();
+    assert_eq!(page.methods(), ["slow", "dialog", "uiState"]);
     assert_eq!(request(&mut stream, json!({"id": 4, "method": "undo"}))["result"]["method"], "undo", "new requests run again");
     server.stop();
 }

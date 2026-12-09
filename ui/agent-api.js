@@ -2906,7 +2906,8 @@
   const KEYS = Object.fromEntries(Object.entries(docs).map(([name, info]) => [name, new Set([...info.params, '_host'])]));
   let tail = Promise.resolve(), busyCount = 0, terminationSuspended = false, admissionGeneration = 0;
   async function run(name, params) {
-    if (terminationSuspended) fail('SuperTracker is preparing to quit. Cancel quitting before sending more AI commands.');
+    // dialog and uiState also run while quitting: the dialog may be the quit question.
+    if (terminationSuspended && name !== 'dialog' && name !== 'uiState') fail('SuperTracker is preparing to quit. Cancel quitting before sending more AI commands.');
     if (!Object.hasOwn(api, name)) fail(`Unknown method "${name}". Methods: ${Object.keys(api).join(', ')}.`);
     if (params === undefined || params === null) params = {};
     if (typeof params !== 'object' || Array.isArray(params)) fail('params must be a JSON object.');
@@ -2935,8 +2936,8 @@
       };
       setBusy(+1);
       try {
-        if (!admitted
-            || admission !== admissionGeneration) fail('The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.');
+        if (!immediate && (!admitted
+            || admission !== admissionGeneration)) fail('The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.');
         // Only this parse reads the caller's text: a SyntaxError from inside a method is an internal error, not bad params.
         let params = paramsJSON;
         if (typeof paramsJSON === 'string') { try { params = paramsJSON ? JSON.parse(paramsJSON) : {}; } catch (error) { fail(`params are not valid JSON: ${error.message}`); } }

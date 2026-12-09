@@ -110,6 +110,12 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
     h.ui.rememberProject('C:\\Music\\Song.supertracker'); h.ui.rememberProject('\\\\?\\D:\\Music\\Other.supertracker'); h.ui.rememberProject('Music\\x.supertracker');
     assert.deepEqual([...h.ui.recent], ['D:\\Music\\Other.supertracker', 'C:\\Music\\Song.supertracker']);
     const next = harness({ settings: h.store }); next.util.setPlatform('windows'); await next.ui.start({}); assert.equal(next.ui.recent.length, 2, 'read back on the next launch');
+    // One file, many spellings: one entry, with backslashes.
+    h.ui.rememberProject('c:/music/song.SUPERTRACKER'); h.ui.rememberProject('C:/Music/Song.supertracker');
+    assert.deepEqual([...h.ui.recent], ['C:\\Music\\Song.supertracker', 'D:\\Music\\Other.supertracker']);
+    const messy = harness({ settings: { recentProjects: ['C:/A/x.supertracker', 'c:\\a\\X.supertracker', '\\\\?\\C:\\A\\x.supertracker', 'D:/B/y.supertracker'] } });
+    messy.util.setPlatform('windows'); await messy.ui.start({});
+    assert.deepEqual([...messy.ui.recent], ['C:\\A\\x.supertracker', 'D:\\B\\y.supertracker'], 'a stored list is cleaned when it is read');
     stutil.setPlatform(null);
     console.log('PASS a Windows host remembers its drive-letter project paths, in their plain form');
   }

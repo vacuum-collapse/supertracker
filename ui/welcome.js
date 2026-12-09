@@ -24,12 +24,18 @@
   const fileName = path => window.STUtil.fileName(path).replace(/\.supertracker$/i, '');
   const folder = path => window.STUtil.folderOf(path).replace(/^\/Users\/[^/]+/, '~');
   /** Puts `path` first in the list of recent projects. */
+  /* On Windows one file has many spellings (C:/x, c:\X): the list keeps one, written with backslashes, and compares
+     without regard to case or slash direction. Elsewhere paths are kept and compared as they are. */
+  const windows = () => window.STUtil.platform() === 'windows';
+  const shown = path => { const plain = window.STUtil.plainPath(path); return windows() && /^[A-Za-z]:\//.test(plain) ? plain.replace(/\//g, '\\') : plain; };
+  const sameFile = (a, b) => windows() ? shown(a).replace(/\//g, '\\').toLowerCase() === shown(b).replace(/\//g, '\\').toLowerCase() : a === b;
+  const unique = paths => paths.filter((path, index) => paths.findIndex(other => sameFile(other, path)) === index);
   function rememberProject(path) {
     if (!window.STUtil.isAbsolutePath(path) || !app().state.native) return;
-    path = window.STUtil.plainPath(path);
+    path = shown(path);
     // A project opened or saved: the session is no longer the empty one the welcome panel is for.
     if (get('welcome-panel')) closeWelcome(true);
-    const next = [path, ...recent.filter(item => item !== path)].slice(0, MAX_RECENT);
+    const next = [path, ...recent.filter(item => !sameFile(item, path))].slice(0, MAX_RECENT);
     if (JSON.stringify(next) === JSON.stringify(recent)) return;
     recent = next;
     store('recentProjects', recent);
@@ -118,7 +124,7 @@
   async function start(data = {}) {
     if (!app().state.native) return;
     const [welcome, stored] = await Promise.all([setting('welcome'), setting('recentProjects')]);
-    recent = Array.isArray(stored) ? stored.filter(path => window.STUtil.isAbsolutePath(path)).map(path => window.STUtil.plainPath(path)).slice(0, MAX_RECENT) : [];
+    recent = Array.isArray(stored) ? unique(stored.filter(path => window.STUtil.isAbsolutePath(path)).map(shown)).slice(0, MAX_RECENT) : [];
     if (data.path) rememberProject(data.path);
     if (data.recoveredAfterUnexpectedQuit && !data.warning) showRecoveryNotice(data.path);
     // Only a profile that has never been used shows the panel, and only over the empty session it starts with.

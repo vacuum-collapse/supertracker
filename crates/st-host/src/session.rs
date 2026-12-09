@@ -511,7 +511,9 @@ impl Session {
             None => {
                 // A recovered session that lost its file proposes that file's name, not the project's
                 // (which may still be its template's).
-                let suggested = self.document().suggested_file().and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned());
+                // Save As keeps the open file's name to start from.
+                let recovered = self.document().suggested_file().map(Path::to_path_buf);
+                let suggested = recovered.or_else(|| self.path()).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned()));
                 let name = self.project().map(|project| file_stem(project.display_name())).unwrap_or_else(|| "Untitled".to_string());
                 let dialog = FileDialog::save_file("Save Project", &suggested.unwrap_or_else(|| format!("{name}.supertracker")), project_filters());
                 match self.choose(&dialog)? {
