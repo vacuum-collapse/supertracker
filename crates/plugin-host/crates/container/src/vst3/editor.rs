@@ -193,8 +193,16 @@ mod native {
                             ViewRect { left: 0, top: 0, right: width.round() as i32, bottom: height.round() as i32 };
                         view.checkSizeConstraint(&mut rect);
                         view.onSize(&mut rect);
-                        let (width, height) = ((rect.right - rect.left).max(0), (rect.bottom - rect.top).max(0));
-                        state.handle.notify(Notification::EditorResized { width: width as u32, height: height as u32 });
+                        let (width_now, height_now) = ((rect.right - rect.left).max(0), (rect.bottom - rect.top).max(0));
+                        // The window shows exactly what the view took (Windows constrains the
+                        // drag already; this catches a view that settles on yet another size).
+                        #[cfg(windows)]
+                        if (width_now, height_now) != (width.round() as i32, height.round() as i32) && width_now > 0 && height_now > 0 {
+                            if let Some(window) = state.window.borrow().as_ref() {
+                                window.set_content_size(width_now as f64, height_now as f64);
+                            }
+                        }
+                        state.handle.notify(Notification::EditorResized { width: width_now as u32, height: height_now as u32 });
                     }))
                 } else {
                     None
@@ -202,6 +210,22 @@ mod native {
                 window.set_resizable(resizable, on_resize);
                 #[cfg(windows)]
                 {
+                    // While the user drags the frame, only sizes the view accepts.
+                    let constraint = resizable.then(|| {
+                        let state = Rc::downgrade(&state);
+                        Box::new(move |width: i32, height: i32| {
+                            let Some(view) = state.upgrade().and_then(|state| vst3::ComRef::from_raw(state.view.get())) else {
+                                return (width, height);
+                            };
+                            let mut rect = ViewRect { left: 0, top: 0, right: width, bottom: height };
+                            if view.checkSizeConstraint(&mut rect) == kResultTrue || rect.right > rect.left {
+                                ((rect.right - rect.left).max(1), (rect.bottom - rect.top).max(1))
+                            } else {
+                                (width, height)
+                            }
+                        }) as Box<dyn FnMut(i32, i32) -> (i32, i32)>
+                    });
+                    window.set_size_constraint(constraint);
                     // A new monitor DPI: the view learns the scale and the window takes the
                     // size the view has then (unless the view resized itself already).
                     let state = Rc::downgrade(&state);
@@ -232,7 +256,10 @@ mod native {
             if let Some(window) = &window {
                 window.set_resizable(false, None);
                 #[cfg(windows)]
-                window.set_on_scale(None);
+                {
+                    window.set_on_scale(None);
+                    window.set_size_constraint(None);
+                }
             }
             self.state.view.set(std::ptr::null_mut());
             // SAFETY: main thread; the view is attached (or its window was closed by the user).

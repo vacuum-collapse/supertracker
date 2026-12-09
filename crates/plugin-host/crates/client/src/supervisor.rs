@@ -379,6 +379,8 @@ pub(crate) struct SupInner {
     next_container: AtomicU32,
     next_socket: AtomicU32,
     closed: AtomicBool,
+    /// The host's main window and whether it shows something modal (`set_host_window`).
+    host_window: Mutex<(u64, bool)>,
     housekeeping_stop: Mutex<bool>,
     housekeeping_wake: Condvar,
     housekeeping: Mutex<Option<JoinHandle<()>>>,
@@ -406,6 +408,7 @@ impl Supervisor {
             next_container: AtomicU32::new(1),
             next_socket: AtomicU32::new(1),
             closed: AtomicBool::new(false),
+            host_window: Mutex::new((0, false)),
             housekeeping_stop: Mutex::new(false),
             housekeeping_wake: Condvar::new(),
             housekeeping: Mutex::new(None),
@@ -417,6 +420,29 @@ impl Supervisor {
             .map_err(Error::Io)?;
         *inner.housekeeping.lock().unwrap() = Some(handle);
         Ok(Supervisor { inner })
+    }
+
+    /// The host's main window, as a platform window handle (Windows: the `HWND` as a number;
+    /// 0: none). Editor windows of every container, open and future, are owned by it on
+    /// Windows, so they stay above it without being above other applications.
+    pub fn set_host_window(&self, window: u64) {
+        let state = {
+            let mut host = self.inner.host_window.lock().unwrap();
+            host.0 = window;
+            *host
+        };
+        self.inner.send_host_window(state);
+    }
+
+    /// Whether the host shows something modal of its own (a dialog or menu drawn inside its
+    /// window). On Windows editor windows are hidden meanwhile and come back afterwards.
+    pub fn set_host_modal(&self, modal: bool) {
+        let state = {
+            let mut host = self.inner.host_window.lock().unwrap();
+            host.1 = modal;
+            *host
+        };
+        self.inner.send_host_window(state);
     }
 
     pub fn policy(&self) -> GroupingPolicy {
@@ -633,8 +659,24 @@ impl SupInner {
         inner.process = Some(Process { child, conn: conn.clone() });
         inner.reader = Some(reader);
         drop(inner);
+        // A new container learns the host's window before any editor opens in it.
+        let (window, modal) = *self.host_window.lock().unwrap();
+        if window != 0 || modal {
+            let _ = conn.call(&Request::SetHostWindow { window, modal }, &[], self.config.request_timeout);
+        }
         self.emit(HostEvent::ContainerStarted { container: container.id, pid });
         Ok((conn, generation))
+    }
+
+    /// Tells every running container the host's window state (best effort: a container that
+    /// does not answer in time keeps the previous state).
+    fn send_host_window(&self, (window, modal): (u64, bool)) {
+        let containers: Vec<Arc<Container>> = self.containers.lock().unwrap().values().cloned().collect();
+        for container in containers {
+            if let Some((conn, _)) = container.running() {
+                let _ = conn.call(&Request::SetHostWindow { window, modal }, &[], self.config.request_timeout);
+            }
+        }
     }
 
     fn create_instance(self: &Arc<Self>, config: InstanceConfig) -> Result<Instance> {

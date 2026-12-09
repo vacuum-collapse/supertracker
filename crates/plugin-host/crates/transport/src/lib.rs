@@ -28,7 +28,8 @@ pub mod wire;
 /// container refuses a region whose header carries another version.
 ///
 /// History: 1: first version. 2: `Request::Scan` / `Response::Scan` (plug-in scanning).
-pub const PROTOCOL_VERSION: u32 = 2;
+/// 3: `Request::SetHostWindow`.
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// First field of the handshake message ("STPC").
 pub const HELLO_MAGIC: u32 = 0x5354_5043;

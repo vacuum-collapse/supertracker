@@ -56,19 +56,51 @@ pub(crate) fn resolve_container_path(explicit: Option<&PathBuf>) -> Result<PathB
 /// under `socket_dir`, `$XDG_RUNTIME_DIR` or the temporary directory, after removing the
 /// directories of processes that no longer exist.
 pub(crate) fn create_private_dir(socket_dir: Option<&PathBuf>) -> Result<PathBuf> {
-    let base = socket_dir
-        .cloned()
-        .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()))
-        .unwrap_or_else(std::env::temp_dir);
-    sweep_stale_dirs(&base);
-    let dir = base.join(format!("stpc-{}-{}", std::process::id(), random_hex(4)));
-    crate::os::create_private_dir(&dir).map_err(Error::Io)?;
-    // sockaddr_un holds about 104 bytes on macOS: fail early with a usable message.
-    if dir.as_os_str().len() > crate::os::MAX_PRIVATE_DIR_LEN {
-        let _ = std::fs::remove_dir(&dir);
-        return Err(Error::Invalid(format!("socket directory path too long for a Unix socket: {}", dir.display())));
+    #[cfg(windows)]
+    {
+        create_private_dir_windows(socket_dir)
     }
-    Ok(dir)
+    #[cfg(unix)]
+    {
+        let base = socket_dir
+            .cloned()
+            .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p| p.is_dir()))
+            .unwrap_or_else(std::env::temp_dir);
+        sweep_stale_dirs(&base);
+        let dir = base.join(format!("stpc-{}-{}", std::process::id(), random_hex(4)));
+        crate::os::create_private_dir(&dir).map_err(Error::Io)?;
+        // sockaddr_un holds about 104 bytes on macOS: fail early with a usable message.
+        if dir.as_os_str().len() > crate::os::MAX_PRIVATE_DIR_LEN {
+            let _ = std::fs::remove_dir(&dir);
+            return Err(Error::Invalid(format!("socket directory path too long for a Unix socket: {}", dir.display())));
+        }
+        Ok(dir)
+    }
+}
+
+/// Windows: the private directory in the first folder whose path suits an `AF_UNIX` socket
+/// (short enough for `sockaddr_un`, plain ASCII so that no code page is involved):
+/// `socket_dir`, its short (8.3) form, the temporary folder, its short form, then
+/// `%ProgramData%\SuperTracker\sockets`. A long or non-ASCII user profile path therefore
+/// does not stop the host.
+#[cfg(windows)]
+fn create_private_dir_windows(socket_dir: Option<&PathBuf>) -> Result<PathBuf> {
+    let name = format!("stpc-{}-{}", std::process::id(), random_hex(4));
+    let mut tried = Vec::new();
+    for base in crate::os::socket_base_candidates(socket_dir) {
+        let dir = base.join(&name);
+        let fits = dir.to_str().is_some_and(|text| text.is_ascii()) && dir.as_os_str().len() <= crate::os::MAX_PRIVATE_DIR_LEN;
+        if !fits || std::fs::create_dir_all(&base).is_err() {
+            tried.push(dir.display().to_string());
+            continue;
+        }
+        sweep_stale_dirs(&base);
+        match crate::os::create_private_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(_) => tried.push(dir.display().to_string()),
+        }
+    }
+    Err(Error::Invalid(format!("no folder suits the plug-in sockets (tried {})", tried.join(", "))))
 }
 
 pub(crate) fn random_hex(bytes: usize) -> String {
@@ -207,5 +239,44 @@ mod bundle_tests {
         assert!(!found.components().any(|part| part == std::path::Component::ParentDir));
         assert!(found.ends_with(format!("Helpers/SuperTracker Plug-in Host.app/Contents/MacOS/{CONTAINER_BINARY_NAME}")));
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod socket_dir_tests {
+    use super::*;
+
+    /// A socket folder that is too long and not ASCII (a long user name with accents, a deep
+    /// support folder) does not stop the host: another folder is taken, and a socket works
+    /// there.
+    #[test]
+    fn an_unsuitable_socket_folder_falls_back_to_one_that_works() {
+        let base = std::env::temp_dir().join(format!(
+            "stpc-sökning-{}-{}",
+            std::process::id(),
+            "a-very-long-folder-name-for-application-support-data-".repeat(3)
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let dir = create_private_dir(Some(&base)).expect("a usable folder");
+        assert!(dir.to_str().is_some_and(|text| text.is_ascii()), "{}", dir.display());
+        assert!(dir.as_os_str().len() <= crate::os::MAX_PRIVATE_DIR_LEN, "{}", dir.display());
+        let listener = Listener::bind(&dir, "c1-1.sock").unwrap();
+        let endpoint = listener.endpoint();
+        let client = std::thread::spawn(move || Stream::connect(&endpoint).unwrap().send(FrameKind::Handshake, 0, b"ok", &[]).unwrap());
+        let stream = listener.accept(Duration::from_secs(5), || true).unwrap();
+        assert_eq!(stream.recv().unwrap().payload, b"ok");
+        client.join().unwrap();
+        drop(listener);
+        std::fs::remove_dir(&dir).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+        // A suitable folder is used as given.
+        let short = std::env::temp_dir().join(format!("stpc-ok-{}", std::process::id()));
+        std::fs::create_dir_all(&short).unwrap();
+        let dir = create_private_dir(Some(&short)).unwrap();
+        if short.to_str().is_some_and(|t| t.is_ascii()) && short.as_os_str().len() < 60 {
+            assert_eq!(dir.parent(), Some(short.as_path()));
+        }
+        std::fs::remove_dir(&dir).unwrap();
+        std::fs::remove_dir(&short).unwrap();
     }
 }

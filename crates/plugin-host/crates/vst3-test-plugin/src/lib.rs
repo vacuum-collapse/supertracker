@@ -821,6 +821,9 @@ struct GainController {
     host: RefCell<Option<ComPtr<IHostApplication>>>,
     handler: RefCell<Option<ComPtr<IComponentHandler>>>,
     peer: RefCell<Option<ComPtr<IConnectionPoint>>>,
+    /// Windows: the editor's size, kept from one view to the next as real plug-ins keep it.
+    #[cfg(windows)]
+    editor_size: std::rc::Rc<std::cell::Cell<(i32, i32)>>,
 }
 
 impl Class for GainController {
@@ -841,6 +844,8 @@ impl GainController {
             host: RefCell::new(None),
             handler: RefCell::new(None),
             peer: RefCell::new(None),
+            #[cfg(windows)]
+            editor_size: std::rc::Rc::new(std::cell::Cell::new(view::BASE_SIZE)),
         }
     }
 
@@ -1058,7 +1063,7 @@ impl IEditControllerTrait for GainController {
         {
             let name = if _name.is_null() { Default::default() } else { CStr::from_ptr(_name).to_string_lossy() };
             if name == "editor" {
-                return view::TestView::create(self.handler());
+                return view::TestView::create(self.handler(), self.editor_size.clone());
             }
         }
         std::ptr::null_mut()
@@ -1807,9 +1812,20 @@ mod view {
     pub const BASE_SIZE: (i32, i32) = (400, 300);
     pub const DOUBLE_CLICK_SIZE: (i32, i32) = (640, 400);
 
+    impl Inner {
+        /// The size in pixels at the current scale.
+        fn pixels(&self) -> (i32, i32) {
+            let (w, h) = self.size.get();
+            let scale = self.scale.get().max(0.25);
+            ((w as f32 * scale).round() as i32, (h as f32 * scale).round() as i32)
+        }
+    }
+
     struct Inner {
         hwnd: Cell<HWND>,
-        size: Cell<(i32, i32)>,
+        /// Shared with the controller: what the last view was told is where the next starts
+        /// (at scale 1; the pixels are this times the scale).
+        size: Rc<Cell<(i32, i32)>>,
         scale: Cell<f32>,
         frame: RefCell<Option<ComPtr<IPlugFrame>>>,
         handler: Option<ComPtr<IComponentHandler>>,
@@ -1865,7 +1881,7 @@ mod view {
             WM_LBUTTONDOWN if !inner.is_null() => {
                 let inner = &*inner;
                 let x = (lparam & 0xFFFF) as i16 as f64;
-                let width = inner.size.get().0.max(1) as f64;
+                let width = inner.pixels().0.max(1) as f64;
                 if let Some(handler) = &inner.handler {
                     let value = (x / width).clamp(0.0, 1.0);
                     handler.beginEdit(PARAM_GAIN);
@@ -1878,7 +1894,9 @@ mod view {
                 let inner = &*inner;
                 let frame = inner.frame.borrow().clone();
                 if let Some(frame) = frame {
-                    let mut rect = ViewRect { left: 0, top: 0, right: DOUBLE_CLICK_SIZE.0, bottom: DOUBLE_CLICK_SIZE.1 };
+                    let scale = inner.scale.get();
+                    let (w, h) = ((DOUBLE_CLICK_SIZE.0 as f32 * scale).round() as i32, (DOUBLE_CLICK_SIZE.1 as f32 * scale).round() as i32);
+                    let mut rect = ViewRect { left: 0, top: 0, right: w, bottom: h };
                     frame.resizeView(inner.this.get(), &mut rect);
                 }
                 0
@@ -1889,11 +1907,11 @@ mod view {
 
     impl TestView {
         /// A new view, add-ref'ed for the caller of `createView`.
-        pub fn create(handler: Option<ComPtr<IComponentHandler>>) -> *mut IPlugView {
+        pub fn create(handler: Option<ComPtr<IComponentHandler>>, size: Rc<Cell<(i32, i32)>>) -> *mut IPlugView {
             LIVE_OBJECTS.fetch_add(1, Ordering::SeqCst);
             let inner = Rc::new(Inner {
                 hwnd: Cell::new(std::ptr::null_mut()),
-                size: Cell::new(BASE_SIZE),
+                size,
                 scale: Cell::new(1.0),
                 frame: RefCell::new(None),
                 handler,
@@ -1928,7 +1946,7 @@ mod view {
             info.hCursor = LoadCursorW(std::ptr::null_mut(), IDC_ARROW);
             info.lpszClassName = class.as_ptr();
             RegisterClassExW(&info); // fails harmlessly once registered
-            let (width, height) = self.inner.size.get();
+            let (width, height) = self.inner.pixels();
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -1971,7 +1989,7 @@ mod view {
             if size.is_null() {
                 return kInvalidArgument;
             }
-            let (width, height) = self.inner.size.get();
+            let (width, height) = self.inner.pixels();
             *size = ViewRect { left: 0, top: 0, right: width, bottom: height };
             kResultOk
         }
@@ -1981,7 +1999,8 @@ mod view {
             }
             let rect = *new_size;
             let size = ((rect.right - rect.left).max(1), (rect.bottom - rect.top).max(1));
-            self.inner.size.set(size);
+            let scale = self.inner.scale.get().max(0.25);
+            self.inner.size.set(((size.0 as f32 / scale).round() as i32, (size.1 as f32 / scale).round() as i32));
             let hwnd = self.inner.hwnd.get();
             if !hwnd.is_null() {
                 SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, size.0, size.1, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -2011,11 +2030,8 @@ mod view {
 
     impl IPlugViewContentScaleSupportTrait for TestView {
         unsafe fn setContentScaleFactor(&self, factor: IPlugViewContentScaleSupport_::ScaleFactor) -> tresult {
-            let old = self.inner.scale.replace(factor);
-            if old > 0.0 && factor > 0.0 && old != factor {
-                let (width, height) = self.inner.size.get();
-                let ratio = factor / old;
-                self.inner.size.set(((width as f32 * ratio).round() as i32, (height as f32 * ratio).round() as i32));
+            if factor > 0.0 {
+                self.inner.scale.set(factor);
             }
             kResultOk
         }

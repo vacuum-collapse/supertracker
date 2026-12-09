@@ -154,6 +154,7 @@ pub fn run(runtime: &mut Runtime) {
         runtime.run();
         return;
     }
+    runtime.set_host_window_hook(Box::new(super::editor_window::set_host));
     // HWNDs are plain values that may be used from any thread for PostMessageW.
     let target = hwnd as usize;
     runtime.set_main_waker(Arc::new(move || {

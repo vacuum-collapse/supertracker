@@ -239,14 +239,20 @@ wire_enum! {
         SetEditorTitle { instance: u64, title: String } = 43,
         /// A PNG of the open editor's content area, made inside the container: the views draw
         /// themselves (`mode` 1), or the window server hands this process the picture of its
-        /// own window (`mode` 2); `mode` 0 tries the first and falls back to the second when
-        /// the first comes out blank. No capture of other applications is involved.
+        /// own window (`mode` 2); `mode` 0 tries both (macOS: views first; Windows: the
+        /// compositor's picture first) and answers with the first that is not blank. No
+        /// capture of other applications is involved.
         /// Answered with `Picture`.
         EditorSnapshot { instance: u64, mode: u32 } = 44,
         /// Mouse input for the open editor. `points` holds x, y pairs in the pixels of the
         /// snapshot (origin top left). One pair is a click (`count` 2: a double click);
         /// several are a drag from the first through the others.
         EditorMouse { instance: u64, points: Vec<f64>, count: u32 } = 45,
+        /// The host's main window (a platform window handle as a number, 0: none) and whether
+        /// the host shows something modal (a dialog or menu drawn in that window). Windows:
+        /// editor windows are owned by that window and hidden while `modal`; elsewhere
+        /// accepted and not used yet. Sent to every container; answered with `Ok`.
+        SetHostWindow { window: u64, modal: bool } = 46,
         /// Lists the plug-ins in one plug-in file or bundle without instantiating them
         /// (`path` empty: the format's system registry, for Audio Units). Loads foreign
         /// code: the host sends it to a sacrificial container only.
@@ -331,6 +337,7 @@ mod tests {
             Request::Scan { format: "vst3".into(), path: "/usr/lib/vst3/X.vst3".into() },
             Request::GetBasePatch { instance: 4 },
             Request::CaptureBasePatch { instance: 4 },
+            Request::SetHostWindow { window: 0x1234_5678, modal: true },
         ];
         for request in requests {
             let bytes = request.encode();

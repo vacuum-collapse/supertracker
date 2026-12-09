@@ -296,6 +296,7 @@ pub struct Runtime {
     slots: HashMap<u64, Slot>,
     exit: bool,
     last_idle: Instant,
+    host_window_hook: Option<Box<dyn FnMut(u64, bool)>>,
 }
 
 impl Runtime {
@@ -314,6 +315,7 @@ impl Runtime {
             slots: HashMap::new(),
             exit: false,
             last_idle: Instant::now(),
+            host_window_hook: None,
         }
     }
 
@@ -334,6 +336,12 @@ impl Runtime {
     /// [`Runtime::run`]: `waker` is called from other threads whenever work is pending and
     /// must cause [`Runtime::run_pending`] to be called on the main thread soon (e.g. by
     /// signalling a run-loop source). It must not block.
+    /// Called on the main thread with the host's main window and its modal state
+    /// (`Request::SetHostWindow`), for a container that shows editor windows.
+    pub fn set_host_window_hook(&mut self, hook: Box<dyn FnMut(u64, bool)>) {
+        self.host_window_hook = Some(hook);
+    }
+
     pub fn set_main_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
         *self.shared.waker.lock().unwrap() = Some(waker);
     }
@@ -434,6 +442,12 @@ impl Runtime {
     fn handle(&mut self, request: Request, fds: Vec<Owned>) -> Response {
         let result = match request {
             Request::Ping {} | Request::PingMain {} => Ok(Response::Ok {}),
+            Request::SetHostWindow { window, modal } => {
+                if let Some(hook) = self.host_window_hook.as_mut() {
+                    hook(window, modal);
+                }
+                Ok(Response::Ok {})
+            }
             Request::Shutdown {} => {
                 let ids: Vec<u64> = self.slots.keys().copied().collect();
                 for id in ids {
