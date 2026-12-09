@@ -3,10 +3,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+
+use stpc_transport::handle::{AsBorrowed, Borrowed as BorrowedFd, Owned as OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -27,7 +27,11 @@ use crate::spawn;
 use crate::{ContainerId, Error, InstanceId, Result};
 
 /// File name of the container executable, looked up next to the host's own executable.
+#[cfg(not(windows))]
 pub const CONTAINER_BINARY_NAME: &str = "supertracker-plugin-container";
+/// File name of the container executable.
+#[cfg(windows)]
+pub const CONTAINER_BINARY_NAME: &str = "supertracker-plugin-container.exe";
 /// Environment variable overriding the container executable path.
 pub const ENV_CONTAINER_PATH: &str = "STPC_CONTAINER_PATH";
 
@@ -727,7 +731,7 @@ impl SupInner {
         } else {
             return Err(Error::Invalid(format!("wake mode {mode:?} is not available on both sides")));
         };
-        let (link, fds) = new_link(control, control.max_frames, mode)?;
+        let (link, fds) = new_link(control, control.max_frames, mode, conn.pid)?;
         let params = CreateParams {
             format: control.config.format.clone(),
             plugin_id: control.config.plugin_id.clone(),
@@ -742,7 +746,7 @@ impl SupInner {
             queue_capacity: control.config.notification_capacity,
             wake_mode: mode as u32,
         };
-        let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.as_fd()).collect();
+        let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.borrowed()).collect();
         let request = Request::CreateInstance { instance: shared.id, params };
         let info = match conn.call(&request, &borrowed, self.config.create_timeout) {
             Ok(Response::Info { info }) => info,
@@ -901,7 +905,7 @@ fn validate(config: &InstanceConfig) -> Result<()> {
 
 /// Creates a region and wake-up primitives; returns the host half and the descriptors
 /// that go to the container (region first).
-fn new_link(control: &Control, max_frames: u32, mode: WakeMode) -> Result<(Link, Vec<OwnedFd>)> {
+fn new_link(control: &Control, max_frames: u32, mode: WakeMode, pid: u32) -> Result<(Link, Vec<OwnedFd>)> {
     let region_config = RegionConfig {
         max_frames,
         in_buses: control.config.input_buses.clone(),
@@ -919,7 +923,9 @@ fn new_link(control: &Control, max_frames: u32, mode: WakeMode) -> Result<(Link,
             let (rsp_read, rsp_write) = wake::pipe_pair().map_err(Error::Io)?;
             fds.push(req_read);
             fds.push(rsp_write);
-            (Notifier::pipe(req_write), Waiter::pipe(rsp_read))
+            let mut waiter = Waiter::pipe(rsp_read);
+            crate::os::watch_container(&mut waiter, pid);
+            (Notifier::pipe(req_write), waiter)
         }
     };
     Ok((Link { region: Arc::new(region), notifier, waiter }, fds))
@@ -977,7 +983,7 @@ fn reader_thread(
         let _ = process.child.kill();
         let status = process.child.wait().ok();
         let reason = inner.intent.take().unwrap_or_else(|| match status {
-            Some(status) => match status.signal() {
+            Some(status) => match crate::os::crash_signal(&status) {
                 Some(signal) => ExitReason::Crashed { signal },
                 None => ExitReason::Exited { code: status.code().unwrap_or(-1) },
             },
@@ -1298,8 +1304,8 @@ impl Instance {
         let mode = unsafe { (*self.shared.rt.get()).link.as_ref().map(|link| link.waiter.mode()) }
             .unwrap_or(WakeMode::Address);
         let result = (|| -> Result<InstanceInfo> {
-            let (link, fds) = new_link(&control, max_frames, mode)?;
-            let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.as_fd()).collect();
+            let (link, fds) = new_link(&control, max_frames, mode, conn.pid)?;
+            let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.borrowed()).collect();
             let request = Request::Reconfigure { instance: self.shared.id, sample_rate, max_frames };
             let info = match conn.call(&request, &borrowed, self.sup.config.create_timeout)? {
                 Response::Info { info } => info,

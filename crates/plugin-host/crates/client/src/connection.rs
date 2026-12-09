@@ -2,7 +2,7 @@
 //! timeouts. A reader thread (owned by the supervisor) feeds [`Connection::dispatch`].
 
 use std::collections::HashMap;
-use std::os::fd::BorrowedFd;
+use stpc_transport::handle::Borrowed as BorrowedFd;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::sync::Mutex;

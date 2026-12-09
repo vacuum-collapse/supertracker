@@ -3,7 +3,6 @@
 use std::cell::UnsafeCell;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::os::fd::{AsFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -17,6 +16,7 @@ use stpc_transport::region::{
 };
 use stpc_transport::wake::{self, Notifier, WaitOutcome, Waiter, WakeMode};
 use stpc_transport::wire::{Bytes, Wire};
+use stpc_transport::handle::{AsBorrowed, Owned};
 use stpc_transport::{monotonic_ns, ARG_ENDPOINT, ARG_TOKEN, HELLO_MAGIC, PROTOCOL_VERSION};
 
 use crate::plugin::{
@@ -102,7 +102,7 @@ pub fn abort_on_panic() {
 // ---- shared between threads -------------------------------------------------------------
 
 enum Task {
-    Request { id: u64, request: Request, fds: Vec<OwnedFd> },
+    Request { id: u64, request: Request, fds: Vec<Owned> },
     BadRequest { id: u64, message: String },
 }
 
@@ -431,7 +431,7 @@ impl Runtime {
 
     // ---- request handling (main thread) -------------------------------------------------
 
-    fn handle(&mut self, request: Request, fds: Vec<OwnedFd>) -> Response {
+    fn handle(&mut self, request: Request, fds: Vec<Owned>) -> Response {
         let result = match request {
             Request::Ping {} | Request::PingMain {} => Ok(Response::Ok {}),
             Request::Shutdown {} => {
@@ -574,7 +574,7 @@ impl Runtime {
         }
     }
 
-    fn create(&mut self, instance: u64, params: CreateParams, fds: Vec<OwnedFd>) -> Handled {
+    fn create(&mut self, instance: u64, params: CreateParams, fds: Vec<Owned>) -> Handled {
         if self.slots.contains_key(&instance) {
             return Err((ERR_PROTOCOL, format!("instance {instance} already exists")));
         }
@@ -719,7 +719,7 @@ fn build_rt(
     params: &CreateParams,
     sample_rate: f64,
     max_frames: u32,
-    mut fds: Vec<OwnedFd>,
+    mut fds: Vec<Owned>,
     config: &RuntimeConfig,
 ) -> Result<Arc<RtShared>, (u32, String)> {
     let protocol = |message: String| (ERR_PROTOCOL, message);
@@ -739,15 +739,14 @@ fn build_rt(
         out_event_capacity: params.out_event_capacity,
         queue_capacity: params.queue_capacity,
     };
-    let region = Region::attach(fds[0].as_fd(), &region_config).map_err(|e| protocol(e.to_string()))?;
+    let region = Region::attach(fds[0].borrowed(), &region_config).map_err(|e| protocol(e.to_string()))?;
     let (waiter, notifier) = match mode {
         WakeMode::Address => (Waiter::address(), Notifier::address()),
         WakeMode::Pipe => {
             let rsp_write = fds.pop().unwrap();
             let req_read = fds.pop().unwrap();
             for fd in [&req_read, &rsp_write] {
-                wake::set_nonblocking_cloexec(std::os::fd::AsRawFd::as_raw_fd(fd))
-                    .map_err(|e| protocol(e.to_string()))?;
+                wake::prepare_received(fd).map_err(|e| protocol(e.to_string()))?;
             }
             (Waiter::pipe(req_read), Notifier::pipe(rsp_write))
         }
@@ -797,7 +796,7 @@ fn reconfigure(
     slot: &mut Slot,
     sample_rate: f64,
     max_frames: u32,
-    fds: Vec<OwnedFd>,
+    fds: Vec<Owned>,
     config: &RuntimeConfig,
 ) -> Handled {
     let new_rt = build_rt(&slot.params, sample_rate, max_frames, fds, config)?;
@@ -821,6 +820,23 @@ fn reconfigure(
 
 // ---- I/O thread ---------------------------------------------------------------------------
 
+/// Ends the process at once, without running exit handlers, static destructors or (on
+/// Windows) the `DllMain` detach routines of loaded plug-ins, any of which may hang.
+pub fn exit_now(code: i32) -> ! {
+    #[cfg(unix)]
+    // SAFETY: _exit is always safe to call.
+    unsafe {
+        libc::_exit(code)
+    }
+    #[cfg(windows)]
+    // SAFETY: terminating the calling process.
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        TerminateProcess(GetCurrentProcess(), code as u32);
+        std::process::abort()
+    }
+}
+
 fn io_thread(reader: Stream, shared: Arc<Shared>) {
     loop {
         let Frame { kind, id, payload, fds } = match reader.recv() {
@@ -828,8 +844,7 @@ fn io_thread(reader: Stream, shared: Arc<Shared>) {
             Err(_) => {
                 // The host closed the channel or died. Nothing here is worth saving, and
                 // plug-in destructors may hang: leave at once.
-                // SAFETY: _exit is always safe to call.
-                unsafe { libc::_exit(0) }
+                exit_now(0)
             }
         };
         if kind != FrameKind::Request {

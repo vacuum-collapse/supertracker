@@ -9,22 +9,38 @@
 //!   On Linux this path is used when `STPC_SHM=posix` is set, which is how it is exercised
 //!   by the tests. macOS refuses a second `ftruncate` on a POSIX shm object, which gives the
 //!   same no-shrink guarantee (by reading the xnu sources; not verified by running).
+//! * Windows: an unnamed, page-file backed file mapping (`CreateFileMappingW` without a
+//!   name), whose handle is duplicated into the container. Such a section cannot be resized
+//!   by anyone, and without a name nothing can be left behind (see `shm/windows.rs`).
 
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use self::windows::{attach, create, Mapping};
+
+#[cfg(unix)]
 use std::ffi::CString;
+#[cfg(unix)]
 use std::io;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// A shared mapping; unmapped on drop.
+#[cfg(unix)]
 pub struct Mapping {
     ptr: *mut u8,
     len: usize,
 }
 
 // SAFETY: the mapping is plain memory; all access goes through the region protocol.
+#[cfg(unix)]
 unsafe impl Send for Mapping {}
+#[cfg(unix)]
 unsafe impl Sync for Mapping {}
 
+#[cfg(unix)]
 impl Mapping {
     pub fn as_ptr(&self) -> *mut u8 {
         self.ptr
@@ -37,6 +53,7 @@ impl Mapping {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Mapping {
     fn drop(&mut self) {
         // SAFETY: `ptr`/`len` describe a mapping created by `mmap` below.
@@ -44,6 +61,7 @@ impl Drop for Mapping {
     }
 }
 
+#[cfg(unix)]
 fn map(fd: BorrowedFd<'_>, len: usize) -> io::Result<Mapping> {
     // SAFETY: a fresh shared mapping of `len` bytes; the kernel picks the address.
     let ptr = unsafe {
@@ -56,6 +74,7 @@ fn map(fd: BorrowedFd<'_>, len: usize) -> io::Result<Mapping> {
 }
 
 /// Creates a zero-filled shared object of `len` bytes and maps it.
+#[cfg(unix)]
 pub fn create(len: usize) -> io::Result<(OwnedFd, Mapping)> {
     let fd = create_fd(len)?;
     let mapping = map(fd.as_fd_compat(), len)?;
@@ -64,6 +83,7 @@ pub fn create(len: usize) -> io::Result<(OwnedFd, Mapping)> {
 
 /// Maps an object received from the other process. Fails if it is smaller than `len`
 /// (touching pages past the end of the object would raise SIGBUS).
+#[cfg(unix)]
 pub fn attach(fd: BorrowedFd<'_>, len: usize) -> io::Result<Mapping> {
     // SAFETY: `st` is a valid out-parameter for fstat.
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
@@ -79,15 +99,18 @@ pub fn attach(fd: BorrowedFd<'_>, len: usize) -> io::Result<Mapping> {
     map(fd, len)
 }
 
+#[cfg(unix)]
 trait AsFdCompat {
     fn as_fd_compat(&self) -> BorrowedFd<'_>;
 }
+#[cfg(unix)]
 impl AsFdCompat for OwnedFd {
     fn as_fd_compat(&self) -> BorrowedFd<'_> {
         std::os::fd::AsFd::as_fd(self)
     }
 }
 
+#[cfg(unix)]
 fn create_fd(len: usize) -> io::Result<OwnedFd> {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
@@ -144,6 +167,7 @@ fn seal(fd: &OwnedFd) -> io::Result<()> {
 
 /// POSIX shared memory with an immediately unlinked name. Runs on Linux only under
 /// `STPC_SHM=posix`; on macOS it is the only path and is TYPE-CHECKED ONLY there.
+#[cfg(unix)]
 fn create_posix_shm(len: usize) -> io::Result<OwnedFd> {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     for _ in 0..64 {
@@ -178,12 +202,12 @@ fn create_posix_shm(len: usize) -> io::Result<OwnedFd> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::fd::AsFd;
+    use crate::handle::AsBorrowed;
 
     #[test]
     fn create_attach_share_memory() {
         let (fd, a) = create(8192).unwrap();
-        let b = attach(fd.as_fd(), 8192).unwrap();
+        let b = attach(fd.borrowed(), 8192).unwrap();
         // SAFETY: both mappings are 8192 bytes long.
         unsafe {
             *a.as_ptr().add(5000) = 42;
@@ -191,7 +215,7 @@ mod tests {
         }
         // More than the object holds. (macOS rounds an object's size up to whole pages, 16 KiB
         // on Apple silicon, so one byte more than was asked for still fits there.)
-        assert!(attach(fd.as_fd(), 8192 + (1 << 20)).is_err());
+        assert!(attach(fd.borrowed(), 8192 + (1 << 20)).is_err());
     }
 
     /// The Linux region is sealed against resizing, and a descriptor that cannot be sealed is
@@ -214,10 +238,11 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn posix_shm_path_leaves_no_name() {
         let fd = create_posix_shm(4096).unwrap();
-        let m = attach(fd.as_fd(), 4096).unwrap();
+        let m = attach(std::os::fd::AsFd::as_fd(&fd), 4096).unwrap();
         assert_eq!(m.len(), 4096);
         #[cfg(target_os = "linux")]
         {
