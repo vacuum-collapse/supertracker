@@ -120,6 +120,24 @@
     return null;
   }
 
+  /** The command of a menu shortcut the page runs wherever focus is: the native menus show these keys, and in a
+      browser and in Windows' web view it is the page that sees them (macOS's and Linux's menus take them first, with
+      the same meaning). Keys whose meaning depends on the focused view (⌘0, ⌘⌫, ⌘F, ⌘A, ⌘C…) are not here. */
+  function menuShortcutCommand(e) {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return null;
+    const key = String(e.key || '').toLowerCase(), pos = physicalKey(e), shift = !!e.shiftKey;
+    const structure = globalStructureCommand(e);
+    if (structure) return structure;
+    if (!shift && pos === ',') return 'settings';
+    if (!shift && (pos === '/' || key === '/')) return 'help';
+    // ⌘1…⌘7 by position; a layout that types the digit some other way (⇧ on AZERTY) may use that too.
+    const viewDigit = /^[1-7]$/.test(pos) ? pos : /^[1-7]$/.test(key) ? key : '';
+    if (viewDigit) return 'view:' + views[Number(viewDigit) - 1][0];
+    const plain = { s: 'save', o: 'open', n: 'new', k: 'palette', p: 'keyboard', r: 'record', z: 'undo' };
+    const shifted = { s: 'saveAs', z: 'redo', x: 'sendEffects', m: 'metronome', b: 'browseNKS', e: 'export', r: 'recordInput' };
+    return (shift ? shifted : plain)[key] || null;
+  }
+
   function keyboard(e) {
     if (app.paramBurst
         && (e.target !== app.paramBurst.input || !PARAM_ARROWS.includes(e.key) || e.metaKey || e.ctrlKey || e.altKey)) endParamBurst();
@@ -240,32 +258,10 @@
     if (state.view === 'instrument' && window.STInstrumentPages?.key(e)) return;
     if (!cmd && !e.altKey && workspaceNavigation(e)) return;
     if (cmd) {
-      if (key === 'x' && e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        perform('sendEffects');
-        return;
-      }
-      if (key === 'm' && e.shiftKey) {
-        e.preventDefault();
-        perform('metronome');
-        return;
-      }
-      if (key === 'b' && e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        perform('browseNKS');
-        return;
-      }
       // ⌘0: back to the pattern grid's cursor cell from anywhere (pane-navigation.js).
       if (pos === '0' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         perform('focusGrid');
-        return;
-      }
-      // ⌘1…⌘7 by position; a layout that types the digit some other way (⇧ on AZERTY) may use that too.
-      const viewDigit = /^[1-7]$/.test(pos) ? pos : /^[1-7]$/.test(key) ? key : '';
-      if (viewDigit) {
-        e.preventDefault();
-        setView(views[Number(viewDigit) - 1][0]);
         return;
       }
       // ⌘⌫ deletes the selected tracks (pattern grid) or the selected strip's track or group (mixer strips).
@@ -276,30 +272,14 @@
         if (!e.repeat) perform('deleteTracks');
         return;
       }
-      // Structure shortcuts that work from every view (app-command-catalog.js GLOBAL_SHORTCUTS).
-      const structure = globalStructureCommand(e);
-      if (structure) {
+      // The menus' shortcuts, and the structure shortcuts that work from every view (app-command-catalog.js
+      // GLOBAL_SHORTCUTS). A text field keeps its own ⌘Z.
+      const command = menuShortcutCommand(e);
+      if (command && !((command === 'undo' || command === 'redo') && usesNativeTextUndo(e.target))) {
         e.preventDefault();
-        if (!e.repeat || /^(previous|next)/.test(structure)) perform(structure);
-        return;
-      }
-      const actions = {
-        s: e.shiftKey ? 'saveAs' : 'save',
-        o: 'open',
-        n: 'new',
-        k: 'palette',
-        p: 'keyboard',
-        r: 'record',
-        z: e.shiftKey ? 'redo' : 'undo'
-      };
-      if (actions[key] && !(key === 'z' && usesNativeTextUndo(e.target))) {
-        e.preventDefault();
-        if (actions[key] !== 'record' || !e.repeat) perform(actions[key]);
-        return;
-      }
-      if (key === 'e' && e.shiftKey) {
-        e.preventDefault();
-        showExport();
+        if (command.startsWith('view:')) setView(command.slice(5));
+        else if (command === 'export') showExport();
+        else if (!e.repeat || /^(previous|next)/.test(command)) perform(command);
         return;
       }
       if (key === 'f' && !(e.metaKey && e.ctrlKey)) {
@@ -550,5 +530,5 @@
     window.STBlockNav?.arrow(e);
   }
 
-  Object.assign(app, { isTextInput, usesNativeTextUndo, keyboard, globalStructureCommand });
+  Object.assign(app, { isTextInput, usesNativeTextUndo, keyboard, globalStructureCommand, menuShortcutCommand });
 })();

@@ -334,7 +334,7 @@ mod tests {
         for (title, _, shortcut) in commands() {
             let Some(shortcut) = shortcut else { continue };
             assert!(seen.insert(shortcut), "{shortcut} is used twice ({title})");
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", windows))]
             assert!(shortcut.parse::<muda::accelerator::Accelerator>().is_ok(), "{shortcut} ({title})");
         }
     }
