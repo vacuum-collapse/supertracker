@@ -931,6 +931,22 @@ fn an_editor_keeps_its_size_over_ten_openings() {
     let instance = active(env.sup(), gain_config(&bundle));
     let first = instance.open_editor("Size").unwrap();
     instance.close_editor().unwrap();
+    for round in 0..3 {
+        let editor = instance.open_editor("Size").unwrap();
+        assert_eq!((editor.width, editor.height), (first.width, first.height), "opening {round}");
+        instance.close_editor().unwrap();
+    }
+    // Resized (the view asks for 640 x 400 at scale 1 on a double click), then reopened ten
+    // times: the resized size comes back every time.
+    instance.open_editor("Size").unwrap();
+    env.clear_events();
+    instance.editor_mouse(&[(10.0, 10.0)], 2).unwrap();
+    let id = instance.id();
+    env.wait_event("resized by the view", LONG, |e| matches!(e, HostEvent::EditorResized { instance: i, .. } if *i == id));
+    instance.close_editor().unwrap();
+    let first = instance.open_editor("Size").unwrap();
+    assert_eq!(first.width * 5, first.height * 8, "{first:?}");
+    instance.close_editor().unwrap();
     for round in 0..10 {
         let editor = instance.open_editor("Size").unwrap();
         assert_eq!((editor.width, editor.height), (first.width, first.height), "opening {round}");

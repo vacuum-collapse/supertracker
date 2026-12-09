@@ -581,6 +581,20 @@ pub fn test_library(crate_name: &str) -> PathBuf {
 pub fn built_beside_this_test(name: &str) -> PathBuf {
     let executable = std::env::current_exe().unwrap();
     let found = executable.ancestors().skip(1).take(5).map(|folder| folder.join(name)).find(|path| path.is_file());
+    // Newer cargo leaves a dependency's library in `<profile>/build/<package>/<hash>/out`
+    // only: take the newest such copy.
+    let found = found.or_else(|| {
+        let build = executable.ancestors().skip(1).take(6).map(|folder| folder.join("build")).find(|dir| dir.is_dir())?;
+        let mut copies: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&build)
+            .ok()?
+            .flatten()
+            .flat_map(|package| std::fs::read_dir(package.path()).into_iter().flatten().flatten())
+            .map(|unit| unit.path().join("out").join(name))
+            .filter_map(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)))
+            .collect();
+        copies.sort();
+        copies.pop().map(|(_, path)| path)
+    });
     found.unwrap_or_else(|| panic!("{name} was not built near {}", executable.display()))
 }
 

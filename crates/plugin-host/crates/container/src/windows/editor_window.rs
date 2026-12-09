@@ -134,7 +134,23 @@ impl Shared {
             let Some(constraint) = constraint.as_mut() else { return };
             let (extra_w, extra_h) = self.frame_extra();
             let proposed = ((rect.right - rect.left - extra_w).max(1), (rect.bottom - rect.top - extra_h).max(1));
-            let (w, h) = constraint(proposed.0, proposed.1);
+            let (mut w, mut h) = constraint(proposed.0, proposed.1);
+            // One edge dragged: a plug-in that keeps its aspect ratio answers the proposal with
+            // the old size (the other side did not grow). Then propose both sides in the
+            // current proportion, so that the drag goes along the plug-in's constraint.
+            let current = self.client_size();
+            let horizontal = matches!(edge, WMSZ_LEFT | WMSZ_RIGHT);
+            let vertical = matches!(edge, WMSZ_TOP | WMSZ_BOTTOM);
+            let stuck = (horizontal && w == current.0 && proposed.0 != current.0)
+                || (vertical && h == current.1 && proposed.1 != current.1);
+            if stuck && current.0 > 0 && current.1 > 0 {
+                let along = if horizontal {
+                    (proposed.0, ((proposed.0 as i64 * current.1 as i64) / current.0 as i64).max(1) as i32)
+                } else {
+                    (((proposed.1 as i64 * current.0 as i64) / current.1 as i64).max(1) as i32, proposed.1)
+                };
+                (w, h) = constraint(along.0, along.1);
+            }
             (w.max(1) + extra_w, h.max(1) + extra_h)
         };
         let (width, height) = accepted;
@@ -861,8 +877,31 @@ mod tests {
         }
         assert_eq!(window.content_size(), (520.0, 390.0));
         assert_eq!(heard.borrow().as_slice(), &[(520, 390)]);
+        // A plug-in that keeps its aspect ratio and answers a one-edge proposal with its old
+        // size (as Surge XT does): the drag still resizes, along the ratio.
+        window.set_size_constraint(Some(Box::new(|w: i32, h: i32| {
+            let scale = (w as f64 / 520.0).min(h as f64 / 390.0);
+            ((520.0 * scale).round() as i32, (390.0 * scale).round() as i32)
+        })));
+        // SAFETY: as above.
+        unsafe {
+            for (edge, dx, dy) in [(WMSZ_RIGHT, 104, 0), (WMSZ_BOTTOM, 0, 78)] {
+                let mut rect = std::mem::zeroed::<RECT>();
+                GetWindowRect(hwnd, &mut rect);
+                let before = window.content_size();
+                rect.right += dx;
+                rect.bottom += dy;
+                SendMessageW(hwnd, WM_SIZING, edge as WPARAM, &mut rect as *mut RECT as LPARAM);
+                SetWindowPos(hwnd, std::ptr::null_mut(), rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                let after = window.content_size();
+                assert!(after.0 > before.0 && after.1 > before.1, "edge {edge}: {before:?} -> {after:?}");
+                assert!((after.0 / after.1 - 4.0 / 3.0).abs() < 0.01, "edge {edge}: {after:?}");
+            }
+        }
+        let size = window.content_size();
+        assert_eq!(size, (728.0, 546.0), "two drags along 4:3");
         window.set_resizable(false, None);
-        assert_eq!(window.content_size(), (520.0, 390.0));
+        assert_eq!(window.content_size(), size, "a frame change keeps the client size");
     }
 
     /// While the host shows something modal, editor windows are hidden; afterwards they are

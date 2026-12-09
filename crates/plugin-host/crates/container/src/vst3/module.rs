@@ -484,7 +484,7 @@ mod imp {
 
     #[link(name = "kernel32")]
     extern "system" {
-        fn LoadLibraryW(name: *const u16) -> *mut c_void;
+        fn LoadLibraryExW(name: *const u16, file: *mut c_void, flags: u32) -> *mut c_void;
         fn FreeLibrary(module: *mut c_void) -> i32;
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
     }
@@ -497,10 +497,13 @@ mod imp {
     impl Library {
         pub unsafe fn open(path: &Path) -> Result<Library, String> {
             let binary = library_in_bundle(path)?;
-            let wide: Vec<u16> = binary.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-            let handle = LoadLibraryW(wide.as_ptr());
+            // The DLL's own folder is searched for the libraries it depends on, as other hosts
+            // load plug-ins (LOAD_WITH_ALTERED_SEARCH_PATH needs an absolute path).
+            let absolute = std::path::absolute(&binary).unwrap_or_else(|_| binary.clone());
+            let wide: Vec<u16> = absolute.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+            let handle = LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), 0x0000_0008);
             if handle.is_null() {
-                return Err(format!("cannot load {}: {}", binary.display(), std::io::Error::last_os_error()));
+                return Err(crate::dylib::load_error(&binary, std::io::Error::last_os_error()));
             }
             let mut library = Library { handle, entered: false };
             let entry = library.symbol("InitDll");

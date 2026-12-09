@@ -33,7 +33,7 @@ pub unsafe fn open(path: &Path) -> Result<*mut c_void, String> {
         let wide: Vec<u16> = absolute.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
         let handle = LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH);
         if handle.is_null() {
-            return Err(format!("cannot load {}: {}", path.display(), std::io::Error::last_os_error()));
+            return Err(load_error(path, std::io::Error::last_os_error()));
         }
         Ok(handle)
     }
@@ -67,4 +67,47 @@ pub unsafe fn close(handle: *mut c_void) {
     libc::dlclose(handle);
     #[cfg(windows)]
     windows_sys::Win32::Foundation::FreeLibrary(handle);
+}
+
+/// Windows: a readable message for a library that could not be loaded. The system's own texts
+/// carry placeholders ("%1 is not a valid Win32 application") and name no cause a user can act
+/// on.
+#[cfg(windows)]
+pub fn load_error(path: &Path, error: std::io::Error) -> String {
+    const ERROR_MOD_NOT_FOUND: i32 = 126;
+    const ERROR_PROC_NOT_FOUND: i32 = 127;
+    const ERROR_DLL_INIT_FAILED: i32 = 1114;
+    const ERROR_BAD_EXE_FORMAT: i32 = 193;
+    const ERROR_FILE_NOT_FOUND: i32 = 2;
+    const ERROR_PATH_NOT_FOUND: i32 = 3;
+    let reason = match error.raw_os_error() {
+        Some(ERROR_BAD_EXE_FORMAT) => "it is not a plug-in for this computer (not a 64-bit Windows library: \
+                                      another kind of file, a damaged one, or a plug-in built for another \
+                                      processor, such as 32-bit or ARM64)"
+            .to_string(),
+        Some(ERROR_MOD_NOT_FOUND) if path.exists() => {
+            "a library it needs is missing (reinstalling the plug-in usually brings it back)".to_string()
+        }
+        Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_MOD_NOT_FOUND) => "the file does not exist".to_string(),
+        Some(ERROR_PROC_NOT_FOUND) => "it needs a function this system or one of its libraries lacks".to_string(),
+        Some(ERROR_DLL_INIT_FAILED) => "its start-up code failed".to_string(),
+        _ => error.to_string().replace("%1", "the file"),
+    };
+    format!("cannot load {}: {reason}", path.display())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn load_errors_read_well() {
+        let path = std::env::temp_dir().join(format!("stpc-not-a-plugin-{}.clap", std::process::id()));
+        std::fs::write(&path, b"just text").unwrap();
+        // SAFETY: loading a text file fails before anything runs.
+        let error = unsafe { super::open(&path) }.unwrap_err();
+        assert!(error.contains("is not a plug-in for this computer") && !error.contains("%1"), "{error}");
+        std::fs::remove_file(&path).unwrap();
+        let missing = std::env::temp_dir().join("stpc-missing-plugin.clap");
+        let error = unsafe { super::open(&missing) }.unwrap_err();
+        assert!(error.contains("does not exist"), "{error}");
+    }
 }
