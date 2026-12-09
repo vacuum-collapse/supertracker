@@ -55,11 +55,15 @@ pub struct FileDialog {
     pub filters: Vec<FileFilter>,
     /// The label of the confirming button, where the platform lets it be changed.
     pub confirm_label: Option<String>,
+    /// The folder the chooser starts in, when the host has one to suggest: the open project's
+    /// folder, else the last folder a chooser of this run returned. The window uses it where the
+    /// system would otherwise start somewhere unrelated (Windows).
+    pub directory: Option<PathBuf>,
 }
 
 impl FileDialog {
     pub fn open_file(title: &str, filters: Vec<FileFilter>) -> Self {
-        FileDialog { kind: DialogKind::OpenFile, title: title.to_string(), suggested_name: None, filters, confirm_label: None }
+        FileDialog { kind: DialogKind::OpenFile, title: title.to_string(), suggested_name: None, filters, confirm_label: None, directory: None }
     }
 
     pub fn save_file(title: &str, suggested_name: &str, filters: Vec<FileFilter>) -> Self {
@@ -69,11 +73,12 @@ impl FileDialog {
             suggested_name: Some(suggested_name.to_string()),
             filters,
             confirm_label: None,
+            directory: None,
         }
     }
 
     pub fn choose_folder(title: &str) -> Self {
-        FileDialog { kind: DialogKind::ChooseFolder, title: title.to_string(), suggested_name: None, filters: Vec::new(), confirm_label: None }
+        FileDialog { kind: DialogKind::ChooseFolder, title: title.to_string(), suggested_name: None, filters: Vec::new(), confirm_label: None, directory: None }
     }
 
     pub fn confirm_label(mut self, label: &str) -> Self {

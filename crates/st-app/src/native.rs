@@ -58,10 +58,17 @@ pub fn confirm(title: &str, detail: &str, confirm: &str, cancel: &str) -> bool {
     rfd_confirm(rfd::MessageDialog::new(), title, detail, confirm, cancel)
 }
 
-/// Shows a file chooser owned by `parent`. Call on the window's thread.
+/// Shows a file chooser owned by `parent`. Call on the window's thread. It starts in the folder
+/// the host suggests, else in Documents: Windows would otherwise start where the process happens
+/// to be (often `C:\Windows\System32`).
 #[cfg(windows)]
 pub fn choose_file(dialog: &FileDialog, parent: &tao::window::Window) -> Option<PathBuf> {
-    rfd_choose(dialog, rfd::FileDialog::new().set_parent(parent))
+    let documents = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents")).filter(|folder| folder.is_dir());
+    let mut panel = rfd::FileDialog::new().set_parent(parent);
+    if let Some(folder) = dialog.directory.clone().filter(|folder| folder.is_dir()).or(documents) {
+        panel = panel.set_directory(folder);
+    }
+    rfd_choose(dialog, panel)
 }
 
 /// Asks a question with two answers in a box owned by `parent`; true for `confirm`.

@@ -338,6 +338,13 @@ fn file_choosers_answer_with_a_path_or_cancelled() {
     fixture.dialogs.push(Some(fixture.file("Mix.wav")));
     assert_eq!(fixture.host.request("dialog.export", json!({"name": "Mix"})), Ok(json!({"path": fixture.file("Mix.wav")})));
     assert_eq!(fixture.dialogs.asked()[2].suggested_name.as_deref(), Some("Mix.wav"));
+    // Every chooser starts in the folder of the last one's answer (no project is open here):
+    // the first had nothing to suggest, the export chooser started where the sample was not
+    // (the folder of /samples/kick.wav does not exist), the next starts in the export's folder.
+    assert_eq!(fixture.dialogs.asked()[0].directory, None);
+    fixture.dialogs.push(None);
+    let _ = fixture.host.request("dialog.openSample", json!({}));
+    assert_eq!(fixture.dialogs.asked()[3].directory.as_deref(), Some(fixture.folder.path()), "the folder Mix.wav was chosen in");
 
     // Stems: a new folder each time, never an existing one.
     for expected in ["My- Song stems", "My- Song stems 2"] {
