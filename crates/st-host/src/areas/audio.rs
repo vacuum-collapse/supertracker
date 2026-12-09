@@ -796,8 +796,29 @@ impl Audio {
                         .collect()
                 })
                 .unwrap_or_default();
+            // Of those, the ones whose state is not what they were loaded or saved with: an edit
+            // the session has, whether or not the interface has seen it yet.
+            let changed: Vec<Value> = snapshot["audioPlugins"]
+                .as_array()
+                .map(|plugins| {
+                    plugins
+                        .iter()
+                        .filter(|plugin| ids.contains(&plugin["instanceID"]))
+                        .filter(|plugin| {
+                            let owner = plugin["owner"].as_str().unwrap_or_default();
+                            let instrument = plugin["kind"] == "instrument";
+                            let slot = plugin["slot"].as_u64().unwrap_or(0) as usize;
+                            plugin["state"].as_str().is_some_and(|state| self.engine.descriptor_changed_from_saved(owner, instrument, slot, plugin["instanceID"].as_str(), state))
+                        })
+                        .map(|plugin| plugin["instanceID"].clone())
+                        .collect()
+                })
+                .unwrap_or_default();
             if !ids.is_empty() {
                 snapshot["pluginsEdited"] = Value::Array(ids);
+            }
+            if !changed.is_empty() {
+                snapshot["pluginsChanged"] = Value::Array(changed);
             }
         }
         if payload.mark_saved {

@@ -28,6 +28,9 @@ pub mod clap_gain {
     pub const CRASH: u64 = 3;
     /// The latency the plug-in reports, in frames (it does not delay).
     pub const LATENCY: u64 = 4;
+    /// Hidden test hook: set to a gain, the plug-in turns its own gain to it a second later and
+    /// reports that as its window would (a grab, the value, a release).
+    pub const WINDOW_EDIT: u64 = 13;
 }
 
 /// Parameter ids of the CLAP sine instruments. The probes are read-only and show what arrived

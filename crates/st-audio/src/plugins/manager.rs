@@ -303,6 +303,9 @@ struct HostedControl {
     editor_open: bool,
     /// When the editor window was last opened.
     editor_opened_at: Option<std::time::Instant>,
+    /// The state the plug-in was loaded with or last saved with (see
+    /// [`Hosted::changed_from_saved`]).
+    saved_state: Option<String>,
 }
 
 // SAFETY: the raw table pointers are only freed in `Drop`, when no other reference exists.
@@ -522,15 +525,36 @@ impl Hosted {
         self.edited.load(Ordering::Acquire)
     }
 
-    /// The state the plug-in holds now was saved (or is the song's from now on).
+    /// The state the plug-in holds now was saved (or is the song's from now on): the last one
+    /// read from it.
     pub fn mark_saved(&self) {
+        let mut control = self.control();
+        control.saved_state = control.known_state.clone();
+        drop(control);
         self.edited.store(false, Ordering::Release);
     }
 
+    /// The state the song has for the plug-in (what it was created with).
+    pub(crate) fn set_saved_state(&self, state: Option<String>) {
+        self.control().saved_state = state;
+    }
+
     /// Something changed the plug-in; not while a state is loading (that is the loading).
-    /// True when the plug-in was not counted as changed before.
+    /// True when the change counts (every time, not only the first: the interface looks at
+    /// the plug-in's state after the last one).
     pub(crate) fn note_edit(&self) -> bool {
-        !self.loading.load(Ordering::Acquire) && !self.edited.swap(true, Ordering::AcqRel)
+        if self.loading.load(Ordering::Acquire) {
+            return false;
+        }
+        self.edited.store(true, Ordering::Release);
+        true
+    }
+
+    /// Whether the plug-in is counted as changed and `state` (as it reads now) is not the state
+    /// it was loaded with or last saved with. A plug-in that was not changed is never this,
+    /// however differently its state reads.
+    pub fn changed_from_saved(&self, state: &str) -> bool {
+        self.edited() && self.control().saved_state.as_deref() != Some(state)
     }
 
     /// The plug-in said its state changed, without a parameter to show for it. That is an edit
@@ -620,6 +644,7 @@ impl Hosted {
         self.load_state_bytes(&bytes)?;
         let mut control = self.control();
         control.known_state = Some(state.to_string());
+        control.saved_state = Some(state.to_string());
         control.captured = Some((bytes, state.to_string()));
         Ok(())
     }
@@ -1284,6 +1309,7 @@ impl PluginManager {
                     {
                         let mut control = hosted.control();
                         control.placement = placement;
+                        control.saved_state = state_text.clone();
                         control.known_state = state_text;
                         control.project_state = insert.state.clone().filter(|state| !state.is_empty());
                     }
@@ -1478,7 +1504,9 @@ impl PluginManager {
                 }
                 HostEvent::ParameterGesture { instance, id, begin } => {
                     if let Some(key) = key_of(instance) {
-                        if let Some(hosted) = self.hosted(&key).filter(|_| begin) {
+                        // A grab counts; so does its release (the value it left the control at is
+                        // read after it).
+                        if let Some(hosted) = self.hosted(&key).filter(|hosted| begin || hosted.edited()) {
                             if hosted.note_edit() {
                                 self.emit(PluginEvent::Changed { key: key.clone(), what: "edited" });
                             }

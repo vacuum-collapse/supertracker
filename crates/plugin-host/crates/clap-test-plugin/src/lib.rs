@@ -56,6 +56,12 @@ pub const PARAM_EDITOR_STATE: u32 = 10;
 pub const PARAM_EDITOR_TITLE_LEN: u32 = 11;
 /// Read-only: how often the host called `on_main_thread`.
 pub const PARAM_MAIN_CALLS: u32 = 12;
+/// Hidden, a test hook: setting it to a gain (above 0) makes the plug-in turn its own gain to
+/// that value a second later, as its window would: a grab, the value, a release, reported to
+/// the host from `process` (the host never set the gain).
+pub const PARAM_WINDOW_EDIT: u32 = 13;
+/// How long after [`PARAM_WINDOW_EDIT`] is set the gain turns.
+pub const WINDOW_EDIT_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 pub const PARAM_LEVEL: u32 = 1;
 /// Read-only probes of the sine instruments: what arrived last.
 /// Control change: `controller * 128 + value`.
@@ -176,6 +182,8 @@ struct Instance {
     key_down: bool,
     /// The sustain pedal is down.
     pedal: bool,
+    /// [`PARAM_WINDOW_EDIT`]: the gain to turn to, and from when.
+    window_edit: Option<(f64, std::time::Instant)>,
 }
 
 impl Instance {
@@ -305,6 +313,7 @@ unsafe fn handle_event(instance: &mut Instance, header: *const clap_event_header
                 (Kind::Gain, PARAM_GAIN) | (Kind::Sine, PARAM_LEVEL) => instance.set_value(event.value),
                 (Kind::Gain, PARAM_BYPASS) => instance.bypass.store(event.value >= 0.5, Ordering::Relaxed),
                 (Kind::Gain, PARAM_CRASH) if event.value >= 1.0 => crash(event.value as u32),
+                (Kind::Gain, PARAM_WINDOW_EDIT) if event.value > 0.0 => instance.window_edit = Some((event.value, std::time::Instant::now())),
                 (Kind::Gain, PARAM_LATENCY) => {
                     instance.latency.store(event.value as u32, Ordering::Relaxed);
                     if instance.active.load(Ordering::Relaxed) {
@@ -382,6 +391,16 @@ unsafe fn handle_event(instance: &mut Instance, header: *const clap_event_header
         _ => {}
     }
     None
+}
+
+unsafe fn report_gesture(out: *const clap_output_events, type_: u16, id: clap_id) {
+    let event = clap_event_param_gesture {
+        header: clap_event_header { size: std::mem::size_of::<clap_event_param_gesture>() as u32, time: 0, space_id: CLAP_CORE_EVENT_SPACE_ID, type_, flags: 0 },
+        param_id: id,
+    };
+    if let Some(try_push) = (*out).try_push {
+        try_push(out, &event.header);
+    }
 }
 
 unsafe fn report_param(out: *const clap_output_events, time: u32, id: clap_id, value: f64) {
@@ -465,6 +484,14 @@ unsafe extern "C" fn plugin_process(plugin: *const clap_plugin, process: *const 
     if instance.kind == Kind::Sine {
         instance.show_note_state();
     }
+    if let Some((gain, since)) = instance.window_edit.filter(|(_, since)| since.elapsed() >= WINDOW_EDIT_DELAY) {
+        let _ = since;
+        instance.window_edit = None;
+        instance.set_value(gain);
+        report_gesture(process.out_events, CLAP_EVENT_PARAM_GESTURE_BEGIN, PARAM_GAIN);
+        report_param(process.out_events, 0, PARAM_GAIN, gain);
+        report_gesture(process.out_events, CLAP_EVENT_PARAM_GESTURE_END, PARAM_GAIN);
+    }
     CLAP_PROCESS_CONTINUE
 }
 
@@ -480,7 +507,7 @@ struct ParamSpec {
     flags: clap_param_info_flags,
 }
 
-const GAIN_PARAMS: [ParamSpec; 7] = [
+const GAIN_PARAMS: [ParamSpec; 8] = [
     ParamSpec {
         id: PARAM_GAIN,
         name: "Gain",
@@ -543,6 +570,15 @@ const GAIN_PARAMS: [ParamSpec; 7] = [
         max: 1e9,
         default: 0.0,
         flags: CLAP_PARAM_IS_READONLY | CLAP_PARAM_IS_HIDDEN,
+    },
+    ParamSpec {
+        id: PARAM_WINDOW_EDIT,
+        name: "Window Edit",
+        module: "Test/Probe",
+        min: 0.0,
+        max: 2.0,
+        default: 0.0,
+        flags: CLAP_PARAM_IS_HIDDEN,
     },
 ];
 
@@ -618,6 +654,7 @@ unsafe extern "C" fn params_get_value(plugin: *const clap_plugin, id: clap_id, o
         (Kind::Gain, PARAM_EDITOR_STATE) => instance.editor_state.load(Ordering::Relaxed) as f64,
         (Kind::Gain, PARAM_EDITOR_TITLE_LEN) => instance.editor_title_len.load(Ordering::Relaxed) as f64,
         (Kind::Gain, PARAM_MAIN_CALLS) => instance.main_calls.load(Ordering::Relaxed) as f64,
+        (Kind::Gain, PARAM_WINDOW_EDIT) => 0.0,
         (Kind::Sine, PARAM_PROBE_CONTROLLER..=PARAM_PROBE_NOTE_STATE) => instance.probe(id) as f64,
         _ => return false,
     };
@@ -1072,6 +1109,7 @@ unsafe extern "C" fn factory_create(
         note_age: 0,
         key_down: false,
         pedal: false,
+        window_edit: None,
     }));
     (*instance).plugin.plugin_data = instance.cast();
     &(*instance).plugin

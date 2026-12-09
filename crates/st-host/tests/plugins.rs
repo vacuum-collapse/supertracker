@@ -487,3 +487,62 @@ fn a_locked_parameter_returns_to_what_the_user_set_and_a_state_captured_while_st
     fixture.request("plugin.state", with(target.clone(), json!({ "state": captured["state"] })));
     wait_for_gain("the captured state has the user's value", 1.5);
 }
+
+/// 0.4.0: a change made in a plug-in's own window (the test plug-in turns its gain itself and
+/// reports a grab, the value and a release, as a window does) is announced to the interface
+/// every time it counts, and the recovery copy says the session is edited although the
+/// interface has not marked it: a crash then brings the change back as an edit, not as the
+/// saved song.
+#[test]
+fn a_change_in_a_plug_ins_window_is_announced_and_kept_as_an_edit() {
+    let fixture = start("plugins-window-edit");
+    let mut project = project();
+    fixture.publish(&project);
+    let target = json!({ "owner": "track:a", "kind": "effect", "slot": 0 });
+    let loaded = fixture.request("plugin.load", with(target.clone(), fixture.clap(CLAP_GAIN)));
+    fixture.adopt(&mut project);
+    let path = fixture.folder.path().join("window.supertracker");
+    // The window will turn the gain to 0.3 a second from now; the song is saved before that.
+    fixture.request("plugin.parameter", with(target.clone(), json!({ "address": clap_gain::WINDOW_EDIT.to_string(), "value": 0.3, "normalized": false })));
+    let asked = Instant::now();
+    fixture.request("project.save", json!({ "project": project, "path": path }));
+    assert!(asked.elapsed() < Duration::from_millis(900), "saved before the window's change ({:?}): the test would prove nothing", asked.elapsed());
+    assert_eq!(fixture.request("engine.snapshot", json!({})).get("pluginsEdited"), None, "saved: nothing changed since");
+    fixture.request("transport.play", json!({ "mode": "pattern", "fromStart": true }));
+    // Announced: the grab, and again for the value and the release (the interface reads the
+    // state after the last one).
+    let first = fixture.host.wait_for_event("plugin.changed", Duration::from_secs(10)).expect("the window's change is announced");
+    let mut announced = vec![first];
+    while let Some(more) = fixture.host.wait_for_event("plugin.changed", Duration::from_millis(500)) {
+        announced.push(more);
+    }
+    let edited: Vec<&Value> = announced.iter().filter(|event| event["what"] == "edited").collect();
+    assert!(edited.len() >= 2 && edited.iter().all(|event| event["instanceID"] == loaded["instanceID"]), "{announced:#?}");
+    fixture.request("transport.stop", json!({}));
+    assert_eq!(fixture.request("plugin.parameters", target.clone())["parameters"][0]["value"], 0.3, "the window turned the gain");
+    let snapshot = fixture.request("engine.snapshot", json!({}));
+    assert_eq!((snapshot["pluginsEdited"].clone(), snapshot["pluginsChanged"].clone()), (json!([loaded["instanceID"]]), json!([loaded["instanceID"]])));
+
+    // The interface has not marked anything (it autosaves its own copy as unedited); the
+    // recovery copy still says edited.
+    fixture.request("project.autosave", json!({ "project": project, "dirty": false }));
+    fixture.services.session.save_recovery().unwrap();
+    let record: Value = serde_json::from_slice(&std::fs::read(fixture.folder.path().join("support/Recovery-session.json")).unwrap()).unwrap();
+    assert_eq!(record["dirty"], json!(true), "{record}");
+    fixture.request("project.autosave", json!({ "project": project, "dirty": false }));
+    let record: Value = serde_json::from_slice(&std::fs::read(fixture.folder.path().join("support/Recovery-session.json")).unwrap()).unwrap();
+    assert_eq!(record["dirty"], json!(true), "an autosave of the interface's unedited copy does not hide it: {record}");
+
+    // Killed now: the next launch comes back edited, on its file, with the window's gain.
+    fixture.services.services.shutdown();
+    let support = fixture.folder.path().join("support");
+    let relaunched = TestHost::start(|bridge| {
+        let mut options = HostOptions::new(support.clone(), Arc::new(NoDialogs));
+        options.autosave_every = None;
+        install(bridge, options).expect("install the host");
+    });
+    let ready = relaunched.request("ready", json!({})).unwrap();
+    assert_eq!((ready["dirty"].clone(), ready["path"].clone()), (json!(true), json!(path)), "the recovered session is edited");
+    // A plug-in that was saved and only reads differently is not this (see the snapshot tests):
+    // nothing here makes a session edited by itself.
+}

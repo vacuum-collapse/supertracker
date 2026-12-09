@@ -32,7 +32,8 @@ SuperTracker runs on Windows 10 and 11, with everything the Mac and Linux versio
   longer asks to be saved at every quit: a plug-in counts as changed when it was changed through SuperTracker,
   by a preset or in its own window, not because its state reads differently or its tail time is measured
   again. An edit made in a plug-in's own window shows the song as edited at once, and the recovery copy of an
-  untouched session no longer says it was edited.
+  untouched session no longer says it was edited, while one with a change made in a plug-in's window comes back
+  edited after a crash.
 
 ## 0.3.0 — December 2026
 

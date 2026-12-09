@@ -47,6 +47,10 @@ pub struct Session {
     save_hooks: Mutex<Vec<Box<dyn Fn(&str) + Send + Sync>>>,
     /// Discard was chosen at quit: the recovery copy is not written again.
     discarded: std::sync::atomic::AtomicBool,
+    /// At the last capture of the plug-in states, a plug-in the engine counts as changed had a
+    /// state other than the one it was loaded or saved with (`pluginsChanged`): the session
+    /// has an edit, whether or not the interface has seen it yet.
+    plugins_changed: std::sync::atomic::AtomicBool,
     /// The folder of the last file or folder a chooser returned in this run.
     last_folder: Mutex<Option<PathBuf>>,
     /// What runs when the host quits, after the final project was secured.
@@ -239,6 +243,7 @@ impl Session {
             quit_hooks: Mutex::new(Vec::new()),
             save_hooks: Mutex::new(Vec::new()),
             discarded: Default::default(),
+            plugins_changed: Default::default(),
             last_folder: Mutex::new(None),
         }))
     }
@@ -418,6 +423,9 @@ impl Session {
         let Some(plugins) = snapshot.get("audioPlugins").and_then(Value::as_array) else {
             return Err(Error::new("The audio engine returned no plug-in state."));
         };
+        // A save makes what it captured the saved state.
+        let changed = !saving && snapshot.get("pluginsChanged").and_then(Value::as_array).is_some_and(|ids| !ids.is_empty());
+        self.plugins_changed.store(changed, Ordering::SeqCst);
         let held = held.to_value();
         let known = |instance: Option<&str>| {
             let instance = instance?;
@@ -537,6 +545,7 @@ impl Session {
             None => Value::Null,
         };
         self.document().accept_new_project(proposed)?;
+        self.plugins_changed.store(false, Ordering::SeqCst);
         Ok(result)
     }
 
@@ -559,6 +568,7 @@ impl Session {
         self.call_if_present("transport.recordArm", json!({ "armed": false }))?;
         let mut document = self.document();
         let opened = document.adopt_opened(&chosen, project, digest).to_value();
+        self.plugins_changed.store(false, Ordering::SeqCst);
         Ok(json!({ "project": opened, "path": chosen, "dirty": document.is_dirty() }))
     }
 
@@ -630,7 +640,7 @@ impl Session {
             // The interface knows whether its session is edited; a copy of an untouched session
             // written differently from the host's (defaults filled in) is not an edit.
             if let Some(dirty) = payload.dirty {
-                document.set_dirty(dirty);
+                document.set_dirty(dirty || self.plugins_changed.load(Ordering::SeqCst));
             }
         }
         self.write_recovery()?;
@@ -654,7 +664,13 @@ impl Session {
         // The copy is written whatever the plug-ins do: a failed capture leaves the states the
         // session already has, and the patterns of this moment are still kept.
         let _ = self.capture_plugin_states(false);
-        Ok(self.document().autosave()?)
+        let mut document = self.document();
+        // A plug-in changed in its own window is an edit the recovery copy holds: it says so, so
+        // that a crash does not bring the change back as the saved song.
+        if self.plugins_changed.load(Ordering::SeqCst) {
+            document.set_dirty(true);
+        }
+        Ok(document.autosave()?)
     }
 
     /// Discard was chosen when quitting: the unsaved changes are dropped from the session and
@@ -662,6 +678,7 @@ impl Session {
     pub(crate) fn discard_for_quit(&self) -> Result<()> {
         let _foreground = self.foreground();
         self.discarded.store(true, Ordering::SeqCst);
+        self.plugins_changed.store(false, Ordering::SeqCst);
         Ok(self.document().discard_changes()?)
     }
 
@@ -737,6 +754,7 @@ impl Session {
         let value = project.to_value();
         let mut document = self.document();
         document.accept_new_project(None)?;
+        self.plugins_changed.store(false, Ordering::SeqCst);
         document.update(project, true)?;
         let warnings = value.pointer("/midiImport/warnings").cloned().unwrap_or_else(|| json!([]));
         Ok(json!({ "project": value, "path": chosen, "warnings": warnings }))

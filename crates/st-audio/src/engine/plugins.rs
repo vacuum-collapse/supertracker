@@ -140,6 +140,15 @@ impl AudioEngine {
         self.insert_keys(owner, instrument, slot, instance_id).iter().any(|key| manager.hosted(key).is_some_and(|hosted| hosted.edited()))
     }
 
+    /// Whether the plug-in of one descriptor was changed and `state` (its state as read now) is
+    /// not what it was loaded or last saved with ([`crate::plugins::manager::Hosted::changed_from_saved`]).
+    pub fn descriptor_changed_from_saved(&self, owner: &str, instrument: bool, slot: usize, instance_id: Option<&str>, state: &str) -> bool {
+        let Some(manager) = self.plugins.get() else { return false };
+        let mut hosted: Vec<_> = self.insert_keys(owner, instrument, slot, instance_id).iter().filter_map(|key| manager.hosted(key)).collect();
+        hosted.extend(manager.find(owner, instrument, slot, instance_id));
+        hosted.iter().any(|hosted| hosted.changed_from_saved(state))
+    }
+
     /// The states the plug-ins hold now were saved: [`Engine::plugins_edited`] starts over.
     pub fn mark_plugins_saved(&self) {
         if let Some(manager) = self.plugins.get() {

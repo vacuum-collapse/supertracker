@@ -580,6 +580,27 @@ async function run(){
     console.log('PASS a plug-in the host reports changed marks the session edited without a quit');
   }
   {
+    // A drag: the grab is reported before any value moved (the state is still the song's), the release after it.
+    // Each report counts, the state is read once the reports stop, and a later change is noticed too.
+    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.native=true;
+    h.ST.state.project.audioPlugins=[{instanceID:'surge',owner:'track:t0',kind:'instrument',slot:0,state:'as saved'}];
+    let current='as saved';h.handlers.set('plugin.state',payload=>({...payload,state:current}));
+    const report=()=>h.window.nativeEvent({type:'plugin.changed',payload:{what:'edited',owner:'track:t0',kind:'instrument',slot:0,instanceID:'surge'}});
+    const reads=()=>h.calls.filter(x=>x.command==='plugin.state').length;
+    report();h.advance(400);await tick();
+    assert.equal(h.ST.state.dirty,false,'the grab alone changed nothing');assert.equal(reads(),1);
+    // The values of the drag, then the release: one read after the last report, not one per value.
+    current='slider moved';
+    for(let i=0;i<10;i++){report();h.advance(50);await tick();}
+    assert.equal(reads(),1,'no read while the reports go on');
+    h.advance(400);await tick();
+    assert.equal(reads(),2);assert.equal(h.ST.state.dirty,true);assert.equal(h.ST.state.project.audioPlugins[0].state,'slider moved');
+    // A patch chosen afterwards in the same plug-in.
+    current='another patch';report();h.advance(400);await tick();
+    assert.equal(h.ST.state.project.audioPlugins[0].state,'another patch');assert.equal(h.ST.state.dirty,true);
+    console.log('PASS every reported plug-in change is checked after the last report, not only the first');
+  }
+  {
     for(const malformed of [false,true]){
       const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;
       h.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'unsecured native edits'}];const original=h.ST.state.project;

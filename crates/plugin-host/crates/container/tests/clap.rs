@@ -57,10 +57,10 @@ fn gain_effect_metadata_audio_parameters_and_state() {
         (info.inputs[0].name.as_str(), info.inputs[0].channels, info.inputs[0].auxiliary),
         ("Audio In", 2, false)
     );
-    assert_eq!((info.latency, info.tail, info.parameter_count), (0, 0, 7));
+    assert_eq!((info.latency, info.tail, info.parameter_count), (0, 0, 8));
 
     let params = instance.parameters().unwrap();
-    assert_eq!(params.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 2, 3, 4, 10, 11, 12]);
+    assert_eq!(params.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 2, 3, 4, 10, 11, 12, 13]);
     let gain = &params[0];
     assert_eq!(
         (gain.name.as_str(), gain.group.as_str(), gain.min, gain.max, gain.default),
@@ -72,6 +72,8 @@ fn gain_effect_metadata_audio_parameters_and_state() {
     assert_eq!((params[2].step_count, params[2].flags), (2, PARAM_STEPPED));
     assert_eq!(params[4].flags, PARAM_READ_ONLY | PARAM_STEPPED);
     assert_eq!((params[5].group.as_str(), params[5].flags), ("Test/Probe", PARAM_READ_ONLY | PARAM_HIDDEN));
+    // The window-edit hook: hidden, writable.
+    assert_eq!((params[7].name.as_str(), params[7].flags & (PARAM_HIDDEN | PARAM_READ_ONLY)), ("Window Edit", PARAM_HIDDEN));
     assert_eq!(instance.format_parameter(1, &[0.5, 2.0]).unwrap(), ["0.50 x", "2.00 x"]);
     assert_eq!(instance.parse_parameter(1, "1.25 x").unwrap(), Some(1.25));
     assert_eq!(instance.parse_parameter(1, "loud").unwrap(), None);
