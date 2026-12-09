@@ -898,8 +898,10 @@ mod tests {
                 assert!((after.0 / after.1 - 4.0 / 3.0).abs() < 0.01, "edge {edge}: {after:?}");
             }
         }
+        let size = window.content_size();
+        assert_eq!(size, (728.0, 546.0), "two drags along 4:3");
         window.set_resizable(false, None);
-        assert_eq!(window.content_size(), (520.0, 390.0));
+        assert_eq!(window.content_size(), size, "a frame change keeps the client size");
     }
 
     /// While the host shows something modal, editor windows are hidden; afterwards they are
