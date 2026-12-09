@@ -61,6 +61,15 @@ async function quit(host) {
   return code;
 }
 
+/** The last lines of a host's log, without the requests a page repeats all the time (with SUPERTRACKER_TRACE=1). */
+function traceTail(log, count = 60) {
+  const lines = log.split('\n'), command = line => /^st-host: \d+ (\S+)/.exec(line)?.[1];
+  const frequency = new Map();
+  for (const line of lines) if (command(line)) frequency.set(command(line), (frequency.get(command(line)) || 0) + 1);
+  const noisy = new Set([...frequency].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name));
+  return lines.filter(line => !noisy.has(command(line))).slice(-count).join('\n');
+}
+
 /** Waits until the page has finished its handshake with the host. */
 async function booted(page) {
   await page.waitForFunction(() => window.ST?.state?.engineReady === true, null, { timeout: 20000 });
@@ -520,7 +529,7 @@ async function main() {
       .catch(async () => { throw new Error('the track is not silent while the song is stopped: peak ' + await page.evaluate(index => ST.state.status.trackPeaks[index], lineTrack)); });
     await page.check(`${liveInput} [data-line-input-field="enabled"]`);
     await page.waitForFunction(index => ST.state.project.tracks[index].audioInput?.enabled === true && (ST.state.audio.lineInputs || []).some(item => item.track === index && item.state === 'live'), lineTrack, { timeout: 15000 })
-      .catch(async error => { throw new Error('The line input did not go live: ' + JSON.stringify(await page.evaluate(index => [ST.state.audio.lineInputs, ST.state.audio.lineInputError, ST.state.project.tracks[index].audioInput], lineTrack)) + ' ' + await toasts(page) + '\n' + error.message + '\nHost: ' + host.log.split('\n').filter(line => /project|input|error|fail/i.test(line)).slice(-40).join('\n')); });
+      .catch(async error => { throw new Error('The line input did not go live: ' + JSON.stringify(await page.evaluate(index => [ST.state.audio.lineInputs, ST.state.audio.lineInputError, ST.state.project.tracks[index].audioInput], lineTrack)) + ' ' + await toasts(page) + '\n' + error.message + '\nHost: ' + traceTail(host.log)); });
     assert.deepEqual(await page.evaluate(index => ST.state.project.tracks[index].audioInput, lineTrack), { gain: 1, enabled: true, deviceUID: 'null:tone', channels: [0] });
     // Heard without Play, on the track's meter: a quarter of full scale through the track's fader.
     const fader = await page.evaluate(index => ST.state.project.tracks[index].volume, lineTrack);
