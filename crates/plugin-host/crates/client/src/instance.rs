@@ -494,6 +494,9 @@ pub(crate) struct InstanceShared {
     /// The current region, for the housekeeping thread (notifications) and for releasing
     /// a waiting audio thread when the container dies. Held only briefly.
     pub region_ref: Mutex<Option<Arc<Region>>>,
+    /// Wakes the audio thread's waiter from this process (Windows event mode, where the
+    /// container's end does not wake it by itself). Set with `region_ref`.
+    pub lost_waker: Mutex<Option<stpc_transport::wake::Notifier>>,
     /// Parameter values set since the last state snapshot (replayed on restore).
     pub dirty: Mutex<HashMap<u64, f64>>,
     pub control: Mutex<Control>,
@@ -530,6 +533,9 @@ impl InstanceShared {
             let word = &region.header().rsp.seq;
             word.store(SEQ_ABORT, Ordering::SeqCst);
             stpc_transport::wake::address::wake(word);
+            if let Some(waker) = self.lost_waker.lock().unwrap().as_ref() {
+                waker.notify(word);
+            }
         }
     }
 

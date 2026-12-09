@@ -53,6 +53,9 @@ impl Stream {
         Ok(())
     }
 
+    /// Drops the handle of the peer process (Windows). Nothing to do on Unix.
+    pub fn forget_peer_process(&self) {}
+
     pub fn try_clone(&self) -> io::Result<Stream> {
         Ok(Stream { sock: self.sock.try_clone()? })
     }

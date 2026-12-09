@@ -4,8 +4,6 @@
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
 
-use stpc_transport::wake::Waiter;
-
 /// [`crate::ExitReason::Crashed`]'s `signal` for a memory access fault: `SIGSEGV` on Unix,
 /// the exception code `STATUS_ACCESS_VIOLATION` (0xC0000005) on Windows.
 #[cfg(unix)]
@@ -138,7 +136,12 @@ pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 
 /// Longest private directory path that leaves room for a socket name in `sockaddr_un`
 /// (104 bytes on macOS, 108 on Linux and Windows).
+#[cfg(unix)]
 pub const MAX_PRIVATE_DIR_LEN: usize = 100 - 24;
+/// Longest private directory path that leaves room for a socket name in `sockaddr_un`
+/// (108 bytes on Windows).
+#[cfg(windows)]
+pub const MAX_PRIVATE_DIR_LEN: usize = 107 - 24;
 
 /// Prepares the command that starts a container. Windows: no console window (the container
 /// is a console program; started from a windowed host it would otherwise open one).
@@ -211,25 +214,4 @@ mod job {
             unsafe { AssignProcessToJobObject(job as _, child.as_raw_handle()) };
         }
     }
-}
-
-/// Makes `waiter` (pipe mode) also return when the container `pid` ends (Windows; on Unix a
-/// pipe reports the closed end by itself).
-pub fn watch_container(waiter: &mut Waiter, pid: u32) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::io::{FromRawHandle, OwnedHandle};
-        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
-        if waiter.mode() != stpc_transport::wake::WakeMode::Pipe {
-            return;
-        }
-        // SAFETY: plain process open (the supervisor has not reaped the child, so the pid is
-        // still that container's); the handle is owned by the waiter from here on.
-        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-        if !handle.is_null() {
-            waiter.watch_process(unsafe { OwnedHandle::from_raw_handle(handle) });
-        }
-    }
-    #[cfg(unix)]
-    let _ = (waiter, pid);
 }
