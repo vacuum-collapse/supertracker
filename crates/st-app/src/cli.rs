@@ -18,9 +18,10 @@ Usage: supertracker [options] [project.supertracker]
   --mcp                    No window: serve the Model Context Protocol on standard input and output
                            for an AI client, and pass its tool calls to the running application
                            through the local control socket.
-  --ctl <method> [json]    Call one method of the running application through the control socket
-                           and print the result, e.g. --ctl summary or
-                           --ctl readPattern '{\"pattern\":0}'. --ctl help lists the methods.
+  --ctl <method> [key=value ...]
+                           Call one method of the running application through the control socket
+                           and print the result, e.g. --ctl summary or --ctl readPattern pattern=0
+                           (a JSON object works too). --ctl help lists the methods.
 ",
     "  --install-hardware-template <descriptors.json> [--make-default] [--support <folder>]
                            Optional, for the example hardware editor plug-ins. No window, no
@@ -33,6 +34,8 @@ Usage: supertracker [options] [project.supertracker]
                            Open with), for this user only. --unregister-file-type undoes it.
   --help, --version
 
+On Windows, use supertracker.com (or just "supertracker") in cmd, PowerShell and scripts: it waits
+and passes on the output and the exit code; supertracker.exe is the window.
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
 so does the control socket (SUPERTRACKER_CONTROL_SOCKET overrides it).
 SUPERTRACKER_TRACE=1 logs every bridge request and its outcome to standard error.

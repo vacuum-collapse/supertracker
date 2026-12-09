@@ -11,6 +11,12 @@ publish = false
 name = "supertracker"
 path = "src/main.rs"
 
+# Windows: the console companion of the windowed executable, shipped as supertracker.com
+# (src/console.rs). It is a few lines and builds everywhere; elsewhere it only says so.
+[[bin]]
+name = "supertracker-console"
+path = "src/console.rs"
+
 [dependencies]
 st-host = { path = "../st-host" }
 serde = { version = "1", features = ["derive"] }
