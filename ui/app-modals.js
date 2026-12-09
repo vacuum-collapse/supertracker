@@ -6,6 +6,16 @@
   const { $, $$, esc, state, stopHeld } = app;
   const busy = window.STBusy;
 
+  /* The host hides plug-in editor windows (Windows) while a dialog or the command palette of the page is open, so
+     that no editor covers them (window.modal); the page says when that changes. */
+  let reportedModal = false;
+  function reportModal() {
+    const open = !!state.modal;
+    if (open === reportedModal || !state.native || !state.hostCommands?.has?.('window.modal')) return;
+    reportedModal = open;
+    app.request?.('window.modal', { modal: open })?.catch?.(() => { reportedModal = !open; });
+  }
+
   function openModal(title, body, footer = '', options = {}) {
     if (busy.refuse('dialog', ['inlineInput', 'lineInputs'])) return false;
     app.modalIntent++;
@@ -28,6 +38,7 @@
     }
     stopHeld();
     state.modal = options.kind || 'dialog';
+    reportModal();
     $('#overlay').innerHTML = `<div class="modal-scrim"><section class="modal ${options.className || ''}" role="dialog" aria-modal="true"`
         + ` aria-label="${esc(title)}">${options.noHeader ? '' : `<header class="modal-head"><h2>${esc(title)}</h2><button id="modal-close" class="quiet" aria-label="Close `
         + `dialog">×</button></header>`}<div `
@@ -70,6 +81,7 @@
     app.modalDismiss = null;
     modalReturnFocus = null;
     state.modal = null;
+    reportModal();
     $('#overlay').innerHTML = '';
     const replacement = origin?.id ? document.getElementById(origin.id) : null;
     const target = origin?.node?.isConnected !== false && origin?.node && !origin.node.disabled
@@ -189,5 +201,5 @@
   let modalReturnFocus = null;
   app.modalIntent = 0;
 
-  Object.assign(app, { openModal, closeModal, askText, confirmChoice, textPrompt });
+  Object.assign(app, { openModal, closeModal, askText, confirmChoice, textPrompt, reportModal });
 })();

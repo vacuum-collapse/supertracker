@@ -186,7 +186,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | Crate | Commands | Implemented | Partial | Not yet |
 |---|---:|---:|---:|---:|
 | `st-host` | 16 | 16 | 0 | 0 |
-| `st-app` | 2 | 2 | 0 | 0 |
+| `st-app` | 3 | 3 | 0 | 0 |
 | `st-project` | 10 | 10 | 0 | 0 |
 | `st-audio` | 55 | 55 | 0 | 0 |
 | `st-plugin-*` | 4 | 4 | 0 | 0 |
@@ -194,7 +194,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | `st-midi` | 4 | 4 | 0 | 0 |
 | `st-polyend` | 13 | 13 | 0 | 0 |
 | `st-agent` | 3 | 3 | 0 | 0 |
-| **all** | **129** | **129** | **0** | **0** |
+| **all** | **130** | **130** | **0** | **0** |
 
 ### `st-host`
 
@@ -222,6 +222,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | Command | Payload | Result | State | Notes |
 |---|---|---|---|---|
 | `ui.contextMenu` | `{x, y, items: [{title, id?, enabled?, checked?, key?, items?} or {separator: true} or {header: true, title}]}` | {id: string or null} | implemented | Native menu through muda, in the window only. Under --serve the command is absent and the page shows its own menu (it checks ready.commands). |
+| `window.modal` | `{modal: bool}` | null | implemented | In the window only: the page has a dialog or the command palette open (true) or none (false). On Windows plug-in editor windows are hidden meanwhile, so that none covers it; elsewhere the containers ignore it. |
 | `window.titleBar` | `{doubleClick?: bool}` | null | implemented | macOS window only: a press on empty top bar space starts the window drag (double click zooms). Replaces the windowDrag message handler. |
 
 ### `st-project`

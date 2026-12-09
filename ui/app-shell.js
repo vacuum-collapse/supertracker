@@ -40,6 +40,8 @@
   }
 
   function refresh() {
+    // A dialog closed some other way than closeModal still lets the host show plug-in editors again.
+    app.reportModal?.();
     if (!state.project) return;
     window.STRecording?.rememberInline?.();
     reconcileSampleMetadata();

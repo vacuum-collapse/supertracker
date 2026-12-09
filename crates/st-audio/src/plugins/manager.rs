@@ -835,6 +835,11 @@ impl PluginManager {
             .name("plugin-manager".to_string())
             .spawn(move || Self::run(weak, receiver, stop))
             .map_err(|error| format!("Plug-in hosting could not start its thread: {error}"))?;
+        if manager.live.is_none() {
+            let mut managers = HOST_MANAGERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            managers.retain(|known| known.strong_count() > 0);
+            managers.push(Arc::downgrade(&manager));
+        }
         Ok(manager)
     }
 
@@ -1496,6 +1501,37 @@ pub fn yield_activation(_container_pid: u32) {
         if let Some(yielder) = ACTIVATION_YIELDER.get() {
             yielder(_container_pid);
         }
+    }
+}
+
+/// The host's main window (Windows: its `HWND`; 0: none) and whether it shows something modal
+/// of its own, for every live manager's containers (see [`set_host_window`]).
+static HOST_WINDOW: AtomicU64 = AtomicU64::new(0);
+static HOST_MODAL: AtomicBool = AtomicBool::new(false);
+static HOST_MANAGERS: Mutex<Vec<Weak<PluginManager>>> = Mutex::new(Vec::new());
+
+fn each_live_supervisor(apply: impl Fn(&Supervisor)) {
+    let managers: Vec<Arc<PluginManager>> = HOST_MANAGERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter_map(Weak::upgrade).collect();
+    for manager in managers {
+        if let Ok(supervisor) = &manager.supervisor {
+            apply(supervisor);
+        }
+    }
+}
+
+/// The host's main window, set by the window layer once it exists (Windows: the `HWND` as a
+/// number; 0 when there is none, as with `--serve`). Plug-in editors are then owned by it: never
+/// topmost, above the host, hidden with it. Reaches every live container, now and later.
+pub fn set_host_window(window: u64) {
+    HOST_WINDOW.store(window, Ordering::SeqCst);
+    each_live_supervisor(|supervisor| supervisor.set_host_window(window));
+}
+
+/// While the host shows something modal of its own inside its window (the quit question, a
+/// dialog of the page), plug-in editors are hidden; they come back with `false`.
+pub fn set_host_modal(modal: bool) {
+    if HOST_MODAL.swap(modal, Ordering::SeqCst) != modal {
+        each_live_supervisor(|supervisor| supervisor.set_host_modal(modal));
     }
 }
 

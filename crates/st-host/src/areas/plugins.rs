@@ -46,7 +46,7 @@ use st_audio::plugins::client::{ParameterInfo, PARAM_AUTOMATABLE, PARAM_BOOLEAN,
 use st_audio::plugins::manager::{default_socket_dir, grouping_policy, yield_activation};
 
 /// The window layer installs the macOS call that lets a container's editor take the keyboard.
-pub use st_audio::plugins::manager::set_activation_yielder;
+pub use st_audio::plugins::manager::{set_activation_yielder, set_host_modal, set_host_window};
 use st_audio::plugins::{Catalog, CatalogOptions, Hosted, Lookup, PluginEvent, PluginManager, PluginOptions};
 use st_audio::AudioEngine;
 use st_project::Project;

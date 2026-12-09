@@ -49,6 +49,8 @@ else
   DIR="$PWD/build/supertracker"
   mkdir -p "$DIR"
   cp "$OUT/supertracker$EXE" "$OUT/supertracker-plugin-container$EXE" LICENSE NOTICE.md "$DIR/"
+  # Windows: the console companion for shells and scripts (src/console.rs); "supertracker" finds it first.
+  if [[ -n "$EXE" ]]; then cp "$OUT/supertracker-console.exe" "$DIR/supertracker.com"; fi
   rm -rf "$DIR/ui" && cp -R ui "$DIR/ui"
   echo "Built $DIR"
 fi

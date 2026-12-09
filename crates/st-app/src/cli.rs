@@ -34,7 +34,7 @@ Usage: supertracker [options] [project.supertracker]
                            Open with), for this user only. --unregister-file-type undoes it.
   --help, --version
 
-On Windows, use supertracker.com (or just "supertracker") in cmd, PowerShell and scripts: it waits
+On Windows, use supertracker.com (or just \"supertracker\") in cmd, PowerShell and scripts: it waits
 and passes on the output and the exit code; supertracker.exe is the window.
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
 so does the control socket (SUPERTRACKER_CONTROL_SOCKET overrides it).

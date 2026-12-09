@@ -137,6 +137,13 @@ mod desktop {
         id: Option<String>,
     }
 
+    /// `window.modal`: the page shows a dialog (or the command palette) of its own, or none.
+    #[derive(Debug, Default, Deserialize)]
+    #[serde(default)]
+    struct ModalPayload {
+        modal: bool,
+    }
+
     /// `window.titleBar`: the pointer went down on empty title bar space of the page.
     #[cfg(target_os = "macos")]
     #[derive(Debug, Default, Deserialize)]
@@ -239,6 +246,11 @@ mod desktop {
                 poster.post(UserEvent::ShowContextMenu(payload, reply));
             });
         }
+        // Plug-in editors stay out of the way of the page's dialogs (hidden on Windows meanwhile).
+        bridge.commands().register("window.modal", |payload: ModalPayload| -> st_host::Result<()> {
+            st_host::areas::plugins::set_host_modal(payload.modal);
+            Ok(())
+        });
         #[cfg(target_os = "macos")]
         {
             let poster = poster.clone();
@@ -313,6 +325,12 @@ mod desktop {
             builder = builder.with_titlebar_transparent(true).with_fullsize_content_view(true).with_title_hidden(true);
         }
         let window = builder.build(&event_loop).map_err(|error| format!("The window could not be created: {error}."))?;
+        #[cfg(windows)]
+        {
+            // Plug-in editors are owned by the main window: above it, never above other programs.
+            use tao::platform::windows::WindowExtWindows;
+            st_host::areas::plugins::set_host_window(window.hwnd() as u64);
+        }
 
         // The menu bar.
         let menu_bar = build_menu_bar()?;
@@ -454,7 +472,11 @@ mod desktop {
                 }
                 #[cfg(windows)]
                 Event::UserEvent(UserEvent::ChooseFile(dialog, answer)) => {
-                    let _ = answer.send(native::choose_file(&dialog, &window));
+                    // No editor may cover the file chooser.
+                    st_host::areas::plugins::set_host_modal(true);
+                    let chosen = native::choose_file(&dialog, &window);
+                    st_host::areas::plugins::set_host_modal(false);
+                    let _ = answer.send(chosen);
                 }
                 #[cfg(windows)]
                 Event::UserEvent(UserEvent::HandOver(project)) => {
@@ -529,7 +551,13 @@ mod desktop {
                     #[cfg(target_os = "macos")]
                     let quit_anyway = native::confirm(title, detail, "Quit Anyway", "Keep Working");
                     #[cfg(windows)]
-                    let quit_anyway = native::confirm(title, detail, "Quit Anyway", "Keep Working", &window);
+                    let quit_anyway = {
+                        // No editor may cover the question.
+                        st_host::areas::plugins::set_host_modal(true);
+                        let answer = native::confirm(title, detail, "Quit Anyway", "Keep Working", &window);
+                        st_host::areas::plugins::set_host_modal(false);
+                        answer
+                    };
                     #[cfg(target_os = "linux")]
                     let quit_anyway = {
                         use tao::platform::unix::WindowExtUnix;

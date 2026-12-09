@@ -52,7 +52,8 @@ Add to `claude_desktop_config.json` (on macOS in `~/Library/Application Support/
 { "mcpServers": { "supertracker": { "command": "/Applications/SuperTracker.app/Contents/MacOS/SuperTracker", "args": ["--mcp"] } } }
 ```
 
-On Windows (`%APPDATA%\Claude\claude_desktop_config.json`) the command is the path of `supertracker.exe`,
+On Windows (`%APPDATA%\Claude\claude_desktop_config.json`) the command is the path of `supertracker.exe`
+(not `supertracker.com`, which would open a console window next to the client),
 for example `"C:\\Programs\\SuperTracker\\supertracker.exe"`.
 
 If SuperTracker is not open, tools return "Open SuperTracker first".
@@ -62,12 +63,20 @@ If SuperTracker is not open, tools return "Open SuperTracker first".
 ```sh
 SuperTracker --ctl help
 SuperTracker --ctl summary
-SuperTracker --ctl readPattern '{"tracks":[0],"format":"grid"}'
+SuperTracker --ctl readPattern tracks=[0] format=grid
 SuperTracker --ctl writeSteps '{"steps":[{"track":0,"row":0,"note":"C-4","fx1":"probability 50%"}]}'
 SuperTracker --ctl undo
 ```
 
-Prints the JSON result; exits 1 with the error message on failure.
+Prints the JSON result; exits 1 with the error message on failure. Params are `key=value` pairs (a value that is
+JSON, such as `0`, `true` or `[0,1]`, is taken as JSON, anything else as text) or one JSON object. The pairs need no
+quotes, so they work the same in cmd, PowerShell and sh.
+
+On Windows, run the command-line modes through `supertracker.com`, which is next to `supertracker.exe` (typing
+`supertracker` finds it first): it waits for the result and passes on the output and the exit code, so
+redirection (`> file`), `$o = supertracker --ctl summary` and `%ERRORLEVEL%` / `$LASTEXITCODE` work.
+`supertracker.exe` is the window; it still prints when started from a terminal, but the shell does not wait for it.
+MCP clients start `supertracker.exe --mcp` (above): they talk over pipes and need no console.
 
 ## Conventions
 

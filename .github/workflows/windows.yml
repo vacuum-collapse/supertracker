@@ -95,7 +95,7 @@ jobs:
           $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
           if (-not $dumpbin) { Write-Error "dumpbin was not found"; exit 1 }
           $failed = $false
-          foreach ($file in "build/supertracker/supertracker.exe", "build/supertracker/supertracker-plugin-container.exe") {
+          foreach ($file in "build/supertracker/supertracker.exe", "build/supertracker/supertracker.com", "build/supertracker/supertracker-plugin-container.exe") {
             $imports = & $dumpbin /nologo /dependents $file | Out-String
             Write-Output $imports
             if ($imports -match '(?i)vcruntime|msvcp|api-ms-win-crt|ucrtbase') { Write-Error "$file needs the Visual C++ runtime"; $failed = $true }
