@@ -420,7 +420,7 @@ impl Shared {
 /// Methods that change nothing in the song and may answer the page's dialogs: they run while
 /// SuperTracker is quitting, so that an AI client can answer the quit question.
 fn passes_quit_fence(method: &str) -> bool {
-    matches!(method, "dialog" | "uiState" | "app.ping" | "app.screenshot")
+    matches!(method, "dialog" | "uiState" | "app.ping")
 }
 
 /// Turns the page's reply envelope into a result or an error.
