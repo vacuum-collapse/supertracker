@@ -110,5 +110,5 @@
     } catch (error) { if (active(session)) setStatus(session, error.message || String(error), true); return null; }
     finally { session.loading = false; settle(session); }
   }
-  window.STPluginRecovery = { show };
+  window.STPluginRecovery = { show, inDialog };
 })();

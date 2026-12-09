@@ -655,9 +655,10 @@ impl Session {
             let project = Project::from_value(project)?;
             let mut document = self.document();
             match dirty {
-                // The interface says the project is as saved: its copy may be written differently
-                // from the host's (defaults filled in) without being an edit.
-                Some(false) if document.path().is_some() => {
+                // The interface says the project is unedited (as saved, or as an untitled session
+                // started): its copy may be written differently from the host's (defaults filled
+                // in), or the host may hold none yet (a blank start), without being an edit.
+                Some(false) => {
                     document.update(project, false)?;
                 }
                 _ => {

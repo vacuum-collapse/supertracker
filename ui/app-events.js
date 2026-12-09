@@ -54,6 +54,8 @@
       }
     }
     const { type, payload = {} } = event;
+    // An edit in a plug-in's own window (app-session.js: what counts at a save or quit).
+    app.notePluginReport?.(type, payload);
     // An operation in flight (an instrument edit, a render) claims the events that belong to it.
     if (window.STNativeEvents.consume(type, payload)) return;
     window.STPadController?.event?.(type, payload);
@@ -105,7 +107,10 @@
     } else if (type === 'sample.error') {
       mediaProblem('sample', payload);
     } else if (type === 'plugin.error') {
-      toast(payload.error || payload.message || 'Plug-in could not be restored', 'error');
+      const text = payload.error || payload.message || 'Plug-in could not be restored';
+      // The review is open already: it is where the plug-in is restored, not a command to choose.
+      toast(state.modal === 'plugin-recovery' && window.STPluginRecovery?.inDialog
+        ? window.STPluginRecovery.inDialog(text).replace(/\.?$/, '. Restore it with Retry in this dialog.') : text, 'error');
     } else if (type === 'plugins.recovery') {
       // A plug-in stopped working while the project was open: offer the review (and Retry) at once,
       // unless another dialog is open; "Review interrupted plug-ins" shows the same report later.

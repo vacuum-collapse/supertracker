@@ -537,10 +537,25 @@ async function run(){
     console.log('PASS Closing prompt cancels; discarded demo resets native document identity');
   }
   {
-    const h=harness();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'old'}];h.handlers.set('engine.snapshot',()=>({audioPlugins:[{owner:'master',kind:'effect',slot:0,state:'edited in native window'}]}));
+    const h=harness();h.ST.pluginReportsSettled();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'old'}];h.handlers.set('engine.snapshot',()=>({audioPlugins:[{owner:'master',kind:'effect',slot:0,state:'edited in native window'}]}));
+    // The plug-in's window reported an edit.
+    h.ST.notePluginReport('plugin.parameter',{owner:'master',kind:'effect',slot:0,address:'1',value:0.3,source:'editor'});
     const pending=h.ST.perform('new');await tick();assert.equal(h.ST.state.modal,'unsaved');await h.element('#unsaved-save').click();await pending;
     assert.equal(h.calls.find(x=>x.command==='project.save').payload.project.audioPlugins[0].state,'edited in native window');
     console.log('PASS Native plug-in edits trigger protection and are included in Save');
+  }
+  {
+    // A plug-in that gives a different state every time it is asked, untouched: no question, its state is kept.
+    const h=harness();h.ST.pluginReportsSettled();h.ST.state.dirty=false;h.ST.state.engineReady=true;h.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'as saved'}];
+    let asked=0;h.handlers.set('engine.snapshot',()=>({audioPlugins:[{owner:'master',kind:'effect',slot:0,state:'copy '+(++asked)}]}));
+    assert.equal(await h.ST.perform('new'),true);assert.equal(h.ST.state.modal,null);assert.equal(h.calls.filter(x=>x.command==='project.new').length,1);
+    console.log('PASS a plug-in state that differs without a reported edit is no edit');
+    // Reports while a song's plug-ins are loading are the loading.
+    const g=harness();g.ST.pluginReportsSettled({loading:true});g.ST.state.dirty=false;g.ST.state.engineReady=true;g.ST.state.project.audioPlugins=[{owner:'master',kind:'effect',slot:0,state:'as saved'}];
+    g.handlers.set('engine.snapshot',()=>({audioPlugins:[{owner:'master',kind:'effect',slot:0,state:'restored'}]}));
+    g.ST.notePluginReport('plugin.changed',{owner:'master',kind:'effect',slot:0,what:'state'});
+    assert.equal(await g.ST.perform('new'),true);assert.equal(g.ST.state.modal,null);
+    console.log('PASS plug-in reports while a song loads are not edits');
   }
   {
     for(const malformed of [false,true]){

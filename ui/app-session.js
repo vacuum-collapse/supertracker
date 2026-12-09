@@ -61,6 +61,7 @@
     state.undo = [];
     state.redo = [];
     state.dirty = false;
+    pluginReportsSettled({ loading: true });
     reconcileSampleMetadata();
     window.STRecording?.sessionReplaced?.();
     window.STStudio?.event('project.loaded', {});
@@ -107,6 +108,24 @@
     return window.STAutomationRecord?.finishPass?.(options) !== false;
   }
 
+  /* Edits made in a plug-in's own window (or on hardware behind it) are reported: a parameter it changed, a
+     grab of a control, or its word that its state changed. The state the plug-ins give at a save or a quit
+     replaces the song's copy, but some plug-ins give a different state every time they are asked (no two
+     copies alike) although nobody touched them; so a difference counts as an edit only when a plug-in
+     reported one since the song was opened or saved. Reports while a song's plug-ins are being loaded
+     (a few seconds) are the loading, not edits. */
+  const pluginReports = { touched: false, quietUntil: 0 };
+  const PLUGIN_LOAD_QUIET_MS = 5000;
+  function notePluginReport(type, payload) {
+    const edit = type === 'plugin.gesture' || (type === 'plugin.parameter' && payload?.source === 'editor')
+        || (type === 'plugin.changed' && payload?.what === 'state');
+    if (edit && Date.now() >= pluginReports.quietUntil) pluginReports.touched = true;
+  }
+  function pluginReportsSettled({ loading = false } = {}) {
+    pluginReports.touched = false;
+    pluginReports.quietUntil = loading ? Date.now() + PLUGIN_LOAD_QUIET_MS : 0;
+  }
+
   async function captureNativeEdits(options = {}) {
     try {
       if (!options.kitEdit) await window.STKitGroups?.waitForIdle?.();
@@ -139,7 +158,7 @@
       if (stableJSON(owner.audioPlugins) !== stableJSON(snapshot.audioPlugins)) {
         window.STNKSControls?.adoptPlugins?.(snapshot.audioPlugins);
         owner.audioPlugins = snapshot.audioPlugins;
-        state.dirty = true;
+        if (pluginReports.touched) state.dirty = true;
         updateTransport();
       }
       return true;
@@ -192,6 +211,7 @@
         if (state.view === 'instrument' || renamed) refresh();
       }
       state.dirty = false;
+      pluginReportsSettled();
       updateTransport();
       cleanRecordings();
       window.STWelcome?.rememberProject?.(result?.path);
@@ -420,6 +440,8 @@
   }
 
   Object.assign(app, {
+    notePluginReport,
+    pluginReportsSettled,
     acceptProject, scheduleAutosave, settleRecordedAutomation, captureNativeEdits, projectAction, replaceSession,
     midiFileAction, quitBlocker, flushEditsForQuit, hostQuitRequested
   });

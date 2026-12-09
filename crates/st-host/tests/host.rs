@@ -735,6 +735,34 @@ fn a_saved_session_stays_clean_through_quit_and_an_edited_one_stays_edited() {
     assert_eq!((ready["project"].clone(), ready["recoveredAfterUnexpectedQuit"].clone()), (project("Song, edited twice"), json!(true)));
 }
 
+/// 0.4.1: an untouched untitled session quits without a question and stays untouched: the
+/// interface's copy of it (written differently from the host's, or where the host held none)
+/// is not an edit, the recovery record says so, and the next launch is clean. An edited one
+/// stays edited.
+#[test]
+fn an_untouched_untitled_session_stays_clean_through_quit() {
+    let fixture = Fixture::new();
+    let ready = fixture.host.request("ready", json!({})).unwrap();
+    assert_eq!(ready["dirty"], json!(false));
+    assert_eq!(fixture.services.lifecycle.request_quit(), QuitRequest::Asked);
+    fixture.host.request("app.quitAnswer", json!({"state": "proceed", "project": project("Untitled session"), "dirty": false})).unwrap();
+    fixture.services.session.save_recovery().unwrap();
+    let record: Value = serde_json::from_slice(&std::fs::read(fixture.folder.path().join("support/Recovery-session.json")).unwrap()).unwrap();
+    assert_eq!(record["dirty"], json!(false), "the recovery record of an untouched session: {record}");
+    let relaunched = fixture.relaunch(|_| {});
+    let ready = relaunched.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["dirty"].clone(), ready["path"].clone()), (json!(false), Value::Null), "the next launch is clean");
+    assert_eq!(ready.get("recoveredAfterUnexpectedQuit"), None);
+
+    // The same session, edited this time: it comes back edited.
+    assert_eq!(relaunched.services.lifecycle.request_quit(), QuitRequest::Asked);
+    relaunched.host.request("app.quitAnswer", json!({"state": "proceed", "project": project("Sketch"), "dirty": true})).unwrap();
+    relaunched.services.session.save_recovery().unwrap();
+    let again = relaunched.relaunch(|_| {});
+    let ready = again.host.request("ready", json!({})).unwrap();
+    assert_eq!((ready["project"].clone(), ready["dirty"].clone()), (project("Sketch"), json!(true)));
+}
+
 /// 0.2.1: an unnamed session takes its file's name when it is saved; a named one keeps its name.
 #[test]
 fn an_untitled_session_is_named_after_its_file_when_saved() {
