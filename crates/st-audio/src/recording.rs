@@ -659,6 +659,11 @@ mod tests {
                 }
             }
         });
+        // The writer runs on its own thread: on a busy machine the first frames can take a while.
+        let waited = std::time::Instant::now();
+        while recording.duration() <= 0.0 && waited.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         std::thread::sleep(Duration::from_millis(60));
         assert!(recording.duration() > 0.0);
         let (left, right) = recording.take_peaks();
