@@ -192,7 +192,8 @@ fn collect_file(source: &Path, folder: &Path, name: &str) -> Result<(PathBuf, bo
         return Ok((target, false));
     }
     let partial = folder.join(format!(".collecting-{}", unique_token()));
-    let copied = fs::copy(source, &partial).and_then(|_| fs::File::open(&partial)?.sync_all()).and_then(|_| fs::rename(&partial, &target));
+    // Flushing needs a handle that may write (Windows refuses it on a read-only one).
+    let copied = fs::copy(source, &partial).and_then(|_| fs::OpenOptions::new().write(true).open(&partial)?.sync_all()).and_then(|_| fs::rename(&partial, &target));
     if let Err(error) = copied {
         let _ = fs::remove_file(&partial);
         return Err(Error::io("collect", source, &error));

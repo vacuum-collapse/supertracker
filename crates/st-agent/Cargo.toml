@@ -14,6 +14,13 @@ serde_json = "1"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# The control endpoint on Windows: a named pipe with a user-only security descriptor (src/pipe.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem",
+    "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading",
+] }
+
 [[bin]]
 name = "supertracker-mcp"
 path = "src/bin/supertracker-mcp.rs"

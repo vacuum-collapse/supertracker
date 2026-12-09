@@ -365,9 +365,11 @@ fn product_registrations() {
     let registrations = discover_registrations(&[temp.join("Preferences"), temp.join("Absent")], &temp.join("Service Center"), "Macintosh HD");
     assert_eq!(registrations.len(), 2);
     let deep = registrations.iter().find(|registration| registration.name == "Deep Matter").unwrap();
-    assert_eq!((deep.company.as_str(), deep.content_dir.as_str(), deep.effect), ("Native Instruments", "/Users/Shared/Deep Matter Library", Some(false)));
+    // The content folder is stored normalized for this system (backslashes on Windows).
+    let normalized = |path: &str| st_library::util::normalized(path);
+    assert_eq!((deep.company.as_str(), deep.content_dir.clone(), deep.effect), ("Native Instruments", normalized("/Users/Shared/Deep Matter Library"), Some(false)));
     let arturia = registrations.iter().find(|registration| registration.name == "Arturia-DX7").unwrap();
-    assert_eq!((arturia.company.as_str(), arturia.content_dir.as_str(), arturia.effect), ("Arturia", "/Volumes/Drive/A & B", None), "without Service Center data the vendor is the key's prefix");
+    assert_eq!((arturia.company.as_str(), arturia.content_dir.clone(), arturia.effect), ("Arturia", normalized("/Volumes/Drive/A & B"), None), "without Service Center data the vendor is the key's prefix");
 }
 
 

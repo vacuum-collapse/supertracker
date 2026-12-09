@@ -1,20 +1,27 @@
-//! The real port: a USB CDC-ACM serial device opened with raw termios (macOS and Linux), and the
-//! discovery of the controller among the system's serial ports.
+//! The real port: a USB CDC-ACM serial device opened with raw termios (macOS and Linux) or as a
+//! COM port through the Win32 communications API (Windows, `serial_windows.rs`), and the discovery
+//! of the controller among the system's serial ports.
 //!
 //! Discovery never opens a port. It identifies the controller by its USB ids (VID 0x16D0; PID
 //! 0x0E9F Original Tracker, 0x1119 Tracker+, 0x1118 Tracker Mini: the table is
 //! [`crate::model`]): on macOS from the I/O Registry as `ioreg` prints it, on Linux from
-//! `/sys/class/tty/ttyACM*/device/../idVendor`. Only when the system offers no way to read the
+//! `/sys/class/tty/ttyACM*/device/../idVendor`, on Windows from the device instance ids of the
+//! Ports class through SetupAPI. Only when the system offers no way to read the
 //! ids (no `ioreg`, no sysfs) are the USB modem ports returned as unidentified, for the session
 //! to probe with `HELLO`. A port that is not a USB modem port is never returned.
 
 #[cfg(target_os = "linux")]
 use std::path::Path;
+#[cfg(unix)]
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 use crate::model::Model;
-use crate::transport::{Connection, Discovery, PortReader, PortWriter, Transport};
+#[cfg(unix)]
+use crate::transport::{PortReader, PortWriter};
+use crate::transport::{Connection, Discovery, Transport};
 
 pub use crate::model::USB_VENDOR_ID;
 /// The controller firmware's USB product id on the Original Tracker (the Tracker+ and the Mini
@@ -35,9 +42,25 @@ impl Transport for SerialTransport {
     }
 }
 
-/// Whether discovery may return this port: a USB modem port of the system.
+/// Whether discovery may return this port: a USB modem port of the system (on Windows a COM port,
+/// which discovery only returns for a device with the controller's USB ids).
 pub fn is_usb_modem(path: &str) -> bool {
+    #[cfg(windows)]
+    if windows::is_com_port(path) {
+        return true;
+    }
     path.starts_with("/dev/cu.usbmodem") || path.starts_with("/dev/ttyACM")
+}
+
+#[cfg(windows)]
+#[path = "serial_windows.rs"]
+mod windows;
+#[cfg(windows)]
+pub use windows::usb_ids_of_instance;
+
+#[cfg(windows)]
+fn discover_system() -> Discovery {
+    windows::discover_system()
 }
 
 #[cfg(target_os = "macos")]
@@ -74,7 +97,7 @@ fn discover_system() -> Discovery {
     Discovery { identified: models.iter().map(|(path, _)| path.clone()).collect(), models, unidentified: Vec::new() }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn discover_system() -> Discovery {
     Discovery::default()
 }
@@ -166,15 +189,17 @@ mod ioctls {
     pub const TIOCM_DTR: libc::c_int = 0x2;
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod ioctls {
     pub const TIOCEXCL: libc::Ioctl = libc::TIOCEXCL;
     pub const TIOCMBIS: libc::Ioctl = libc::TIOCMBIS;
     pub const TIOCM_DTR: libc::c_int = libc::TIOCM_DTR;
 }
 
+#[cfg(unix)]
 struct Fd(libc::c_int);
 
+#[cfg(unix)]
 impl Drop for Fd {
     fn drop(&mut self) {
         // SAFETY: the descriptor is owned by this value and closed once. Unread input is
@@ -186,6 +211,7 @@ impl Drop for Fd {
     }
 }
 
+#[cfg(unix)]
 fn last_error() -> String {
     std::io::Error::last_os_error().to_string()
 }
@@ -195,13 +221,21 @@ fn last_error() -> String {
 pub const WRITE_STALL: Duration = Duration::from_secs(2);
 
 /// Opens `path` as a raw serial port: 8N1, no flow control, no echo or line editing, DTR raised,
-/// exclusive (`TIOCEXCL`: other processes cannot open it while it is open here; plus an advisory
-/// `flock`), non-blocking. Writes fail after [`WRITE_STALL`] without progress.
+/// exclusive (Unix: `TIOCEXCL`, so other processes cannot open it while it is open here, plus an
+/// advisory `flock`; Windows: no sharing), non-blocking. Writes fail after [`WRITE_STALL`]
+/// without progress. On Windows `path` is a port name such as `COM5`.
 pub fn open_port(path: &str) -> Result<Connection, String> {
     open_port_with(path, WRITE_STALL)
 }
 
 /// [`open_port`] with another no-progress limit for writes (`stall`; tests shorten it).
+#[cfg(windows)]
+pub fn open_port_with(path: &str, stall: Duration) -> Result<Connection, String> {
+    windows::open_port_with(path, stall)
+}
+
+/// [`open_port`] with another no-progress limit for writes (`stall`; tests shorten it).
+#[cfg(unix)]
 pub fn open_port_with(path: &str, stall: Duration) -> Result<Connection, String> {
     let name = std::ffi::CString::new(path).map_err(|_| format!("{path}: not a path"))?;
     // SAFETY: plain system calls on a descriptor this function owns.
@@ -252,6 +286,7 @@ pub fn open_port_with(path: &str, stall: Duration) -> Result<Connection, String>
     }
 }
 
+#[cfg(unix)]
 struct SerialEnd {
     fd: Arc<Fd>,
     path: String,
@@ -259,6 +294,7 @@ struct SerialEnd {
     stall: Duration,
 }
 
+#[cfg(unix)]
 /// Waits up to `timeout` until the descriptor is ready for `events`. `Ok(false)`: timed out.
 fn wait(fd: libc::c_int, events: libc::c_short, timeout: Duration) -> Result<bool, String> {
     let mut poll = libc::pollfd { fd, events, revents: 0 };
@@ -278,6 +314,7 @@ fn wait(fd: libc::c_int, events: libc::c_short, timeout: Duration) -> Result<boo
     Ok(true)
 }
 
+#[cfg(unix)]
 impl PortReader for SerialEnd {
     fn read(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize, String> {
         let fd = self.fd.0;
@@ -301,6 +338,7 @@ impl PortReader for SerialEnd {
     }
 }
 
+#[cfg(unix)]
 impl PortWriter for SerialEnd {
     fn write(&mut self, mut bytes: &[u8]) -> Result<(), String> {
         let fd = self.fd.0;
@@ -431,6 +469,8 @@ mod tests {
         assert!(found.identified.iter().chain(&found.unidentified).all(|path| is_usb_modem(path)));
     }
 
+    // Unix only: Windows has no pseudo terminal that stands in for a COM port.
+    #[cfg(unix)]
     /// A pseudo terminal stands in for the device: the termios setup must take, and bytes must
     /// pass unchanged both ways (raw mode: no echo, no CR/LF translation, zero bytes kept).
     #[test]
@@ -482,6 +522,8 @@ mod tests {
         unsafe { libc::close(master) };
     }
 
+    // Unix only: Windows has no pseudo terminal that stands in for a COM port.
+    #[cfg(unix)]
     /// A pseudo terminal whose master end the test drains; returns (master, slave path).
     fn pty() -> (libc::c_int, String) {
         // SAFETY: plain system calls on descriptors the test owns.
@@ -494,6 +536,8 @@ mod tests {
         }
     }
 
+    // Unix only: Windows has no pseudo terminal that stands in for a COM port.
+    #[cfg(unix)]
     /// The write limit is "no progress for `stall`", not one deadline for the whole batch: a device
     /// that takes a few hundred bytes every 100 ms for longer than `stall` in total gets it all.
     #[test]
@@ -537,6 +581,8 @@ mod tests {
         unsafe { libc::close(master) };
     }
 
+    // Unix only: Windows has no pseudo terminal that stands in for a COM port.
+    #[cfg(unix)]
     /// A device that takes nothing at all still fails the write after `stall`.
     #[test]
     fn a_device_that_takes_nothing_fails_the_write() {

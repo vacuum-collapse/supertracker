@@ -48,7 +48,7 @@ jobs:
       # While the plug-in client does not build on Windows, the crates that do not depend on it are
       # tested on their own first.
       - name: Rust tests (crates without the plug-in client)
-        run: cargo test -p tracker-engine -p st-project -p st-samples -p st-library -p st-midi -p st-agent --no-fail-fast --locked
+        run: cargo test -p tracker-engine -p st-project -p st-samples -p st-library -p st-midi -p st-agent -p st-polyend --no-fail-fast --locked
 
       - name: Compile the host workspace
         if: ${{ !cancelled() }}

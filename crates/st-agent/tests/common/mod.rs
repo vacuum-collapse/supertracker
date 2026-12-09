@@ -18,7 +18,8 @@ impl TempDir {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let name = format!("st-agent-{label}-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst));
         let mut path = std::env::temp_dir().join(&name);
-        if path.as_os_str().len() > 60 {
+        // Unix socket addresses are short; a Windows pipe name does not depend on the path.
+        if cfg!(unix) && path.as_os_str().len() > 60 {
             path = PathBuf::from("/tmp").join(&name);
         }
         std::fs::create_dir_all(&path).expect("create a temporary folder");

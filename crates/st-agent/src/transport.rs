@@ -2,8 +2,8 @@
 //!
 //! Everything above this module works with two traits, [`Channel`] (a connected stream) and
 //! [`Listener`] (the application's end), and the two functions [`listen`] and [`connect`]. Unix
-//! domain sockets implement them today. A Windows named pipe is one more implementation of the same
-//! two traits behind the same two functions; until it exists they fail there with a message.
+//! domain sockets implement them on macOS and Linux, a named pipe on Windows (`pipe.rs`, which
+//! says why).
 
 use std::io;
 use std::path::Path;
@@ -260,7 +260,11 @@ mod platform {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+#[path = "pipe.rs"]
+mod platform;
+
+#[cfg(not(any(unix, windows)))]
 mod platform {
     use std::path::Path;
     use std::sync::Arc;
@@ -268,7 +272,7 @@ mod platform {
     use super::{Channel, Listener};
     use crate::ControlError;
 
-    const UNSUPPORTED: &str = "AI control is not available on this system yet (it needs a named-pipe transport).";
+    const UNSUPPORTED: &str = "AI control is not available on this system.";
 
     pub fn listen(_path: &Path) -> Result<Arc<dyn Listener>, ControlError> {
         Err(ControlError::Transport(UNSUPPORTED.into()))

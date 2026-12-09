@@ -638,7 +638,8 @@ mod tests {
         assert_eq!(base_collection("/x/Native Access Content/Pack/a.wav"), 2);
         assert_eq!(base_collection("/x/Mine/a.wav"), 3);
         assert_eq!(collection_root("/r/NI/Anima Library/Samples/Loops/a.wav", "/r/NI", 2).as_deref(), Some("/r/NI/Anima Library"));
-        assert_eq!(collection_root("/r/NI/Piano Library/Keys/a.wav", "/r/NI", 2).as_deref(), Some("/r/NI/Piano Library"));
+        // A collection below the root is joined with the platform's separator.
+        assert_eq!(collection_root("/r/NI/Piano Library/Keys/a.wav", "/r/NI", 2), Some(crate::util::join("/r/NI", "Piano Library")));
         assert_eq!(collection_root("/r/User/a.wav", "/r/User", 3).as_deref(), Some("/r/User"));
         assert_eq!(collection_root("/r/Loopcloud/a.wav", "/r/Loopcloud", 0), None);
     }

@@ -1,7 +1,6 @@
 //! End to end: an MCP client talks to the `supertracker-mcp` process over stdio, the process to the
 //! application's control socket, and the application to a page that answers over the bridge
 //! (`agent.call` events and `agent.reply` commands), as `st-host` wires it.
-#![cfg(unix)]
 
 mod common;
 

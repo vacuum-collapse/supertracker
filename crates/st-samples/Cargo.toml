@@ -22,5 +22,9 @@ unicode-normalization = "0.1"
 # Directory-relative file operations and exclusive renames for the export transaction (MIT/Apache-2.0).
 libc = "0.2"
 
+# The same on Windows: directory handles, their current paths, deletion and exclusive renames.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 serde_json = "1"

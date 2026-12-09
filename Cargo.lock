@@ -2271,6 +2271,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2343,6 +2344,7 @@ dependencies = [
  "midir",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2352,6 +2354,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2372,6 +2375,7 @@ dependencies = [
  "serde_json",
  "symphonia",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

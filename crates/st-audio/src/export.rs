@@ -183,7 +183,7 @@ fn file_name(name: &str) -> String {
 /// `{path, paths, mode, frames, musicalFrames, tailFrames, sourceFrames, container, encoding,
 /// sampleRate, bitDepth, isFloat, dither, renderSampleRate, latencyCompensation, stems: [{owner,
 /// name, path, frames, sourceFrames, sampleRate, arrivalFrames}]}`.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn export(context: &RenderContext<'_>, request: &ExportRequest) -> Result<Value, String> {
     if request.path.is_empty() {
         return Err("Choose an export destination.".to_string());

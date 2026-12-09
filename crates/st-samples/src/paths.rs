@@ -12,14 +12,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::error::{Result, SampleError};
 
 /// Environment variable that redirects all app-owned files to a private folder. Only absolute
-/// paths are honoured.
+/// paths are honoured (`/…`, or absolute for this system, such as `C:\…` on Windows).
 pub const SUPPORT_DIR_ENV: &str = "SUPERTRACKER_SUPPORT_DIR";
 
 /// The app's support folder: `support_override` (the value of [`SUPPORT_DIR_ENV`]) when it is an
 /// absolute path, otherwise `<application_support>/SuperTracker`.
 pub fn support_directory(support_override: Option<&str>, application_support: &Path) -> PathBuf {
     match support_override {
-        Some(value) if value.starts_with('/') => PathBuf::from(value),
+        Some(value) if value.starts_with('/') || Path::new(value).is_absolute() => PathBuf::from(value),
         _ => application_support.join("SuperTracker"),
     }
 }
