@@ -72,6 +72,8 @@ jobs:
 
       - name: Browser test (the page in Chromium against the real host)
         if: ${{ !cancelled() }}
+        env:
+          SUPERTRACKER_TRACE: "1"
         run: scripts/test.sh e2e
 
       # The package, as the Linux build is packaged: the executables, the interface, the licence
