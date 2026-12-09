@@ -43,9 +43,10 @@ workspace in `crates/plugin-host` (its own dependencies and binaries), built int
 
 Rules for every crate:
 
-- **Tests run on Linux.** Each crate has unit and integration tests that run with `cargo test` on Linux without
-  audio hardware or a display. Code that only exists on one platform is behind `cfg`, type-checked for
-  `aarch64-apple-darwin` from Linux, and listed as such in the crate's docs until it has run on that platform.
+- **Tests run on Linux** (and on Windows, `.github/workflows/windows.yml`). Each crate has unit and integration
+  tests that run with `cargo test` without audio hardware or a display. Code that only exists on one platform is
+  behind `cfg`, type-checked for `aarch64-apple-darwin` from Linux, and listed as such in the crate's docs until it
+  has run on that platform. Windows code uses `windows-sys` (and the WebView2 and COM crates wry uses).
 - **Real-time code** (anything called from an audio callback) does not allocate, lock a mutex another thread can hold
   for long, perform I/O or panic. State crosses to it through lock-free queues or atomically published immutable
   snapshots, and is reclaimed on a non-real-time thread.
