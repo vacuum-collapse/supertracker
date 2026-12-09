@@ -36,7 +36,9 @@ Usage: supertracker [options] [project.supertracker]
 
 On Windows, use supertracker.com in cmd, PowerShell and scripts: it waits and passes on the output
 and the exit code; supertracker.exe is the window. In cmd, type supertracker. In PowerShell, type
-.\\supertracker in its folder, or supertracker when that folder is on PATH.
+.\\supertracker in its folder, or supertracker when that folder is on PATH. Pipe into supertracker
+for --mcp too (Get-Content init.json | .\\supertracker --mcp): shells do not wait for supertracker.exe,
+so its answers would not reach them. MCP clients start supertracker.exe --mcp with pipes.
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
 so does the control socket (SUPERTRACKER_CONTROL_SOCKET overrides it).
 SUPERTRACKER_TRACE=1 logs every bridge request and its outcome to standard error.

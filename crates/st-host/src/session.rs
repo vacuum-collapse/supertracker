@@ -150,6 +150,49 @@ pub(crate) fn absolute(path: PathBuf) -> Result<PathBuf> {
     }
 }
 
+/// A project file's path as the file system spells it (Windows, whose names ignore case: a file
+/// opened as `c:\st\song.SUPERTRACKER` is listed and remembered as `C:\ST\Song.supertracker`).
+/// Components that do not exist yet (a new file) keep the spelling given. Other systems
+/// distinguish case, so the path is theirs as given.
+pub(crate) fn as_spelled(path: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        spelled_on_disk(&path)
+    } else {
+        path
+    }
+}
+
+/// Each existing component of `path` in its directory's own spelling, found by listing the
+/// directory (an exact match first, then one that differs only in case); the drive letter is
+/// upper case.
+fn spelled_on_disk(path: &Path) -> PathBuf {
+    use std::path::{Component, Prefix};
+    let mut spelled = PathBuf::new();
+    let mut listing = true;
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => match prefix.kind() {
+                Prefix::Disk(letter) => spelled.push(format!("{}:", char::from(letter).to_ascii_uppercase())),
+                _ => spelled.push(prefix.as_os_str()),
+            },
+            Component::Normal(name) => {
+                let found = listing
+                    .then(|| std::fs::read_dir(&spelled).ok())
+                    .flatten()
+                    .and_then(|entries| {
+                        let names: Vec<std::ffi::OsString> = entries.flatten().map(|entry| entry.file_name()).collect();
+                        let wanted = name.to_string_lossy().to_lowercase();
+                        names.iter().find(|candidate| candidate.as_os_str() == name).or_else(|| names.iter().find(|candidate| candidate.to_string_lossy().to_lowercase() == wanted)).cloned()
+                    });
+                listing = found.is_some();
+                spelled.push(found.unwrap_or_else(|| name.to_os_string()));
+            }
+            other => spelled.push(other.as_os_str()),
+        }
+    }
+    spelled
+}
+
 /// A file in the support folder that exists while the host runs.
 const RUNNING_MARKER: &str = "Running";
 
@@ -487,6 +530,7 @@ impl Session {
                 None => return Ok(cancelled()),
             },
         };
+        let chosen = as_spelled(chosen);
         let _foreground = self.foreground();
         self.document().autosave()?;
         // One read: the audio engine (which may refuse it, before the session changes) and the
@@ -523,6 +567,7 @@ impl Session {
                 }
             }
         };
+        let destination = as_spelled(destination);
         let plugin_warnings = self.capture_plugin_states(true)?;
         let mut document = self.document();
         // A session that was never named takes its file's name: the title bar and the "Save changes
@@ -809,4 +854,22 @@ pub fn reserve_stems_folder(parent: &Path, project_name: &str) -> Result<PathBuf
         }
     }
     Err(Error::new("Could not reserve a new stem folder. Choose another destination."))
+}
+
+#[cfg(test)]
+mod spelling_tests {
+    use super::spelled_on_disk;
+
+    #[test]
+    fn a_path_takes_the_spelling_of_the_files_on_disk() {
+        let root = std::env::temp_dir().join(format!("st-spelling-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Songs/Live Set")).unwrap();
+        std::fs::write(root.join("Songs/Live Set/Recent Test.supertracker"), b"{}").unwrap();
+        let typed = root.join("SONGS/live set/recent test.SUPERTRACKER");
+        assert_eq!(spelled_on_disk(&typed), root.join("Songs/Live Set/Recent Test.supertracker"));
+        // A file that does not exist yet keeps the name given; its folders are spelled as on disk.
+        assert_eq!(spelled_on_disk(&root.join("songs/New Song.supertracker")), root.join("Songs/New Song.supertracker"));
+        assert_eq!(spelled_on_disk(&root.join("nowhere/at all")), root.join("nowhere/at all"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

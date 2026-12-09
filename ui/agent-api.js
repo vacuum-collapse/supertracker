@@ -2774,7 +2774,15 @@
     if (params.press !== undefined) {
       const node = pick(dialogButtons(root), params.press, buttonLabel, 'button');
       if (node.disabled) fail(`${buttonLabel(node)} cannot be pressed right now.`);
-      pressed = buttonLabel(node); node.click();
+      pressed = buttonLabel(node);
+      // While quitting, the press may end the app (Discard, Save): it happens once this answer has been sent,
+      // so the client hears it before SuperTracker goes.
+      if (terminationSuspended) {
+        afterReply.push(() => { if (node.isConnected !== false && !node.disabled) node.click(); });
+        setTimeout(runAfterReply, 1000);
+        return { pressed, dialog: dialogOut(), note: 'SuperTracker acts on this answer right after it: it quits (Discard, Save) or stays (Cancel).' };
+      }
+      node.click();
     }
     if (params.close === true && st().modal === before && dialogRoot() === root) {
       S().closeModal();
@@ -2905,6 +2913,11 @@
   // ---------------------------------------------------------------- dispatch (serialised)
   const KEYS = Object.fromEntries(Object.entries(docs).map(([name, info]) => [name, new Set([...info.params, '_host'])]));
   let tail = Promise.resolve(), busyCount = 0, terminationSuspended = false, admissionGeneration = 0;
+  /* What an answer starts once it has been sent (a press on the quit question). */
+  const afterReply = [];
+  function runAfterReply() {
+    for (const action of afterReply.splice(0)) { try { action(); } catch { /* the dialog is gone */ } }
+  }
   async function run(name, params) {
     // dialog and uiState also run while quitting: the dialog may be the quit question.
     if (terminationSuspended && name !== 'dialog' && name !== 'uiState') fail('SuperTracker is preparing to quit. Cancel quitting before sending more AI commands.');
@@ -2982,7 +2995,7 @@
     const id = payload?.id;
     dispatch(typeof payload?.method === 'string' ? payload.method : '', payload?.params ?? {})
         // A reply the host no longer waits for (the call timed out, the client left) is refused: nothing to do.
-        .then(reply => S().request('agent.reply', { id, reply })).catch(() => {});
+        .then(reply => S().request('agent.reply', { id, reply })).catch(() => {}).finally(runAfterReply);
     return true;
   }
 
