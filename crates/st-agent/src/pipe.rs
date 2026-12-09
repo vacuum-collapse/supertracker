@@ -102,14 +102,22 @@ fn user_of(process: Option<u32>) -> Option<Vec<u8>> {
             return None;
         }
         let token = owned(token).ok()?;
+        token_user(&token)
+    }
+}
+
+/// The user (SID) of an access token.
+fn token_user(token: &OwnedHandle) -> Option<Vec<u8>> {
+    // SAFETY: the token information is read into a buffer of the size the system asked for.
+    unsafe {
         let mut length = 0u32;
-        GetTokenInformation(raw(&token), TokenUser, std::ptr::null_mut(), 0, &mut length);
+        GetTokenInformation(raw(token), TokenUser, std::ptr::null_mut(), 0, &mut length);
         if io::Error::last_os_error().raw_os_error() != Some(ERROR_INSUFFICIENT_BUFFER as i32) || length == 0 {
             return None;
         }
         // u64 elements keep the TOKEN_USER at the alignment it needs.
         let mut buffer = vec![0u64; (length as usize).div_ceil(8)];
-        if GetTokenInformation(raw(&token), TokenUser, buffer.as_mut_ptr().cast(), length, &mut length) == 0 {
+        if GetTokenInformation(raw(token), TokenUser, buffer.as_mut_ptr().cast(), length, &mut length) == 0 {
             return None;
         }
         let user = &*(buffer.as_ptr() as *const TOKEN_USER);
@@ -119,12 +127,42 @@ fn user_of(process: Option<u32>) -> Option<Vec<u8>> {
     }
 }
 
-/// True when process `pid` runs as the same user as this process.
+/// Whether a SID is this process's user.
+fn is_me(sid: &[u8]) -> bool {
+    // SAFETY: both buffers hold complete SIDs as the system returned them.
+    user_of(None).is_some_and(|mine| unsafe { EqualSid(mine.as_ptr() as *mut c_void, sid.as_ptr() as *mut c_void) != 0 })
+}
+
+/// Whether process `pid` runs as this process's user: `None` when that cannot be told from here.
+/// A process at a higher integrity level (an elevated one, while this one is not) does not let a
+/// lower one read its token, whoever runs it.
+fn process_is_me(pid: u32) -> Option<bool> {
+    user_of(Some(pid)).map(|sid| is_me(&sid))
+}
+
+/// True when process `pid` certainly runs as the same user as this process.
+#[cfg(test)]
 fn same_user(pid: u32) -> bool {
-    match (user_of(None), user_of(Some(pid))) {
-        // SAFETY: both buffers hold complete SIDs as the system returned them.
-        (Some(mine), Some(theirs)) => unsafe { EqualSid(mine.as_ptr() as *mut c_void, theirs.as_ptr() as *mut c_void) != 0 },
-        _ => false,
+    process_is_me(pid) == Some(true)
+}
+
+/// Whether the client of a server instance runs as this user, read from its own token through
+/// impersonation (at identification level: the client allows no more). Works across integrity
+/// levels. Windows allows it only once data has come from the client.
+fn client_is_me(instance: HANDLE) -> bool {
+    use windows_sys::Win32::Security::RevertToSelf;
+    use windows_sys::Win32::System::Pipes::ImpersonateNamedPipeClient;
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+    // SAFETY: impersonation on this thread for the length of one token query, reverted at once;
+    // the token handle is owned.
+    unsafe {
+        if ImpersonateNamedPipeClient(instance) == 0 {
+            return false;
+        }
+        let mut token: HANDLE = std::ptr::null_mut();
+        let opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token);
+        RevertToSelf();
+        opened != 0 && owned(token).ok().and_then(|token| token_user(&token)).is_some_and(|sid| is_me(&sid))
     }
 }
 
@@ -235,6 +273,9 @@ struct PipeChannel {
     handle: OwnedHandle,
     /// The application's instance (true) or a client's handle.
     server: bool,
+    /// The application's instance: whether its client is known to run as this user. When the
+    /// client's process could not be read at the connection, the first bytes it sends settle it.
+    verified: AtomicBool,
     closed: AtomicBool,
     read_timeout: Mutex<Option<Duration>>,
     write_timeout: Mutex<Option<Duration>>,
@@ -242,7 +283,7 @@ struct PipeChannel {
 
 impl PipeChannel {
     fn new(handle: OwnedHandle, server: bool) -> PipeChannel {
-        PipeChannel { handle, server, closed: AtomicBool::new(false), read_timeout: Mutex::new(None), write_timeout: Mutex::new(None) }
+        PipeChannel { handle, server, verified: AtomicBool::new(!server), closed: AtomicBool::new(false), read_timeout: Mutex::new(None), write_timeout: Mutex::new(None) }
     }
 
     fn handle(&self) -> HANDLE {
@@ -284,6 +325,16 @@ impl Channel for PipeChannel {
         }
         self.cancel_if_closed(&mut operation);
         match operation.finish(self.handle(), PipeChannel::timeout(&self.read_timeout)) {
+            Ok(count) if count > 0 && !self.verified.load(Ordering::SeqCst) => {
+                if client_is_me(self.handle()) {
+                    self.verified.store(true, Ordering::SeqCst);
+                    Ok(count as usize)
+                } else {
+                    // Another user: nothing it sent is used.
+                    self.close();
+                    Ok(0)
+                }
+            }
             Ok(count) => Ok(count as usize),
             Err(error) if is_end_of_stream(&error) => Ok(0),
             Err(error) if self.closed.load(Ordering::SeqCst) && error.raw_os_error() == Some(ERROR_OPERATION_ABORTED as i32) => Ok(0),
@@ -416,8 +467,12 @@ impl Listener for PipeListener {
             let mut pid = 0u32;
             // SAFETY: a connected server instance and a place for the client's process id.
             let known = unsafe { GetNamedPipeClientProcessId(raw(&client), &mut pid) } != 0;
-            if known && same_user(pid) {
-                return Ok(Some(Arc::new(PipeChannel::new(client, true))));
+            let user = if known { process_is_me(pid) } else { None };
+            if user != Some(false) {
+                let channel = PipeChannel::new(client, true);
+                // Unknown (a client at a higher integrity level): checked on its first bytes.
+                channel.verified.store(user == Some(true), Ordering::SeqCst);
+                return Ok(Some(Arc::new(channel)));
             }
             // The security descriptor admits only this user; a client that is not (or whose
             // process cannot be identified) is turned away all the same.
@@ -546,7 +601,14 @@ pub fn connect(path: &Path) -> Result<Arc<dyn Channel>, ControlError> {
     let mut pid = 0u32;
     // SAFETY: a connected client handle and a place for the server's process id.
     let known = unsafe { GetNamedPipeServerProcessId(raw(&handle), &mut pid) } != 0;
-    if !known || !same_user(pid) {
+    // The server's process, or, when this process may not read it (the application runs
+    // elevated and this client does not), the owner of the pipe, which only the user or an
+    // administrator can set.
+    let mine = match known.then(|| process_is_me(pid)).flatten() {
+        Some(answer) => answer,
+        None => owned_by_this_user(&handle),
+    };
+    if !mine {
         // The application checks who connects; the client checks who answers.
         return Err(ControlError::Transport(format!("The control pipe {text} is served by another user. Nothing was sent to it.")));
     }
