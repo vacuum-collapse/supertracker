@@ -32,6 +32,34 @@ pub use desktop::run;
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub const BACKGROUND: (u8, u8, u8, u8) = (14, 17, 22, 255);
 
+/// A window frame (x, y, width, height, in pixels) fitted into a monitor's work area: no wider or
+/// taller than the area, and inside it. A frame without a remembered place (`placed` false) is
+/// centred in the area.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn fit_frame(work: (i32, i32, i32, i32), frame: (i32, i32, i32, i32), placed: bool) -> (i32, i32, i32, i32) {
+    let (work_x, work_y, work_width, work_height) = work;
+    let (width, height) = (frame.2.clamp(1, work_width.max(1)), frame.3.clamp(1, work_height.max(1)));
+    let (x, y) = if placed { (frame.0, frame.1) } else { (work_x + (work_width - width) / 2, work_y + (work_height - height) / 2) };
+    (x.clamp(work_x, work_x + work_width - width), y.clamp(work_y, work_y + work_height - height), width, height)
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::fit_frame;
+
+    #[test]
+    fn a_window_fits_into_the_work_area() {
+        // 1920×1040 work area (a taskbar of 40 pixels below).
+        let work = (0, 0, 1920, 1040);
+        assert_eq!(fit_frame(work, (100, 100, 1500, 960), true), (100, 80, 1500, 960), "moved up so its bottom stays above the taskbar");
+        assert_eq!(fit_frame(work, (100, 100, 2250, 1410), true), (0, 0, 1920, 1040), "150%: the stored size is larger than the screen");
+        assert_eq!(fit_frame(work, (0, 0, 1500, 940), false), (210, 50, 1500, 940), "centred without a remembered place");
+        assert_eq!(fit_frame(work, (-500, 2000, 800, 600), true), (0, 440, 800, 600), "a place off the screen comes back onto it");
+        // A second monitor left of the first, with its taskbar on top.
+        assert_eq!(fit_frame((-1280, 40, 1280, 984), (-1200, 0, 1000, 700), true), (-1200, 40, 1000, 700));
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod desktop {
     use std::borrow::Cow;
@@ -309,12 +337,16 @@ mod desktop {
 
         // The window.
         let stored: WindowSettings = host.settings.get("window");
+        #[cfg_attr(windows, allow(unused_mut))]
         let mut builder = WindowBuilder::new()
             .with_title("SuperTracker")
             .with_inner_size(LogicalSize::new(stored.width.max(MIN_SIZE.width), stored.height.max(MIN_SIZE.height)))
             .with_min_inner_size(MIN_SIZE)
-            .with_maximized(stored.maximized)
+            .with_maximized(stored.maximized && !cfg!(windows))
             .with_background_color(BACKGROUND);
+        // Windows: shown once it has been fitted into the work area of its monitor (below).
+        #[cfg(windows)]
+        let mut builder = builder.with_visible(false);
         if let (Some(x), Some(y)) = (stored.x, stored.y) {
             builder = builder.with_position(PhysicalPosition::new(x, y));
         }
@@ -325,6 +357,14 @@ mod desktop {
             builder = builder.with_titlebar_transparent(true).with_fullsize_content_view(true).with_title_hidden(true);
         }
         let window = builder.build(&event_loop).map_err(|error| format!("The window could not be created: {error}."))?;
+        #[cfg(windows)]
+        {
+            fit_into_work_area(&window, stored.x.is_some() && stored.y.is_some());
+            window.set_visible(true);
+            if stored.maximized {
+                window.set_maximized(true);
+            }
+        }
         #[cfg(windows)]
         {
             // Plug-in editors are owned by the main window: above it, never above other programs.
@@ -516,6 +556,9 @@ mod desktop {
                 Event::WindowEvent { event: WindowEvent::Resized(size), .. } => remember_size(&window, size, &mut frame),
                 Event::WindowEvent { event: WindowEvent::Moved(position), .. } => {
                     if !window.is_maximized() && !window.is_minimized() {
+                        // Windows reports the client area's place; the frame's is what a start restores.
+                        #[cfg(windows)]
+                        let position = window.outer_position().unwrap_or(position);
                         (frame.x, frame.y) = (Some(position.x), Some(position.y));
                     }
                 }
@@ -640,6 +683,36 @@ mod desktop {
         if let Err(error) = unsafe { web_view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
             eprintln!("supertracker: Ctrl+Q is not available: {error}");
         }
+    }
+
+    /// Windows: makes the window fit into the work area of its monitor (the screen without the
+    /// taskbar), at that monitor's scale: no taller or wider than it, and inside it; a window
+    /// without a remembered place is centred. The smallest size shrinks with it on a small screen.
+    #[cfg(windows)]
+    fn fit_into_work_area(window: &Window, placed: bool) {
+        use tao::platform::windows::WindowExtWindows;
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        // SAFETY: the window's own handle; MONITORINFO is initialized with its size.
+        let work = unsafe {
+            let monitor = MonitorFromWindow(window.hwnd() as _, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(monitor, &mut info) == 0 {
+                return;
+            }
+            let area = info.rcWork;
+            (area.left, area.top, area.right - area.left, area.bottom - area.top)
+        };
+        let (Ok(outer_position), outer, inner) = (window.outer_position(), window.outer_size(), window.inner_size()) else { return };
+        // The frame around the content (title bar, menu bar, borders).
+        let frame = (outer.width.saturating_sub(inner.width) as i32, outer.height.saturating_sub(inner.height) as i32);
+        let fitted = super::fit_frame(work, (outer_position.x, outer_position.y, outer.width as i32, outer.height as i32), placed);
+        let scale = window.scale_factor();
+        let minimum = PhysicalSize::new((fitted.2 - frame.0).max(1) as u32, (fitted.3 - frame.1).max(1) as u32);
+        let min_logical: LogicalSize<f64> = minimum.to_logical(scale);
+        window.set_min_inner_size(Some(LogicalSize::new(MIN_SIZE.width.min(min_logical.width), MIN_SIZE.height.min(min_logical.height))));
+        window.set_inner_size(minimum);
+        window.set_outer_position(PhysicalPosition::new(fitted.0, fitted.1));
     }
 
     /// The window was asked to close, or Quit was chosen.
