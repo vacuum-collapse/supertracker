@@ -6,6 +6,12 @@
 //!   interface `IPlugFrame` lets the plug-in resize the window; a view that answers
 //!   `canResize` gets a resizable window whose size changes go through
 //!   `checkSizeConstraint` and `onSize`. **Type-checked only.**
+//! * **Windows**: the parent is the content window of a
+//!   `crate::windows::editor_window::EditorWindow` (`kPlatformTypeHWND`), with the same
+//!   `IPlugFrame` resizing in both directions. Sizes are pixels; the window's scale (DPI / 96)
+//!   is given to views that implement `IPlugViewContentScaleSupport`, at opening and whenever
+//!   the window moves to a monitor with another DPI, and the window then takes the size the
+//!   view reports.
 //! * **Elsewhere**: no editor yet. On Linux an editor needs an X11 parent window
 //!   (`kPlatformTypeX11EmbedWindowID`), XEmbed, and the `IRunLoop` host interface driven
 //!   by an event loop the container does not have; [`Editor::open`] reports
@@ -19,24 +25,41 @@ use vst3::Steinberg::Vst::IEditController;
 
 use super::process::Shared;
 
-#[cfg(target_os = "macos")]
-pub use mac::Editor;
+#[cfg(any(target_os = "macos", windows))]
+pub use native::Editor;
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(any(target_os = "macos", windows))]
+mod native {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     use stpc_runtime::{HostHandle, Notification};
     use vst3::Steinberg::Vst::{IEditControllerTrait, ViewType};
     use vst3::Steinberg::{
-        kInvalidArgument, kPlatformTypeNSView, kResultOk, kResultTrue, tresult, IPlugFrame, IPlugFrameTrait, IPlugView,
+        kInvalidArgument, kResultOk, kResultTrue, tresult, FIDString, IPlugFrame, IPlugFrameTrait, IPlugView,
         IPlugViewTrait, ViewRect,
     };
     use vst3::{Class, ComWrapper};
 
     use super::*;
-    use crate::macos::editor_window::EditorWindow;
+    #[cfg(target_os = "macos")]
+    use crate::macos::editor_window::{self as native_window, EditorWindow};
+    #[cfg(windows)]
+    use crate::windows::editor_window::{self as native_window, EditorWindow};
+
+    #[cfg(target_os = "macos")]
+    const PLATFORM_TYPE: FIDString = vst3::Steinberg::kPlatformTypeNSView;
+    #[cfg(windows)]
+    const PLATFORM_TYPE: FIDString = vst3::Steinberg::kPlatformTypeHWND;
+
+    /// Windows: tells a view that supports it the window's scale (DPI / 96).
+    #[cfg(windows)]
+    unsafe fn set_scale(view: &vst3::ComRef<'_, IPlugView>, scale: f64) {
+        use vst3::Steinberg::{IPlugViewContentScaleSupport, IPlugViewContentScaleSupportTrait};
+        if let Some(support) = view.cast::<IPlugViewContentScaleSupport>() {
+            support.setContentScaleFactor(scale as f32);
+        }
+    }
 
     /// What the frame object, the window callbacks and the editor share.
     struct FrameState {
@@ -100,7 +123,7 @@ mod mac {
         /// Main thread.
         pub unsafe fn probe(controller: &ComPtr<IEditController>) -> bool {
             match ComPtr::from_raw(controller.createView(ViewType::kEditor)) {
-                Some(view) => view.isPlatformTypeSupported(kPlatformTypeNSView) == kResultTrue,
+                Some(view) => view.isPlatformTypeSupported(PLATFORM_TYPE) == kResultTrue,
                 None => false,
             }
         }
@@ -115,7 +138,7 @@ mod mac {
             let Some(view) = ComPtr::from_raw(controller.createView(ViewType::kEditor)) else {
                 return Err(PluginError::Unsupported);
             };
-            if view.isPlatformTypeSupported(kPlatformTypeNSView) != kResultTrue {
+            if view.isPlatformTypeSupported(PLATFORM_TYPE) != kResultTrue {
                 return Err(PluginError::Unsupported);
             }
             let state = Rc::new(FrameState {
@@ -137,13 +160,15 @@ mod mac {
             let window = EditorWindow::open(title, on_close).map_err(PluginError::Failed)?;
             let frame = ComWrapper::new(PlugFrame { state: state.clone() });
             view.setFrame(frame.as_com_ref::<IPlugFrame>().unwrap().as_ptr());
+            #[cfg(windows)]
+            set_scale(&view.as_com_ref(), window.scale());
             if let Some((width, height)) = view_size(&view) {
                 window.set_content_size(width as f64, height as f64);
             }
             let parent = window.content_view();
             let window_id = window.window_number();
             *state.window.borrow_mut() = Some(window);
-            if view.attached(parent, kPlatformTypeNSView) != kResultOk {
+            if view.attached(parent, PLATFORM_TYPE) != kResultOk {
                 view.setFrame(std::ptr::null_mut());
                 if let Some(window) = state.window.borrow_mut().take() {
                     window.close();
@@ -175,6 +200,26 @@ mod mac {
                     None
                 };
                 window.set_resizable(resizable, on_resize);
+                #[cfg(windows)]
+                {
+                    // A new monitor DPI: the view learns the scale and the window takes the
+                    // size the view has then (unless the view resized itself already).
+                    let state = Rc::downgrade(&state);
+                    window.set_on_scale(Some(Box::new(move |scale: f64| {
+                        let Some(state) = state.upgrade() else { return };
+                        let Some(view) = vst3::ComRef::from_raw(state.view.get()) else { return };
+                        set_scale(&view, scale);
+                        let mut rect = ViewRect { left: 0, top: 0, right: 0, bottom: 0 };
+                        if view.getSize(&mut rect) == kResultOk && rect.right > rect.left && rect.bottom > rect.top {
+                            let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+                            if let Some(window) = state.window.borrow().as_ref() {
+                                window.set_content_size(width as f64, height as f64);
+                            }
+                            view.onSize(&mut rect);
+                            state.handle.notify(Notification::EditorResized { width: width as u32, height: height as u32 });
+                        }
+                    })));
+                }
             }
             let info = EditorInfo { width: width.max(0) as u32, height: height.max(0) as u32, resizable, window_id };
             Ok((Editor { view, _frame: frame, state }, info))
@@ -186,6 +231,8 @@ mod mac {
             let window = self.state.window.borrow_mut().take();
             if let Some(window) = &window {
                 window.set_resizable(false, None);
+                #[cfg(windows)]
+                window.set_on_scale(None);
             }
             self.state.view.set(std::ptr::null_mut());
             // SAFETY: main thread; the view is attached (or its window was closed by the user).
@@ -218,26 +265,26 @@ mod mac {
         /// A picture of the editor made by this process (`Plugin::editor_snapshot`).
         pub fn snapshot(&self, mode: u32) -> Result<(Vec<u8>, u32, u32, String), PluginError> {
             let number = self.state.window.borrow().as_ref().map(|window| window.window_number()).ok_or(PluginError::Unsupported)?;
-            let picture = crate::macos::editor_window::snapshot(number, mode).map_err(PluginError::Failed)?;
+            let picture = native_window::snapshot(number, mode).map_err(PluginError::Failed)?;
             Ok((picture.png, picture.width, picture.height, picture.method.to_string()))
         }
 
         /// Mouse input for the editor (`Plugin::editor_mouse`).
         pub fn mouse(&self, points: &[(f64, f64)], count: u32) -> Result<(), PluginError> {
             let number = self.state.window.borrow().as_ref().map(|window| window.window_number()).ok_or(PluginError::Unsupported)?;
-            crate::macos::editor_window::mouse(number, points, count).map_err(PluginError::Failed)
+            native_window::mouse(number, points, count).map_err(PluginError::Failed)
         }
 
         pub fn idle(&mut self) {}
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub struct Editor {
     never: std::convert::Infallible,
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl Editor {
     /// No editor support on this platform yet.
     ///

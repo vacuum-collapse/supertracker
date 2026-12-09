@@ -228,6 +228,12 @@ impl Stream {
         Ok(())
     }
 
+    /// Drops the handle of the peer process (once it has ended: a handle would keep the
+    /// ended process's object alive). Sending handles fails afterwards.
+    pub fn forget_peer_process(&self) {
+        self.inner.peer.lock().unwrap().take();
+    }
+
     pub fn try_clone(&self) -> io::Result<Stream> {
         Ok(Stream { inner: self.inner.clone() })
     }

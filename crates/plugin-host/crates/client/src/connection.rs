@@ -91,6 +91,7 @@ impl Connection {
     pub fn fail_all(&self) {
         self.dead.store(true, Ordering::Release);
         self.pending.lock().unwrap().clear();
+        self.writer.lock().unwrap().forget_peer_process();
     }
 
     pub fn close(&self) {

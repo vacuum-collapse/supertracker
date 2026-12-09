@@ -159,6 +159,10 @@ struct Instance {
     reported_latency: AtomicU32,
     editor_state: AtomicU32,
     editor_title_len: AtomicU32,
+    /// Windows, embedded editor: the child window (0: none) and the scale given by the host
+    /// (as f64 bits).
+    editor_window: std::sync::atomic::AtomicUsize,
+    editor_scale: AtomicU64,
     main_calls: AtomicU32,
     /// The sine's note port takes MIDI besides CLAP note events.
     midi_dialect: bool,
@@ -807,9 +811,18 @@ unsafe extern "C" fn latency_get(plugin: *const clap_plugin) -> u32 {
 
 static LATENCY: clap_plugin_latency = clap_plugin_latency { get: Some(latency_get) };
 
-// A "floating" editor without a window: enough to verify the host's call sequence.
-unsafe extern "C" fn gui_is_api_supported(_plugin: *const clap_plugin, _api: *const c_char, is_floating: bool) -> bool {
-    is_floating
+// A "floating" editor without a window: enough to verify the host's call sequence. On Windows,
+// with `STPC_CLAP_TEST_EMBEDDED` in the environment, also an embedded `win32` editor: a child
+// window of the host's window, painted in two colours, 320 x 200 pixels times the scale.
+fn embedded_offered(api: *const c_char) -> bool {
+    cfg!(windows)
+        && std::env::var_os("STPC_CLAP_TEST_EMBEDDED").is_some()
+        && !api.is_null()
+        // SAFETY: the host passes a NUL-terminated API name.
+        && unsafe { CStr::from_ptr(api) } == CLAP_WINDOW_API_WIN32
+}
+unsafe extern "C" fn gui_is_api_supported(_plugin: *const clap_plugin, api: *const c_char, is_floating: bool) -> bool {
+    is_floating || embedded_offered(api)
 }
 unsafe extern "C" fn gui_get_preferred_api(
     _plugin: *const clap_plugin,
@@ -819,22 +832,29 @@ unsafe extern "C" fn gui_get_preferred_api(
     *is_floating = true;
     false
 }
-unsafe extern "C" fn gui_create(plugin: *const clap_plugin, _api: *const c_char, is_floating: bool) -> bool {
-    if !is_floating {
+unsafe extern "C" fn gui_create(plugin: *const clap_plugin, api: *const c_char, is_floating: bool) -> bool {
+    if !is_floating && !embedded_offered(api) {
         return false;
     }
     this(plugin).editor_state.store(1, Ordering::Relaxed);
     true
 }
 unsafe extern "C" fn gui_destroy(plugin: *const clap_plugin) {
+    #[cfg(windows)]
+    embedded::destroy(this(plugin));
     this(plugin).editor_state.store(0, Ordering::Relaxed);
 }
-unsafe extern "C" fn gui_set_scale(_plugin: *const clap_plugin, _scale: f64) -> bool {
+unsafe extern "C" fn gui_set_scale(plugin: *const clap_plugin, scale: f64) -> bool {
+    if cfg!(windows) && scale > 0.0 {
+        this(plugin).editor_scale.store(scale.to_bits(), Ordering::Relaxed);
+        return true;
+    }
     false
 }
-unsafe extern "C" fn gui_get_size(_plugin: *const clap_plugin, width: *mut u32, height: *mut u32) -> bool {
-    *width = 320;
-    *height = 200;
+unsafe extern "C" fn gui_get_size(plugin: *const clap_plugin, width: *mut u32, height: *mut u32) -> bool {
+    let scale = f64::from_bits(this(plugin).editor_scale.load(Ordering::Relaxed));
+    *width = (320.0 * scale).round() as u32;
+    *height = (200.0 * scale).round() as u32;
     true
 }
 unsafe extern "C" fn gui_can_resize(_plugin: *const clap_plugin) -> bool {
@@ -849,7 +869,14 @@ unsafe extern "C" fn gui_adjust_size(_plugin: *const clap_plugin, _width: *mut u
 unsafe extern "C" fn gui_set_size(_plugin: *const clap_plugin, _width: u32, _height: u32) -> bool {
     false
 }
-unsafe extern "C" fn gui_set_parent(_plugin: *const clap_plugin, _window: *const clap_window) -> bool {
+unsafe extern "C" fn gui_set_parent(plugin: *const clap_plugin, window: *const clap_window) -> bool {
+    #[cfg(windows)]
+    if !window.is_null() && embedded_offered((*window).api) {
+        let (mut width, mut height) = (0, 0);
+        gui_get_size(plugin, &mut width, &mut height);
+        return embedded::attach(this(plugin), (*window).specific.win32, width as i32, height as i32);
+    }
+    let _ = (plugin, window);
     false
 }
 unsafe extern "C" fn gui_set_transient(_plugin: *const clap_plugin, _window: *const clap_window) -> bool {
@@ -865,6 +892,79 @@ unsafe extern "C" fn gui_show(plugin: *const clap_plugin) -> bool {
 unsafe extern "C" fn gui_hide(plugin: *const clap_plugin) -> bool {
     this(plugin).editor_state.store(1, Ordering::Relaxed);
     true
+}
+
+#[cfg(windows)]
+mod embedded {
+    use super::*;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HDC, PAINTSTRUCT};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    unsafe fn draw(hwnd: HWND, dc: HDC) {
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetClientRect(hwnd, &mut rect);
+        let green = CreateSolidBrush(0x0040_A040);
+        FillRect(dc, &rect, green);
+        DeleteObject(green);
+        let black = CreateSolidBrush(0);
+        let bar = RECT { left: rect.right / 2, top: rect.bottom / 3, right: rect.right * 7 / 8, bottom: rect.bottom * 2 / 3 };
+        FillRect(dc, &bar, black);
+        DeleteObject(black);
+    }
+
+    unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        match message {
+            WM_PAINT => {
+                let mut paint: PAINTSTRUCT = std::mem::zeroed();
+                let dc = BeginPaint(hwnd, &mut paint);
+                draw(hwnd, dc);
+                EndPaint(hwnd, &paint);
+                0
+            }
+            WM_PRINTCLIENT => {
+                draw(hwnd, wparam as HDC);
+                0
+            }
+            _ => DefWindowProcW(hwnd, message, wparam, lparam),
+        }
+    }
+
+    pub unsafe fn attach(instance: &Instance, parent: *mut c_void, width: i32, height: i32) -> bool {
+        destroy(instance);
+        let class: Vec<u16> = "STPCTestClapEditor\0".encode_utf16().collect();
+        let module = GetModuleHandleW(std::ptr::null());
+        let mut info: WNDCLASSEXW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
+        info.lpfnWndProc = Some(window_proc);
+        info.hInstance = module;
+        info.lpszClassName = class.as_ptr();
+        RegisterClassExW(&info); // fails harmlessly once registered
+        let hwnd = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            std::ptr::null(),
+            WS_CHILD | WS_VISIBLE,
+            0,
+            0,
+            width,
+            height,
+            parent as HWND,
+            std::ptr::null_mut(),
+            module,
+            std::ptr::null(),
+        );
+        instance.editor_window.store(hwnd as usize, Ordering::Relaxed);
+        !hwnd.is_null()
+    }
+
+    pub unsafe fn destroy(instance: &Instance) {
+        let hwnd = instance.editor_window.swap(0, Ordering::Relaxed);
+        if hwnd != 0 {
+            DestroyWindow(hwnd as HWND);
+        }
+    }
 }
 
 static GUI: clap_plugin_gui = clap_plugin_gui {
@@ -962,6 +1062,8 @@ unsafe extern "C" fn factory_create(
         latency: AtomicU32::new(0),
         reported_latency: AtomicU32::new(0),
         editor_state: AtomicU32::new(0),
+        editor_window: std::sync::atomic::AtomicUsize::new(0),
+        editor_scale: AtomicU64::new(1.0f64.to_bits()),
         editor_title_len: AtomicU32::new(0),
         main_calls: AtomicU32::new(0),
         midi_dialect: id != NOTE_SINE_ID.as_bytes(),

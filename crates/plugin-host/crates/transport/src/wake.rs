@@ -370,6 +370,12 @@ impl Waiter {
         }
     }
 
+    /// A notifier that wakes this waiter from within this process. Unix: none is needed (an
+    /// address wait is woken through the word; a pipe reports the closed end by itself).
+    pub fn local_notifier(&self) -> Option<Notifier> {
+        None
+    }
+
     /// Sleeps while `*word == expected`, at most `timeout_ns` (None: until woken).
     /// May return [`WaitOutcome::Woken`] spuriously: callers loop on the word.
     pub fn wait(&self, word: &AtomicU32, expected: u32, timeout_ns: Option<u64>) -> WaitOutcome {

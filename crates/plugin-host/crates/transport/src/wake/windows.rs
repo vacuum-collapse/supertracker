@@ -7,9 +7,12 @@
 //!
 //! Waits with a timeout also wait for a high-resolution waitable timer: a plain
 //! `WaitForSingleObject` timeout counts in scheduler ticks (15.6 ms unless some process has
-//! raised the timer resolution), far coarser than an audio block. A waiter can also watch the
-//! peer process ([`Waiter::watch_process`]): its handle is signalled when the process ends,
-//! which is reported as [`WaitOutcome::PeerGone`], as a pipe's hang-up is on Unix.
+//! raised the timer resolution), far coarser than an audio block.
+//!
+//! An event does not tell that the other process has ended, as a pipe's hang-up does. The host
+//! learns it from the control socket instead, and wakes its own waiter through a second
+//! handle to the event ([`Waiter::local_notifier`]); no handle to the peer process is kept,
+//! so nothing holds on to a process that has ended.
 
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -96,8 +99,6 @@ struct Objects {
     /// High-resolution waitable timer for timeouts; None if it could not be created (then
     /// the wait's own millisecond timeout is used).
     timer: Option<OwnedHandle>,
-    /// The peer process, if watched: its end is [`WaitOutcome::PeerGone`].
-    process: Option<OwnedHandle>,
 }
 
 /// The sleeping side of one direction of the handshake. `wait` is real-time safe apart from
@@ -131,15 +132,31 @@ impl Waiter {
                 timer
             }
         };
-        Waiter { objects: Some(Objects { event, timer: owned(timer).ok(), process: None }) }
+        Waiter { objects: Some(Objects { event, timer: owned(timer).ok() }) }
     }
 
-    /// Also wakes up, with [`WaitOutcome::PeerGone`], when `process` (a handle with
-    /// `SYNCHRONIZE` access) ends. Windows only.
-    pub fn watch_process(&mut self, process: OwnedHandle) {
-        if let Some(objects) = &mut self.objects {
-            objects.process = Some(process);
+    /// A notifier that wakes this waiter from within this process (a second handle to its
+    /// event): the host uses it to release its audio thread when it learns that the container
+    /// has ended. None in address mode.
+    pub fn local_notifier(&self) -> Option<Notifier> {
+        let objects = self.objects.as_ref()?;
+        let mut copy: HANDLE = std::ptr::null_mut();
+        // SAFETY: duplicating our own event handle within this process.
+        let ok = unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                objects.event.as_raw_handle(),
+                GetCurrentProcess(),
+                &mut copy,
+                0,
+                FALSE,
+                DUPLICATE_SAME_ACCESS,
+            )
+        };
+        if ok == 0 {
+            return None;
         }
+        owned(copy).ok().map(Notifier::pipe)
     }
 
     pub fn mode(&self) -> WakeMode {
@@ -160,15 +177,9 @@ impl Waiter {
         if word.load(Ordering::SeqCst) != expected {
             return WaitOutcome::Woken;
         }
-        let mut handles: [HANDLE; 3] = [objects.event.as_raw_handle(), std::ptr::null_mut(), std::ptr::null_mut()];
+        let mut handles: [HANDLE; 2] = [objects.event.as_raw_handle(), std::ptr::null_mut()];
         let mut count = 1usize;
-        let mut process_index = usize::MAX;
         let mut timer_index = usize::MAX;
-        if let Some(process) = &objects.process {
-            process_index = count;
-            handles[count] = process.as_raw_handle();
-            count += 1;
-        }
         let mut wait_ms = INFINITE;
         if let Some(ns) = timeout_ns {
             match &objects.timer {
@@ -197,8 +208,6 @@ impl Waiter {
         let index = rc.wrapping_sub(WAIT_OBJECT_0) as usize;
         if index == timer_index {
             WaitOutcome::TimedOut
-        } else if index == process_index {
-            WaitOutcome::PeerGone
         } else {
             WaitOutcome::Woken // the event, or a failed wait: the caller re-checks the word
         }
@@ -213,7 +222,7 @@ mod tests {
     #[test]
     fn event_wait_times_out_wakes_and_reports_ended_process() {
         let (wait_end, wake_end) = pipe_pair().unwrap();
-        let mut waiter = Waiter::pipe(wait_end);
+        let waiter = Waiter::pipe(wait_end);
         let notifier = Notifier::pipe(wake_end);
         let word = AtomicU32::new(1);
         // A 2 ms timeout ends near 2 ms, not at the next 15.6 ms tick.
@@ -247,28 +256,11 @@ mod tests {
         }
         assert!(start.elapsed() < Duration::from_secs(2));
         waker.join().unwrap();
-        // A watched process that ends.
-        let mut child = std::process::Command::new("cmd.exe")
-            .args(["/C", "exit 0"])
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        let mut process: HANDLE = std::ptr::null_mut();
-        // SAFETY: duplicating the child's handle into this process.
-        let ok = unsafe {
-            DuplicateHandle(
-                GetCurrentProcess(),
-                child.as_raw_handle(),
-                GetCurrentProcess(),
-                &mut process,
-                0,
-                FALSE,
-                DUPLICATE_SAME_ACCESS,
-            )
-        };
-        assert_ne!(ok, 0);
-        waiter.watch_process(owned(process).unwrap());
-        child.wait().unwrap();
-        assert_eq!(waiter.wait(&word, 2, Some(5_000_000_000)), WaitOutcome::PeerGone);
+        // The local notifier wakes the same waiter.
+        let local = waiter.local_notifier().unwrap();
+        word.store(3, Ordering::SeqCst);
+        local.notify(&word);
+        assert_eq!(waiter.wait(&word, 3, Some(1_000_000_000)), WaitOutcome::Woken);
+        assert_eq!(waiter.wait(&word, 3, Some(5_000_000)), WaitOutcome::TimedOut);
     }
 }

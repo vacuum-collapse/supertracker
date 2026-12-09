@@ -507,7 +507,7 @@ mod imp {
             if !entry.is_null() {
                 let entry: unsafe extern "system" fn() -> bool = std::mem::transmute(entry);
                 if !entry() {
-                    return Err(format!("InitDll of {} failed", binary.display()));
+                    return Err(format!("the module entry (InitDll) of {} failed", binary.display()));
                 }
                 library.entered = true;
             }
