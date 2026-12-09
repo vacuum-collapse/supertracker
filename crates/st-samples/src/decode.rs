@@ -86,6 +86,10 @@ impl AudioFileReader {
     pub fn open(path: &Path) -> Result<Self> {
         let shown = path.to_string_lossy();
         let name = file_name(&shown).to_string();
+        // A folder is not audio. Windows refuses to open one as a file at all, so ask first.
+        if path.is_dir() {
+            return Err(unsupported(&name));
+        }
         let file = File::open(path).map_err(|error| match error.kind() {
             std::io::ErrorKind::NotFound => {
                 SampleError::NotFound(format!("Sample file not found: {name}. Use Relink missing project media to locate it."))

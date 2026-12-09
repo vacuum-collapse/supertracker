@@ -4,11 +4,11 @@ SuperTracker is a tracker DAW. You write patterns in a tracker grid from the key
 
 ![A song in the Pattern view](docs/images/pattern.png)
 
-⬇ **[Download](https://github.com/vacuum-collapse/supertracker/releases/latest)** (Mac, Linux)  ·  ▶ **[Watch it play a song (2 min)](https://youtu.be/9Vr-TFZn0m0)**  ·  🎛 **[Polyend Tracker firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware)**
+⬇ **[Download](https://github.com/vacuum-collapse/supertracker/releases/latest)** (Mac, Linux, Windows)  ·  ▶ **[Watch it play a song (2 min)](https://youtu.be/9Vr-TFZn0m0)**  ·  🎛 **[Polyend Tracker firmware](https://github.com/vacuum-collapse/supertracker-polyend-firmware)**
 
 ## What it does
 
-You enter notes, chords and scales from the computer keyboard. Steps can have effects such as probability, ratchet, glide and parameter locks. Almost everything has a key. `Cmd+K` finds any command and `?` lists the keys.
+You enter notes, chords and scales from the computer keyboard. Steps can have effects such as probability, ratchet, glide and parameter locks. Almost everything has a key. `Cmd+K` (`Ctrl+K` on Linux and Windows) finds any command and `?` lists the keys.
 
 It loads your VST3, Audio Unit and CLAP instruments and effects. Each plug-in runs in its own process, so one that crashes does not take the song down. There is also a built-in sampler (one-shots, loops, slices, wavetable, granular), a synth and six basic effects.
 
@@ -32,7 +32,7 @@ SuperTracker has an MCP server, so an AI client such as Claude or Codex can read
 
 You can put live line inputs on tracks, play external MIDI synths with MIDI clock, and record audio into the song.
 
-It runs on Mac and Linux. Windows is not supported.
+It runs on Mac, Linux and Windows.
 
 ## Get it
 
@@ -40,7 +40,7 @@ Downloads are on the [Releases](https://github.com/vacuum-collapse/supertracker/
 
 - **macOS 14 or later (Apple Silicon).** The app is not signed with an Apple developer certificate, so macOS refuses to open it the first time. Unzip it, move `SuperTracker.app` to Applications, then right-click the app and choose **Open** (or allow it under System Settings → Privacy & Security). If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/SuperTracker.app` once in Terminal.
 - **Linux (x86_64).** Unpack the archive and run `supertracker`. This build has had much less testing than the Mac one, so tell us what you find.
-- **Windows** is not supported. The plug-in host talks to its container process over Unix sockets, and there is no Windows version of that yet.
+- **Windows 10 or 11 (x86_64).** Unpack the zip and run `supertracker.exe` (nothing else to install: the Visual C++ runtime is built in). The window needs the Microsoft Edge WebView2 Runtime: Windows 11 has it, and on Windows 10 SuperTracker tells you where to get it if it is missing. The build is not signed, so SmartScreen may ask once whether to run it. In cmd, PowerShell and scripts use `supertracker` (that is `supertracker.com`, the console companion: it waits and passes on output and exit codes) for the command-line modes such as `--ctl` and `--version`. To open `.supertracker` files by double-clicking them, run `supertracker --register-file-type` once (for your user; `--unregister-file-type` undoes it). Every change is built and tested by the automated tests on a Windows machine, but nobody has used the Windows app by hand yet, so tell us what you find.
 
 ## First sound
 
@@ -62,7 +62,7 @@ Version 0.2 has a new host written in Rust. It replaced the Swift application an
 
 - **macOS (Apple Silicon).** The app has been developed on macOS, so it is most likely to work well there. Intel Macs are untested.
 - **Linux (x86-64).** The app has been designed with Linux in mind, but it has not been tested thoroughly on Linux yet. It should work; tell us if something does not. The automated tests do run on Linux (engine, mixer, plug-in containers, files, library, and the interface against the real host).
-- **Windows** is not supported.
+- **Windows (x86-64).** The automated tests run on a Windows machine (engine, mixer, plug-in containers, files, library, AI control, the Polyend Tracker link, and the interface against the real host). The app itself has not been used by hand on Windows yet: the window, sound from a real device, MIDI devices and a real Tracker have not been tried there.
 - Projects and kits saved by 0.1 or by earlier builds of 0.2 do not open. There is one project format and no migration.
 - The app is built locally and ad-hoc signed. There is no notarized download.
 
@@ -86,11 +86,11 @@ The Tracker needs the SuperTracker controller firmware, which is a separate proj
 
 ## Build
 
-You need [Rust](https://rustup.rs) 1.92 or newer, because the locked dependencies do (`rfd` 0.18 sets the floor, and `rust-version` in `Cargo.toml` says the same). On macOS you also need Apple's command-line tools (`xcode-select --install`). On Linux you need the packages `libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config`.
+You need [Rust](https://rustup.rs) 1.92 or newer, because the locked dependencies do (`rfd` 0.18 sets the floor, and `rust-version` in `Cargo.toml` says the same). On macOS you also need Apple's command-line tools (`xcode-select --install`). On Linux you need the packages `libgtk-3-dev libwebkit2gtk-4.1-dev libasound2-dev pkg-config`. On Windows you need the Visual Studio Build Tools with "Desktop development with C++" (the MSVC toolchain Rust uses), and [Git for Windows](https://gitforwindows.org), whose Git Bash runs the scripts below.
 
 ```sh
 git clone https://github.com/vacuum-collapse/supertracker.git && cd supertracker
-./scripts/build.sh            # macOS: build/SuperTracker.app    Linux: build/supertracker/
+./scripts/build.sh            # macOS: build/SuperTracker.app    Linux, Windows: build/supertracker/
 ./scripts/run.sh              # debug build, run from the repository
 ./scripts/run.sh --serve      # no window: prints a local URL to open in a browser
 ./scripts/test.sh             # Rust tests, interface tests, browser test (details: docs/TESTING.md)

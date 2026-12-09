@@ -60,7 +60,8 @@
                 ['Next control in section', 'Tab'], ['Close / stop / panic', 'Escape'],
                 ['Find in current view · instrument control', '⌘F'],
                 ['Context menu for focused item', '⇧F10 / Menu key'], ['Audio & MIDI settings', '⌘,'],
-                ['Full screen', '⌃⌘F']]],
+                // macOS's own window command; elsewhere ⌃⌘F would read as Ctrl+F, which is Find.
+                ...(['windows', 'linux'].includes(window.STUtil?.platform?.()) ? [] : [['Full screen', '⌃⌘F']])]],
         ['Blocks · keyboard navigation',
             [['Move to the block left / right / above / below · anywhere', '⌥⌘← / ⌥⌘→ / ⌥⌘↑ / ⌥⌘↓'],
                 ['Same, on Pattern, Instrument, Mixer, Browser, Song, Recording, Automation and Settings', '⌥← → ↑ ↓'],

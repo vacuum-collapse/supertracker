@@ -4,7 +4,8 @@
 #   scripts/build.sh debug      debug build
 # macOS: build/SuperTracker.app (ad-hoc signed; the plug-in container is its helper application in
 # Contents/Helpers). Elsewhere: build/supertracker/ with the executable, the plug-in container and the
-# interface folder side by side.
+# interface folder side by side (on Windows, under Git Bash: supertracker.exe and
+# supertracker-plugin-container.exe).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIGURATION="${1:-release}"
@@ -19,6 +20,8 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 TARGET="${CARGO_TARGET_DIR:-$PWD/target}"
+# Executables end in .exe on Windows (Git Bash, MSYS2 or Cygwin).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe ;; *) EXE= ;; esac
 # The host, then the plug-in container (its own workspace), into one target folder. --locked: the
 # build uses exactly the versions in the two Cargo.lock files (it fails instead of updating them).
 cargo build --locked ${FLAG[@]+"${FLAG[@]}"} -p st-app
@@ -45,7 +48,9 @@ if [[ "$(uname)" == Darwin ]]; then
 else
   DIR="$PWD/build/supertracker"
   mkdir -p "$DIR"
-  cp "$OUT/supertracker" "$OUT/supertracker-plugin-container" LICENSE NOTICE.md "$DIR/"
+  cp "$OUT/supertracker$EXE" "$OUT/supertracker-plugin-container$EXE" LICENSE NOTICE.md "$DIR/"
+  # Windows: the console companion for shells and scripts (src/console.rs); "supertracker" finds it first.
+  if [[ -n "$EXE" ]]; then cp "$OUT/supertracker-console.exe" "$DIR/supertracker.com"; fi
   rm -rf "$DIR/ui" && cp -R ui "$DIR/ui"
   echo "Built $DIR"
 fi

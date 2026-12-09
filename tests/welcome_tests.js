@@ -46,7 +46,7 @@ function harness({ settings = {}, native = true } = {}) {
   const ui = context.window.STWelcome;
   const get = id => { const node = nodes.get(id); assert(node, `Missing #${id}`); return node; };
   const sets = () => calls.filter(call => call.command === 'settings.set').map(call => call.payload);
-  return { ui, store, calls, toasts, actions, modals, state, get, has: id => nodes.has(id), sets };
+  return { ui, store, calls, toasts, actions, modals, state, get, has: id => nodes.has(id), sets, util: context.window.STUtil };
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -100,6 +100,37 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
     // The next launch reads them back.
     const next = harness({ settings: h.store }); await next.ui.start({}); assert.equal(next.ui.recent.length, 10);
     console.log('PASS recent projects are remembered per profile, newest first, and open from the list');
+  }
+  {
+    // A Windows host: drive-letter and share paths are recent projects too, kept in their plain form.
+    const h = harness();
+    await h.ui.start({});
+    const stutil = h.util;
+    stutil.setPlatform('windows');
+    h.ui.rememberProject('C:\\Music\\Song.supertracker'); h.ui.rememberProject('\\\\?\\D:\\Music\\Other.supertracker'); h.ui.rememberProject('Music\\x.supertracker');
+    assert.deepEqual([...h.ui.recent], ['D:\\Music\\Other.supertracker', 'C:\\Music\\Song.supertracker']);
+    const next = harness({ settings: h.store }); next.util.setPlatform('windows'); await next.ui.start({}); assert.equal(next.ui.recent.length, 2, 'read back on the next launch');
+    // One file, many spellings: one entry, with backslashes.
+    h.ui.rememberProject('c:/music/song.SUPERTRACKER'); h.ui.rememberProject('C:/Music/Song.supertracker');
+    assert.deepEqual([...h.ui.recent], ['C:\\Music\\Song.supertracker', 'D:\\Music\\Other.supertracker']);
+    const messy = harness({ settings: { recentProjects: ['C:/A/x.supertracker', 'c:\\a\\X.supertracker', '\\\\?\\C:\\A\\x.supertracker', 'D:/B/y.supertracker'] } });
+    messy.util.setPlatform('windows'); await messy.ui.start({});
+    assert.deepEqual([...messy.ui.recent], ['C:\\A\\x.supertracker', 'D:\\B\\y.supertracker'], 'a stored list is cleaned when it is read');
+    stutil.setPlatform(null);
+    console.log('PASS a Windows host remembers its drive-letter project paths, in their plain form');
+  }
+  {
+    // The panel is for the empty session: an edit, a replaced session or a project opened from a file closes it.
+    for (const change of ['edit', 'replace', 'open']) {
+      const h = harness({ settings: { welcome: 'pending' } }); await h.ui.start({}); assert(h.has('welcome-panel'));
+      h.state.undo = h.state.undo || [];
+      h.ui.sessionChanged(h.state.project); assert(h.has('welcome-panel'), 'the same untouched session keeps it');
+      if (change === 'edit') { h.state.undo.push({}); h.ui.sessionChanged(h.state.project); }
+      if (change === 'replace') h.ui.sessionChanged({ instruments: [] });
+      if (change === 'open') h.ui.rememberProject('/songs/opened.supertracker');
+      assert(!h.has('welcome-panel'), change); assert.equal(h.store.welcome, 'done');
+    }
+    console.log('PASS the welcome panel goes once its empty session is edited, replaced or opened from a file');
   }
   {
     const h = harness(); await h.ui.start({ recoveredAfterUnexpectedQuit: true, path: '/songs/night.supertracker' });

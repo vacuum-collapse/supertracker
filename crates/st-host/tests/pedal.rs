@@ -652,7 +652,13 @@ fn a_publication_leaves_the_pedal_alone_and_a_replaced_or_restored_instrument_ge
     let manager = fixture.services.audio.as_ref().unwrap().engine().plugins().expect("plug-in hosting").clone();
     let instrument = manager.all().into_iter().find(|hosted| hosted.instrument && hosted.identity.format == "clap").expect("the CLAP instrument's instance");
     let pid = manager.container_pid(&instrument);
-    assert!(std::process::Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());
+    // Killed outright: SIGKILL on Unix, TerminateProcess (taskkill /F) on Windows.
+    let killed = if cfg!(windows) {
+        std::process::Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).stdout(std::process::Stdio::null()).status()
+    } else {
+        std::process::Command::new("kill").args(["-9", &pid.to_string()]).status()
+    };
+    assert!(killed.unwrap().success());
     let lost = fixture.host.wait_for_event("plugin.error", Duration::from_secs(20)).expect("the loss is announced");
     assert_eq!(lost["lost"], true, "{lost}");
     let retried = fixture.host.reply_within(fixture.host.send("plugins.recovery.retry", json!({})), Duration::from_secs(120)).expect("the plug-ins are restored");

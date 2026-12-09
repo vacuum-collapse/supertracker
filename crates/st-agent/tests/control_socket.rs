@@ -1,13 +1,11 @@
 //! The control socket from both ends: the client against a minimal stand-in for the application,
-//! and the real server against a scripted page.
-#![cfg(unix)]
+//! and the real server against a scripted page. The raw connections go through
+//! `st_agent::transport`, so the same tests run over the Unix socket and the Windows named pipe.
 
 mod common;
 
 use std::io::{Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -17,7 +15,42 @@ use common::{wait_for, FakePage, TempDir};
 use serde_json::{json, Map, Value};
 use st_agent::framing::{self, LineBuffer};
 use st_agent::mcp::{catalogue, McpServer};
+use st_agent::transport::{self, Channel, Listener};
 use st_agent::{ControlClient, ControlError, ControlServer, Page};
+
+/// A raw connection to the control endpoint, readable and writable like a stream.
+#[derive(Clone)]
+struct Stream(Arc<dyn Channel>);
+
+impl Stream {
+    fn connect(path: &Path) -> std::io::Result<Stream> {
+        transport::connect(path).map(Stream).map_err(|error| std::io::Error::other(error.to_string()))
+    }
+
+    fn set_read_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        self.0.set_read_timeout(timeout)
+    }
+
+    fn shutdown(&self) {
+        self.0.close();
+    }
+}
+
+impl Read for Stream {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.write_all(bytes).map(|()| bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 fn object(value: Value) -> Map<String, Value> {
     match value {
@@ -28,33 +61,31 @@ fn object(value: Value) -> Map<String, Value> {
 
 /// A minimal stand-in for the application's listener: answers each request line on a thread.
 struct FakeApp {
-    path: PathBuf,
+    listener: Arc<dyn Listener>,
     stop: Arc<AtomicBool>,
-    streams: Arc<Mutex<Vec<UnixStream>>>,
+    streams: Arc<Mutex<Vec<Stream>>>,
 }
 
 impl FakeApp {
     fn start(path: &Path) -> Self {
-        let _ = std::fs::remove_file(path);
-        let listener = UnixListener::bind(path).expect("bind the fake application");
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let listener = transport::listen(path).expect("listen as the fake application");
         let stop = Arc::new(AtomicBool::new(false));
         let streams = Arc::new(Mutex::new(Vec::new()));
-        let (flag, kept) = (stop.clone(), streams.clone());
+        let (flag, kept, accepting) = (stop.clone(), streams.clone(), listener.clone());
         thread::spawn(move || {
-            for stream in listener.incoming() {
+            while let Ok(Some(channel)) = accepting.accept() {
                 if flag.load(Ordering::SeqCst) {
                     return;
                 }
-                let Ok(stream) = stream else { return };
-                kept.lock().unwrap().push(stream.try_clone().unwrap());
+                let stream = Stream(channel);
+                kept.lock().unwrap().push(stream.clone());
                 thread::spawn(move || FakeApp::serve(stream));
             }
         });
-        FakeApp { path: path.to_path_buf(), stop, streams }
+        FakeApp { listener, stop, streams }
     }
 
-    fn serve(mut stream: UnixStream) {
+    fn serve(mut stream: Stream) {
         let mut buffer = LineBuffer::default();
         let mut chunk = [0u8; 4096];
         loop {
@@ -85,10 +116,9 @@ impl FakeApp {
     fn stop(self) {
         self.stop.store(true, Ordering::SeqCst);
         for stream in self.streams.lock().unwrap().drain(..) {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
+            stream.shutdown();
         }
-        let _ = UnixStream::connect(&self.path); // wakes the accept loop
-        let _ = std::fs::remove_file(&self.path);
+        self.listener.close();
     }
 }
 
@@ -141,8 +171,8 @@ fn client_round_trip_reconnect_and_offline_message() {
 fn a_client_gives_up_when_the_application_does_not_answer() {
     let folder = TempDir::new("timeout");
     let path = folder.socket();
-    let listener = UnixListener::bind(&path).unwrap();
-    let held = thread::spawn(move || listener.accept().map(|(stream, _)| stream));
+    let listener = transport::listen(&path).unwrap();
+    let held = thread::spawn(move || listener.accept().map(|stream| (stream, listener)));
     let mut client = ControlClient::new(&path);
     let started = Instant::now();
     let outcome = client.call_within("summary", Map::new(), Duration::from_millis(150));
@@ -158,12 +188,12 @@ fn started(page: &Arc<FakePage>, folder: &TempDir) -> ControlServer {
     server
 }
 
-fn request(stream: &mut UnixStream, message: Value) -> Value {
+fn request(stream: &mut Stream, message: Value) -> Value {
     stream.write_all(&framing::encode(&message)).unwrap();
     read_message(stream).expect("an answer")
 }
 
-fn read_message(stream: &mut UnixStream) -> Option<Value> {
+fn read_message(stream: &mut Stream) -> Option<Value> {
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
     loop {
@@ -180,7 +210,11 @@ fn the_server_runs_requests_through_the_page() {
     let folder = TempDir::new("server");
     let page = FakePage::new();
     let server = started(&page, &folder);
-    assert_eq!(std::fs::metadata(folder.socket()).unwrap().permissions().mode() & 0o777, 0o600, "the socket is user-only");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(folder.socket()).unwrap().permissions().mode() & 0o777, 0o600, "the socket is user-only");
+    }
     assert!(server.state().listening);
 
     let mut client = ControlClient::new(folder.socket());
@@ -226,7 +260,7 @@ fn the_server_runs_requests_through_the_page() {
     *page.connected.lock().unwrap() = true;
 
     // Malformed requests are answered, never executed.
-    let mut raw = UnixStream::connect(folder.socket()).unwrap();
+    let mut raw = Stream::connect(&folder.socket()).unwrap();
     let before = page.methods().len();
     assert_eq!(request(&mut raw, json!({"jsonrpc": "2.0", "id": 1}))["error"]["message"], "Missing method.");
     assert_eq!(request(&mut raw, json!({"jsonrpc": "2.0", "id": 2, "method": "undo", "params": []}))["error"]["message"], "params must be a JSON object when provided.");
@@ -259,9 +293,13 @@ fn a_second_application_does_not_take_over_a_live_socket_but_replaces_a_stale_on
     assert!(ControlClient::new(folder.socket()).call("echo", Map::new()).is_ok(), "the first application keeps its socket");
     first.stop();
 
-    // A socket file nobody listens on (a crashed application) is replaced.
-    drop(UnixListener::bind(folder.socket()).unwrap());
-    assert!(folder.socket().exists());
+    // A socket file nobody listens on (a crashed application) is replaced. (A Windows pipe goes
+    // away with its application, so there is nothing stale there.)
+    #[cfg(unix)]
+    {
+        drop(std::os::unix::net::UnixListener::bind(folder.socket()).unwrap());
+        assert!(folder.socket().exists());
+    }
     assert_eq!(second.start(), Ok(()));
     assert_eq!(second.state().error, None);
     assert!(ControlClient::new(folder.socket()).call("echo", Map::new()).is_ok());
@@ -273,8 +311,8 @@ fn turning_ai_control_off_closes_every_connection_at_once() {
     let folder = TempDir::new("off");
     let page = FakePage::new();
     let server = started(&page, &folder);
-    let mut idle = UnixStream::connect(folder.socket()).unwrap();
-    let mut busy = UnixStream::connect(folder.socket()).unwrap();
+    let mut idle = Stream::connect(&folder.socket()).unwrap();
+    let mut busy = Stream::connect(&folder.socket()).unwrap();
     busy.write_all(b"{\"id\":1,\"method\":\"slow\"}\n").unwrap();
     page.wait_slow();
     wait_for("both clients", || server.state().clients == 2);
@@ -315,10 +353,10 @@ fn a_stalled_client_blocks_nothing() {
     let page = FakePage::new();
     let server = started(&page, &folder);
     for _ in 0..3 {
-        let mut stalled = UnixStream::connect(folder.socket()).unwrap();
+        let mut stalled = Stream::connect(&folder.socket()).unwrap();
         // Megabytes of answers the client never reads: the server's writer fills the socket and
         // waits, and then stops reading, so the requests are sent from a thread of their own.
-        let mut sender = stalled.try_clone().unwrap();
+        let mut sender = stalled.clone();
         thread::spawn(move || {
             let padding = "x".repeat(256 * 1024);
             for id in 0..16 {
@@ -362,7 +400,7 @@ fn an_oversized_request_closes_the_connection() {
     let folder = TempDir::new("big");
     let page = FakePage::new();
     let server = started(&page, &folder);
-    let mut stream = UnixStream::connect(folder.socket()).unwrap();
+    let mut stream = Stream::connect(&folder.socket()).unwrap();
     let chunk = vec![b'x'; 1 << 20];
     let mut sent = 0usize;
     // No line feed ever comes: the server gives up at the line limit instead of buffering on.
@@ -390,7 +428,7 @@ fn quitting_fences_requests_and_cancelling_does_not_revive_them() {
     let folder = TempDir::new("quit");
     let page = FakePage::new();
     let server = started(&page, &folder);
-    let mut stream = UnixStream::connect(folder.socket()).unwrap();
+    let mut stream = Stream::connect(&folder.socket()).unwrap();
     // One request runs; two more are already waiting behind it on the same connection.
     stream.write_all(b"{\"id\":1,\"method\":\"slow\"}\n{\"id\":2,\"method\":\"undo\"}\n{\"id\":3,\"method\":\"undo\"}\n").unwrap();
     page.wait_slow();
@@ -411,14 +449,27 @@ fn quitting_fences_requests_and_cancelling_does_not_revive_them() {
         assert_eq!(cancelled["error"]["message"], "The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.");
     }
     assert_eq!(page.methods(), ["slow"], "requests queued before or during the fence never ran");
+    // Looking at the app and answering its dialog (the quit question itself) pass the fence.
+    server.suspend_admission();
+    let answered: Value = serde_json::from_slice(&server.respond(b"{\"id\":20,\"method\":\"dialog\",\"params\":{\"press\":\"Discard\"}}")).unwrap();
+    assert_eq!(answered["result"]["method"], "dialog", "{answered}");
+    let looked: Value = serde_json::from_slice(&server.respond(b"{\"id\":21,\"method\":\"uiState\"}")).unwrap();
+    assert_eq!(looked["result"]["method"], "uiState", "{looked}");
+    let refused: Value = serde_json::from_slice(&server.respond(b"{\"id\":22,\"method\":\"undo\"}")).unwrap();
+    assert!(refused["error"]["message"].as_str().unwrap().contains("quitting"), "{refused}");
+    server.resume_admission();
+    assert_eq!(page.methods(), ["slow", "dialog", "uiState"]);
     assert_eq!(request(&mut stream, json!({"id": 4, "method": "undo"}))["result"]["method"], "undo", "new requests run again");
     server.stop();
 }
 
 /// The listener replaces a stale socket of this user and nothing else: a file, a folder or a
-/// link at the socket's path is left alone, when starting and when closing.
+/// link at the socket's path is left alone, when starting and when closing. Unix only: a Windows
+/// pipe is not a file at that path.
+#[cfg(unix)]
 #[test]
 fn the_listener_removes_only_its_own_socket() {
+    use std::os::unix::net::UnixListener;
     let folder = TempDir::new("socket-ownership");
     let path = folder.socket();
     let refused = |what: &str| match st_agent::transport::listen(&path) {

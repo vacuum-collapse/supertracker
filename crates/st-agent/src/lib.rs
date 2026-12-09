@@ -8,7 +8,8 @@
 //! ```
 //!
 //! - The **control socket** is a Unix domain socket only this user can open (mode 0600, and the
-//!   peer's user id is checked). Its protocol is one JSON-RPC 2.0 request per line; the methods are
+//!   peer's user id is checked); on Windows it is a local named pipe with a user-only security
+//!   descriptor, and the peer's process is checked to run as this user (`pipe.rs`). Its protocol is one JSON-RPC 2.0 request per line; the methods are
 //!   the page's agent API (`ui/agent-api.js`, `help` lists them) plus `app.ping` and
 //!   `app.screenshot`, which the host answers itself. The picture for `app.screenshot` comes from
 //!   the window layer through a [`ScreenshotProvider`] (see [`screenshot`]); a host without a
@@ -57,11 +58,9 @@
 //!
 //! # Platforms
 //!
-//! Unix domain sockets on macOS and Linux. On Windows the crate builds, and the socket functions
-//! fail with a message: a named pipe would implement [`transport::Channel`] and
-//! [`transport::Listener`] in `transport.rs`, and nothing else changes. The macOS code is
-//! type-checked from Linux (`cargo check -p st-agent --target aarch64-apple-darwin`) and has not
-//! run on a Mac yet.
+//! Unix domain sockets on macOS and Linux, a named pipe on Windows: both implement
+//! [`transport::Channel`] and [`transport::Listener`], and nothing above `transport.rs` differs.
+//! The integration tests run over whichever the platform has.
 
 #![warn(missing_docs)]
 

@@ -134,7 +134,7 @@ fn ambiguity_and_different_content() {
     assert!(row.ambiguous == Some(true) && row.resolution == Some(Resolution::Ambiguous), "duplicate content requires explicit disambiguation");
     assert_eq!(options.iter().filter(|candidate| candidate.verified).count(), 2, "both identical files stay visible");
     assert_eq!(options, reverse.missing[0].candidates.as_ref().unwrap(), "candidate order does not depend on the order of the chosen folders");
-    assert!(options.iter().find(|candidate| candidate.path.ends_with("AmbiguousWrong/Hit.wav")).unwrap().content_mismatch, "same name, different content is flagged");
+    assert!(options.iter().find(|candidate| Path::new(&candidate.path).ends_with("AmbiguousWrong/Hit.wav")).unwrap().content_mismatch, "same name, different content is flagged");
 
     let selection = Selection { id: row.id.clone(), from: row.path.clone(), to: text(&wrong), allow_different_content: false };
     let error = relink(&project, std::slice::from_ref(&selection)).unwrap_err().to_string();
@@ -169,7 +169,7 @@ fn portable_prefix_and_relative_paths() {
     let project = fixture(&relative, None, None);
     let inventory = inspect(&project, Some(&project_file), &Limits::default());
     assert_eq!(inventory.missing[0].expected_hash_prefix.as_deref(), Some(prefix.as_str()), "a collected name supplies its SHA-256 prefix");
-    assert!(inventory.missing[0].resolved_path.as_ref().unwrap().ends_with(&relative), "relative paths resolve beside the project");
+    assert!(Path::new(inventory.missing[0].resolved_path.as_ref().unwrap()).ends_with(&relative), "relative paths resolve beside the project");
     let report = search(&project, Some(&project_file), &[restored.parent().unwrap().to_path_buf()], &[], &Limits::default());
     let best = &report.missing[0].candidates.as_ref().unwrap()[0];
     assert!(best.matched == MatchKind::HashPrefix && best.verified, "the original unprefixed file name is found and verified by content");

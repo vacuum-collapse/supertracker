@@ -184,6 +184,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "vst3",
+ "windows-sys",
 ]
 
 [[package]]
@@ -191,6 +192,7 @@ name = "stpc-clap-test-plugin"
 version = "0.3.0"
 dependencies = [
  "clap-sys",
+ "windows-sys",
 ]
 
 [[package]]
@@ -199,6 +201,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "stpc-transport",
+ "windows-sys",
 ]
 
 [[package]]
@@ -222,6 +225,7 @@ dependencies = [
  "stpc-transport",
  "stpc-vst3-test-plugin",
  "vst3",
+ "windows-sys",
 ]
 
 [[package]]
@@ -230,6 +234,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "stpc-transport",
+ "windows-sys",
 ]
 
 [[package]]
@@ -237,6 +242,7 @@ name = "stpc-transport"
 version = "0.3.0"
 dependencies = [
  "libc",
+ "windows-sys",
 ]
 
 [[package]]
@@ -245,6 +251,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "vst3",
+ "windows-sys",
 ]
 
 [[package]]
@@ -254,4 +261,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e31e3fe7a6f028ded8c5a9984cf283319e6dc63572c9b71da1d4ee9d71d3b6bf"
 dependencies = [
  "com-scrape-types",
+]
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link",
 ]

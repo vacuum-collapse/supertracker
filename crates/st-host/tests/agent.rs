@@ -1,7 +1,6 @@
 //! The AI control area through the bridge: a control-socket client calls a method, the page
 //! (played by the test) gets the `agent.call` event and answers with `agent.reply`; the setting,
-//! the status events and the quit fence.
-#![cfg(unix)]
+//! the status events and the quit fence. On Windows the endpoint is a named pipe.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -69,7 +68,10 @@ fn a_client_reads_and_edits_through_the_page_and_the_setting_and_the_quit_fence_
     let support = folder.path().join("support");
     let fixture = start(&support);
     let host = &fixture.host;
+    #[cfg(unix)]
     assert_eq!(fixture.socket, support.join("control.sock"), "the socket lives in the support folder");
+    #[cfg(windows)]
+    assert!(fixture.socket.to_string_lossy().starts_with(r"\\.\pipe\SuperTracker-"), "a pipe named after the support folder: {}", fixture.socket.display());
 
     let ready = host.request("ready", json!({})).unwrap();
     for command in ["agent.status", "agent.configure", "agent.reply"] {

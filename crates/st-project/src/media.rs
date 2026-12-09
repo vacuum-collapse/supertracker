@@ -129,7 +129,28 @@ pub fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || Path::new(path).is_absolute()
 }
 
-/// Removes `.` and resolves `..` without touching the file system.
+/// A canonical path in the form people read and type: on Windows without the `\\?\` prefix that
+/// `std::fs::canonicalize` gives (`\\?\C:\Music` → `C:\Music`, `\\?\UNC\server\share` →
+/// `\\server\share`), unless the path is too long to work without it. Elsewhere unchanged.
+pub fn plain(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(text) = path.to_str() {
+        if text.len() < 260 {
+            if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{rest}"));
+            }
+            if let Some(rest) = text.strip_prefix(r"\\?\") {
+                if rest.as_bytes().get(1) == Some(&b':') {
+                    return PathBuf::from(rest);
+                }
+            }
+        }
+    }
+    path
+}
+
+/// Removes `.` and resolves `..` without touching the file system. On Windows the long form
+/// (`\\?\C:\…`) becomes the plain one, which is what projects and settings keep.
 pub fn normalize(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for component in path.components() {
@@ -143,7 +164,7 @@ pub fn normalize(path: &Path) -> PathBuf {
             other => result.push(other.as_os_str()),
         }
     }
-    result
+    plain(result)
 }
 
 /// The file a media path names: absolute paths as they are, relative ones against the folder
@@ -242,6 +263,19 @@ mod tests {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert!(is_sha256(&sha256_hex(b"x")) && !is_sha256("abc") && !is_sha256(&"g".repeat(64)));
+    }
+
+    #[test]
+    fn canonical_paths_read_plainly() {
+        assert_eq!(plain(PathBuf::from("/music/a.wav")), PathBuf::from("/music/a.wav"));
+        #[cfg(windows)]
+        {
+            assert_eq!(plain(PathBuf::from(r"\\?\C:\Music\a.wav")), PathBuf::from(r"C:\Music\a.wav"));
+            assert_eq!(plain(PathBuf::from(r"\\?\UNC\server\share\a.wav")), PathBuf::from(r"\\server\share\a.wav"));
+            assert_eq!(plain(PathBuf::from(r"\\?\Volume{x}\a.wav")), PathBuf::from(r"\\?\Volume{x}\a.wav"), "no drive letter: kept");
+            let long = format!(r"\\?\C:\{}", "x".repeat(300));
+            assert_eq!(plain(PathBuf::from(&long)), PathBuf::from(&long), "too long without the prefix: kept");
+        }
     }
 
     #[test]

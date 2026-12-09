@@ -84,7 +84,7 @@
         || Number((previous || meta)?.duration) <= 0) throw new Error('The current take’s source duration could not be checked. Your new file is preserved.');
     const proposal = model().add(owner.clip, {
       path,
-      name: name || meta?.name || path.split('/').pop(),
+      name: name || meta?.name || window.STUtil.fileName(path),
       sourceDuration: Number(meta?.duration),
       sourceOffset: Number.isFinite(sourceOffset) && sourceOffset > 0 ? sourceOffset : 0,
       currentSourceDuration: Number((previous || meta)?.duration)

@@ -396,17 +396,18 @@ pub fn run_stdio(socket_path: &Path) -> i32 {
 pub fn run_control(arguments: &[String], socket_path: &Path, mut output: impl Write, mut errors: impl Write) -> i32 {
     let Some(method) = arguments.first() else {
         let _ = errors.write_all(
-            b"Usage: supertracker --ctl <method> ['<json params>']\nExample: supertracker --ctl summary\n         supertracker --ctl writeSteps '{\"steps\":[{\"track\":0,\"row\":0,\"note\":\"C-4\"}]}'\n         supertracker --ctl help\n",
+            b"Usage: supertracker --ctl <method> [key=value ...]   or   supertracker --ctl <method> <json params>\n\
+Examples: supertracker --ctl summary\n\
+          supertracker --ctl readPattern pattern=0\n\
+          supertracker --ctl writeSteps 'steps=[{\"track\":0,\"row\":0,\"note\":\"C-4\"}]'   (sh, zsh, bash)\n\
+          supertracker --ctl help\n\
+A value is read as JSON when it is JSON (numbers, true, [..]) and as text otherwise.\n",
         );
         return 64;
     };
-    let params = match arguments.get(1).map(|text| serde_json::from_str::<Value>(text)) {
-        None => Map::new(),
-        Some(Ok(Value::Object(params))) => params,
-        Some(_) => {
-            let _ = errors.write_all(b"The params must be a JSON object, e.g. '{\"pattern\":0}'.\n");
-            return 64;
-        }
+    let Some(params) = control_params(&arguments[1..]) else {
+        let _ = errors.write_all(b"The params must be one JSON object, or key=value pairs such as pattern=0.\n");
+        return 64;
     };
     match ControlClient::new(socket_path).call(method, params) {
         Ok(outcome) => {
@@ -421,9 +422,40 @@ pub fn run_control(arguments: &[String], socket_path: &Path, mut output: impl Wr
     }
 }
 
+/// The params of `--ctl`: nothing, one JSON object, or `key=value` pairs (which need no quotes
+/// in cmd or PowerShell): a value that is JSON is taken as JSON, any other as text.
+fn control_params(arguments: &[String]) -> Option<Map<String, Value>> {
+    match arguments {
+        [] => Some(Map::new()),
+        [text] if text.trim_start().starts_with('{') => match serde_json::from_str::<Value>(text) {
+            Ok(Value::Object(params)) => Some(params),
+            _ => None,
+        },
+        pairs => pairs
+            .iter()
+            .map(|pair| {
+                let (key, value) = pair.split_once('=')?;
+                (!key.is_empty()).then(|| (key.to_string(), serde_json::from_str::<Value>(value).unwrap_or_else(|_| Value::String(value.to_string()))))
+            })
+            .collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_params_are_json_or_key_value_pairs() {
+        let args = |list: &[&str]| list.iter().map(|text| text.to_string()).collect::<Vec<_>>();
+        assert_eq!(control_params(&args(&[])), Some(Map::new()));
+        assert_eq!(Value::Object(control_params(&args(&[r#"{"pattern":0}"#])).unwrap()), json!({"pattern": 0}));
+        assert_eq!(Value::Object(control_params(&args(&["pattern=0", "format=grid", "tracks=[0,1]", "fill=true", "name=Bass 2"])).unwrap()), json!({"pattern": 0, "format": "grid", "tracks": [0, 1], "fill": true, "name": "Bass 2"}));
+        assert_eq!(Value::Object(control_params(&args(&["path=C:\\Music\\Song.supertracker"])).unwrap()), json!({"path": "C:\\Music\\Song.supertracker"}));
+        assert_eq!(control_params(&args(&["[1]"])), None);
+        assert_eq!(control_params(&args(&["{pattern:0}"])), None, "cmd strips the quotes of a JSON object: refused, not guessed");
+        assert_eq!(control_params(&args(&["=1"])), None);
+    }
 
     #[test]
     fn tool_text_uses_shortest_numbers_sorted_keys_and_valid_escapes() {

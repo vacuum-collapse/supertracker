@@ -311,6 +311,9 @@ impl SenderLoop {
     }
 
     fn run(mut self) {
+        // Windows wakes timed waits on its timer tick, 15.6 ms unless a process asks for less;
+        // messages are due to the millisecond, so ask for 1 ms while the sender runs.
+        let _resolution = TimerResolution::fine();
         loop {
             loop {
                 match self.commands.try_recv() {
@@ -429,6 +432,31 @@ impl SenderLoop {
                     }
                 }
             }
+        }
+    }
+}
+
+/// A finer system timer while it lives (Windows: `timeBeginPeriod(1)` / `timeEndPeriod(1)`;
+/// elsewhere timed waits are already precise and this does nothing).
+struct TimerResolution;
+
+impl TimerResolution {
+    fn fine() -> Self {
+        // SAFETY: no preconditions; undone in Drop.
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeBeginPeriod(1);
+        }
+        TimerResolution
+    }
+}
+
+impl Drop for TimerResolution {
+    fn drop(&mut self) {
+        // SAFETY: matches the call in `fine`.
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeEndPeriod(1);
         }
     }
 }

@@ -15,6 +15,10 @@ Claude Code / Desktop ──stdio MCP──▶ SuperTracker --mcp ──Unix soc
   uid checked): `~/Library/Application Support/SuperTracker/control.sock`
   (or `$SUPERTRACKER_SUPPORT_DIR/control.sock`, or `$SUPERTRACKER_CONTROL_SOCKET`; paths too long
   for a socket fall back to `$(getconf DARWIN_USER_TEMP_DIR)SuperTracker-<hash>.sock`).
+- On Windows it is a local named pipe, `\\.\pipe\SuperTracker-<hash of the support folder>`, with a
+  security descriptor that admits only your user; remote clients are refused, and each side checks
+  that the other runs as your user. `SUPERTRACKER_CONTROL_SOCKET` may name a pipe (`\\.\pipe\…`); any
+  other path is turned into a pipe name the same way on both sides. The messages are the same.
 - Protocol: one JSON-RPC 2.0 request per line: `{"jsonrpc":"2.0","id":1,"method":"writeSteps","params":{…}}`.
   Methods are the `window.STAgent` API (`help` lists them) plus native `app.ping` and `app.screenshot`.
 - Requests run one at a time, in the page. Nothing simulates key presses.
@@ -33,6 +37,8 @@ asks once to approve it. To use it from any folder, name the executable:
 claude mcp add --scope user supertracker -- "$PWD/build/SuperTracker.app/Contents/MacOS/SuperTracker" --mcp
 # Linux
 claude mcp add --scope user supertracker -- "$PWD/build/supertracker/supertracker" --mcp
+# Windows (Git Bash)
+claude mcp add --scope user supertracker -- "$(cygpath -w "$PWD/build/supertracker/supertracker.exe")" --mcp
 ```
 
 Open SuperTracker, then talk: "Read pattern 1 and write a darker bassline on track 0", "Make the hats
@@ -46,6 +52,10 @@ Add to `claude_desktop_config.json` (on macOS in `~/Library/Application Support/
 { "mcpServers": { "supertracker": { "command": "/Applications/SuperTracker.app/Contents/MacOS/SuperTracker", "args": ["--mcp"] } } }
 ```
 
+On Windows (`%APPDATA%\Claude\claude_desktop_config.json`) the command is the path of `supertracker.exe`
+(not `supertracker.com`, which would open a console window next to the client),
+for example `"C:\\Programs\\SuperTracker\\supertracker.exe"`.
+
 If SuperTracker is not open, tools return "Open SuperTracker first".
 
 ## Scripting CLI
@@ -53,12 +63,20 @@ If SuperTracker is not open, tools return "Open SuperTracker first".
 ```sh
 SuperTracker --ctl help
 SuperTracker --ctl summary
-SuperTracker --ctl readPattern '{"tracks":[0],"format":"grid"}'
+SuperTracker --ctl readPattern tracks=[0] format=grid
 SuperTracker --ctl writeSteps '{"steps":[{"track":0,"row":0,"note":"C-4","fx1":"probability 50%"}]}'
 SuperTracker --ctl undo
 ```
 
-Prints the JSON result; exits 1 with the error message on failure.
+Prints the JSON result; exits 1 with the error message on failure. Params are `key=value` pairs (a value that is
+JSON, such as `0`, `true` or `[0,1]`, is taken as JSON, anything else as text) or one JSON object. The pairs need no
+quotes, so they work the same in cmd, PowerShell and sh.
+
+On Windows, run the command-line modes through `supertracker.com`, which is next to `supertracker.exe` (typing
+`supertracker` finds it first): it waits for the result and passes on the output and the exit code, so
+redirection (`> file`), `$o = supertracker --ctl summary` and `%ERRORLEVEL%` / `$LASTEXITCODE` work.
+`supertracker.exe` is the window; it still prints when started from a terminal, but the shell does not wait for it.
+MCP clients start `supertracker.exe --mcp` (above): they talk over pipes and need no console.
 
 ## Conventions
 
@@ -112,7 +130,7 @@ Prints the JSON result; exits 1 with the error message on failure.
 | `screenshot_plugin` | A PNG of a plug-in's own editor window (analysers, meters, curves, switches), made by the plug-in's own process: no Screen Recording permission |
 | `click_plugin` | A click or drag in a plug-in's own editor window (switches, tabs, buttons), in the pixels of `screenshot_plugin`'s picture; no pointer movement, no permission |
 | `open_plugin_editor` | Opens or closes a plug-in's editor window, so a sequence of clicks keeps its place |
-| `dialog` | Read the open dialog (title, message, status, buttons, fields) and answer it: `set` fields, `press` a button, `close` |
+| `dialog` | Read the open dialog (title, message, status, buttons, fields) and answer it: `set` fields, `press` a button, `close`. It also answers the quit question while SuperTracker is quitting, when other calls are turned away |
 | `open_project` | Open a project file by path; `ifUnsaved`: cancel (default) / save / discard |
 | `save_project`, `export_audio` | Save (path for new sessions); render song/pattern to WAV, chosen channels as stems (`channel`), with live line inputs left out (`skipLiveInputs`) |
 | `get_line_inputs`, `set_line_input` | Hardware line inputs per track: interface, inputs, monitor, gain, state (live / paused and why); switch on/off or move to the current interface as one undo step |
@@ -213,14 +231,15 @@ supertracker --ctl app.screenshot '{"width": 800}'
 - The web view takes the picture on the window's thread. The request waits for that thread for at most
   ten seconds; while a native menu or dialog is open it is not served, and the tool fails with
   "The SuperTracker window did not produce a screenshot within 10 s. …".
-- A host without a window (`supertracker --serve`, and Windows, where the window does not exist)
-  answers "SuperTracker is running without a window (for example with --serve), so there is no
+- A host without a window (`supertracker --serve`) answers "SuperTracker is running without a window (for example with --serve), so there is no
   window to take a screenshot of."
 
 State: on Linux (WebKitGTK's snapshot, PNG written by cairo) this is tested in the real window under
 Xvfb (`tests/host_e2e/window_smoke.sh`). On macOS (`WKWebView`'s
 `takeSnapshotWithConfiguration:completionHandler:`, PNG written by AppKit) the code is type-checked
-from Linux only; it has never run.
+from Linux only; it has never run. On Windows (WebView2's `CapturePreview`, decoded, scaled and
+written as PNG with the `png` crate) the code is built and its scaling is unit-tested; the capture itself has
+not run, because no test opens the window there.
 
 ## Development
 

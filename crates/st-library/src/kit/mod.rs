@@ -224,13 +224,13 @@ fn inside(folder: &Path, relative: &str) -> Result<PathBuf> {
     if relative.is_empty() || st_project::media::is_absolute(relative) || relative.contains('\0') {
         return Err(failure("Invalid package-relative kit path."));
     }
-    let folder = fs::canonicalize(folder).map_err(|error| Error::io("read", folder, &error))?;
+    let folder = fs::canonicalize(folder).map(st_project::media::plain).map_err(|error| Error::io("read", folder, &error))?;
     let lexical = normalize(&folder.join(relative));
     // Resolve links of the deepest part that exists; the rest is appended as written.
     let mut existing = lexical.clone();
     let mut remainder: Vec<std::ffi::OsString> = Vec::new();
     let resolved = loop {
-        match fs::canonicalize(&existing) {
+        match fs::canonicalize(&existing).map(st_project::media::plain) {
             Ok(resolved) => break resolved,
             Err(_) => match (existing.parent().map(Path::to_path_buf), existing.file_name().map(|name| name.to_os_string())) {
                 (Some(up), Some(name)) => {

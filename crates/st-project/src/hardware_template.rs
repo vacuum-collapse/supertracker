@@ -125,7 +125,7 @@ pub fn make(input_device_uid: &str, editor_states: &Map<String, Value>, make_id:
                 return Err(Error::invalid(format!("The captured plug-in identity does not match {}.", editor.name)));
             }
             let path = source.get("bundlePath").and_then(Value::as_str).unwrap_or("");
-            if !path.starts_with('/') || !path.to_lowercase().ends_with(".vst3") {
+            if !crate::media::is_absolute(path) || !path.to_lowercase().ends_with(".vst3") {
                 return Err(Error::invalid(format!("An absolute installed VST3 bundle path is required for {}.", editor.name)));
             }
             // The descriptor as the host writes it for a track's instrument plug-in.

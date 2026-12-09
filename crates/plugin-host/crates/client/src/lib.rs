@@ -23,6 +23,7 @@
 
 mod connection;
 mod instance;
+mod os;
 mod scanner;
 mod spawn;
 mod supervisor;
@@ -36,6 +37,7 @@ pub use instance::{
     PROCESS_INACTIVE, PROCESS_INVALID, PROCESS_LATE, PROCESS_LOST, PROCESS_OK, PROCESS_OUT_EVENTS_DROPPED,
     PROCESS_PLUGIN_ERROR, PROCESS_RESYNCED,
 };
+pub use os::{CRASH_ABORT, CRASH_ACCESS_VIOLATION};
 pub use scanner::{
     fingerprint, standard_search_paths, FileOutcome, ScanEvent, ScanOptions, ScanReport, ScanStatus, ScannedFile,
     Scanner, ScannerConfig, CACHE_MAGIC, CACHE_VERSION,

@@ -16,10 +16,16 @@ name = "supertracker-plugin-container"
 path = "src/main.rs"
 
 [dependencies]
-libc.workspace = true
 clap-sys.workspace = true
 vst3.workspace = true
 stpc-runtime.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+# Windows only: library loading, the Win32 message loop and editor windows (src/windows).
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 
 # macOS only: AppKit main loop, editor windows and the Audio Unit backend (src/macos, src/au).
 # objc2 and its framework crates are MIT OR Apache-2.0 / Zlib. The "exception" feature

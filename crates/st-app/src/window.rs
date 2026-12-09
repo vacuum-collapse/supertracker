@@ -10,29 +10,99 @@
 //! AI clients get their screenshots from here too: the request arrives as an event of the loop and
 //! the web view takes the picture (`screenshot.rs`).
 //!
-//! Implemented for macOS and Linux (GTK). The macOS-only parts are type-checked from Linux and have
-//! not run on a Mac yet; docs/HOST.md lists what was exercised.
+//! Implemented for macOS, Linux (GTK) and Windows (WebView2; the menu bar is in the window, and
+//! the interface is served from `https://supertracker.localhost/`, the form WebView2 gives a custom
+//! scheme). The macOS-only parts are type-checked from Linux and have not run on a Mac yet;
+//! docs/HOST.md lists what was exercised.
+//!
+//! On Windows a second start of the executable for the same support folder hands its project
+//! file to this window and exits (`windows.rs`), as a project opened from Finder reaches the open
+//! window on macOS.
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn run(_: &crate::cli::Options) -> Result<(), String> {
-    Err("The window is implemented for macOS and Linux. On this system, run with --serve and open the printed address in a browser.".to_string())
+    Err("The window is implemented for macOS, Linux and Windows. On this system, run with --serve and open the printed address in a browser.".to_string())
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use desktop::run;
 
 /// What the window shows before the page has drawn, and behind anything the page leaves
 /// transparent: red, green, blue, alpha.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub const BACKGROUND: (u8, u8, u8, u8) = (14, 17, 22, 255);
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// A window frame (x, y, width, height, in pixels) fitted into a monitor's work area: no wider or
+/// taller than the area, and inside it. A frame without a remembered place (`placed` false) is
+/// centred in the area.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn fit_frame(work: (i32, i32, i32, i32), frame: (i32, i32, i32, i32), placed: bool) -> (i32, i32, i32, i32) {
+    let (work_x, work_y, work_width, work_height) = work;
+    let (width, height) = (frame.2.clamp(1, work_width.max(1)), frame.3.clamp(1, work_height.max(1)));
+    let (x, y) = if placed { (frame.0, frame.1) } else { (work_x + (work_width - width) / 2, work_y + (work_height - height) / 2) };
+    (x.clamp(work_x, work_x + work_width - width), y.clamp(work_y, work_y + work_height - height), width, height)
+}
+
+/// Where a window goes and how large its content is when it starts (Windows): the content size it
+/// had (`content`, in pixels at the monitor's scale) plus the `frame` around it (title bar, menu
+/// bar, borders), fitted into the work area. Returns the frame's place and the content size.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn restored_frame(work: (i32, i32, i32, i32), frame: (i32, i32), position: (i32, i32), content: (i32, i32), placed: bool) -> (i32, i32, i32, i32) {
+    let (x, y, width, height) = fit_frame(work, (position.0, position.1, content.0 + frame.0, content.1 + frame.1), placed);
+    (x, y, width - frame.0, height - frame.1)
+}
+
+/// What is remembered of a window (Windows): its normal rectangle (workspace coordinates, as
+/// GetWindowPlacement gives them) as the frame's screen place, and the content size inside the
+/// frame.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn normal_frame(normal: (i32, i32, i32, i32), workspace_offset: (i32, i32), frame: (i32, i32)) -> (i32, i32, i32, i32) {
+    (normal.0 + workspace_offset.0, normal.1 + workspace_offset.1, normal.2 - frame.0, normal.3 - frame.1)
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::{fit_frame, normal_frame, restored_frame};
+
+    #[test]
+    fn what_is_remembered_is_what_the_next_start_restores() {
+        // 100%: a frame of 16 × 59 pixels (borders, title bar and menu bar), a 1920 × 1040 work area.
+        let (work, frame) = ((0, 0, 1920, 1040), (16, 59));
+        let mut content = (1500, 873);
+        let mut place = (42, 0);
+        for _ in 0..5 {
+            let (x, y, width, height) = restored_frame(work, frame, place, content, true);
+            assert_eq!((x, y, width, height), (42, 0, 1500, 873), "the same place and size on every start");
+            // At quit the normal rectangle is the frame around that content.
+            let remembered = normal_frame((x, y, width + frame.0, height + frame.1), (0, 0), frame);
+            (place, content) = ((remembered.0, remembered.1), (remembered.2, remembered.3));
+        }
+        // A content size that does not fit is made smaller, once.
+        assert_eq!(restored_frame(work, frame, (0, 0), (2250, 1310), true), (0, 0, 1904, 981));
+        // A taskbar on top: workspace coordinates start below it.
+        assert_eq!(normal_frame((100, 0, 1516, 932), (0, 40), frame), (100, 40, 1500, 873));
+    }
+
+    #[test]
+    fn a_window_fits_into_the_work_area() {
+        // 1920×1040 work area (a taskbar of 40 pixels below).
+        let work = (0, 0, 1920, 1040);
+        assert_eq!(fit_frame(work, (100, 100, 1500, 960), true), (100, 80, 1500, 960), "moved up so its bottom stays above the taskbar");
+        assert_eq!(fit_frame(work, (100, 100, 2250, 1410), true), (0, 0, 1920, 1040), "150%: the stored size is larger than the screen");
+        assert_eq!(fit_frame(work, (0, 0, 1500, 940), false), (210, 50, 1500, 940), "centred without a remembered place");
+        assert_eq!(fit_frame(work, (-500, 2000, 800, 600), true), (0, 440, 800, 600), "a place off the screen comes back onto it");
+        // A second monitor left of the first, with its taskbar on top.
+        assert_eq!(fit_frame((-1280, 40, 1280, 984), (-1200, 0, 1000, 700), true), (-1200, 40, 1000, 700));
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod desktop {
     use std::borrow::Cow;
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     use std::sync::mpsc;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -54,9 +124,13 @@ mod desktop {
     use super::BACKGROUND;
     use crate::{native, screenshot, serve};
 
-    /// The interface is loaded from `supertracker://localhost/…`, served from the interface folder.
+    /// The interface is loaded from `supertracker://localhost/…` (WebView2:
+    /// `https://supertracker.localhost/…`), served from the interface folder.
     const SCHEME: &str = "supertracker";
+    #[cfg(not(windows))]
     const START_URL: &str = "supertracker://localhost/index.html";
+    #[cfg(windows)]
+    const START_URL: &str = "https://supertracker.localhost/index.html";
     const QUIT_ID: &str = "app:quit";
     const CONTEXT_ID: &str = "context:";
     /// An interface that has not reacted to the quit question after this long is treated as hung.
@@ -72,8 +146,12 @@ mod desktop {
         ShowContextMenu(ContextMenuPayload, Reply<ContextMenuResult>),
         /// The context menu with this serial closed; a choice, if any, was posted before this.
         ContextMenuClosed(u64),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         ChooseFile(FileDialog, mpsc::Sender<Option<PathBuf>>),
+        /// Another start of the executable handed over a project file to open, or nothing (the
+        /// window comes forward).
+        #[cfg(windows)]
+        HandOver(Option<PathBuf>),
         Quit(QuitProgress),
         #[cfg(target_os = "macos")]
         TitleBar { double_click: bool },
@@ -123,6 +201,13 @@ mod desktop {
         id: Option<String>,
     }
 
+    /// `window.modal`: the page shows a dialog (or the command palette) of its own, or none.
+    #[derive(Debug, Default, Deserialize)]
+    #[serde(default)]
+    struct ModalPayload {
+        modal: bool,
+    }
+
     /// `window.titleBar`: the pointer went down on empty title bar space of the page.
     #[cfg(target_os = "macos")]
     #[derive(Debug, Default, Deserialize)]
@@ -164,7 +249,7 @@ mod desktop {
             Ok(native::choose_file(dialog))
         }
 
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         fn choose(&self, dialog: &FileDialog) -> st_host::Result<Option<PathBuf>> {
             let (answer, chosen) = mpsc::channel();
             if !self.poster.post(UserEvent::ChooseFile(dialog.clone(), answer)) {
@@ -187,6 +272,24 @@ mod desktop {
     pub fn run(options: &Options) -> Result<(), String> {
         let interface = crate::ui::locate(options.ui.as_deref())?;
         let support = st_host::support_dir().map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        {
+            // One window per support folder: a window that is open already takes the project.
+            let project = options.open.as_ref().map(|project| std::path::absolute(project).unwrap_or_else(|_| project.clone()));
+            match crate::windows::claim(&support, project.as_deref(), std::time::Duration::from_secs(10)) {
+                crate::windows::Start::First => {}
+                crate::windows::Start::HandedOver => return Ok(()),
+                crate::windows::Start::Busy => {
+                    let message = format!("SuperTracker is already running for the support folder {} and did not answer (it may be quitting, or waiting for an answer). Finish there, then start SuperTracker again.", support.display());
+                    crate::windows::alert("SuperTracker is already running", &message);
+                    return Err(message);
+                }
+            }
+            if let Some(message) = crate::windows::missing_webview2() {
+                crate::windows::alert("SuperTracker needs WebView2", &message);
+                return Err(message);
+            }
+        }
 
         let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
         let poster = Arc::new(Poster(Mutex::new(event_loop.create_proxy())));
@@ -202,7 +305,7 @@ mod desktop {
         let dialogs: Arc<dyn Dialogs> = crate::scripted_dialogs(options).unwrap_or_else(|| Arc::new(NativeDialogs { poster: poster.clone() }));
         let mut bridge = Bridge::builder();
         // On the main thread: the MIDI service is created here (CoreMIDI wants that).
-        let host = Arc::new(install(&mut bridge, HostOptions::new(support, dialogs)).map_err(|error| error.to_string())?);
+        let host = Arc::new(install(&mut bridge, HostOptions::new(support.clone(), dialogs)).map_err(|error| error.to_string())?);
         // A profile's first launch shows the welcome panel.
         let _ = host.settings.greet_new_profile();
         crate::watch_signals(&host);
@@ -213,6 +316,11 @@ mod desktop {
                 poster.post(UserEvent::ShowContextMenu(payload, reply));
             });
         }
+        // Plug-in editors stay out of the way of the page's dialogs (hidden on Windows meanwhile).
+        bridge.commands().register("window.modal", |payload: ModalPayload| -> st_host::Result<()> {
+            st_host::areas::plugins::set_host_modal(payload.modal);
+            Ok(())
+        });
         #[cfg(target_os = "macos")]
         {
             let poster = poster.clone();
@@ -234,6 +342,23 @@ mod desktop {
                 }
             }));
         }
+        #[cfg(windows)]
+        {
+            // A plug-in container's editor window may come to the front (Windows lets only the
+            // foreground process allow that).
+            st_host::areas::plugins::set_activation_yielder(Box::new(crate::windows::allow_foreground));
+        }
+        #[cfg(windows)]
+        let _hand_overs = {
+            let poster = poster.clone();
+            crate::windows::HandOvers::listen(&support, move |project| {
+                poster.post(UserEvent::HandOver(project));
+            })
+            .inspect_err(|error| eprintln!("supertracker: later starts cannot hand their files to this window: {error}"))
+            .ok()
+        };
+        #[cfg(not(windows))]
+        let _ = &support;
         if let Some(agent) = &host.services.agent {
             // AI clients ask for screenshots on a thread of the control server; the web view takes
             // them on this one. A loop that is busy for too long costs the client an error.
@@ -254,12 +379,16 @@ mod desktop {
 
         // The window.
         let stored: WindowSettings = host.settings.get("window");
+        #[cfg_attr(windows, allow(unused_mut))]
         let mut builder = WindowBuilder::new()
             .with_title("SuperTracker")
             .with_inner_size(LogicalSize::new(stored.width.max(MIN_SIZE.width), stored.height.max(MIN_SIZE.height)))
             .with_min_inner_size(MIN_SIZE)
-            .with_maximized(stored.maximized)
+            .with_maximized(stored.maximized && !cfg!(windows))
             .with_background_color(BACKGROUND);
+        // Windows: shown once it has been fitted into the work area of its monitor (below).
+        #[cfg(windows)]
+        let mut builder = builder.with_visible(false);
         if let (Some(x), Some(y)) = (stored.x, stored.y) {
             builder = builder.with_position(PhysicalPosition::new(x, y));
         }
@@ -270,11 +399,23 @@ mod desktop {
             builder = builder.with_titlebar_transparent(true).with_fullsize_content_view(true).with_title_hidden(true);
         }
         let window = builder.build(&event_loop).map_err(|error| format!("The window could not be created: {error}."))?;
+        #[cfg(windows)]
+        {
+            // Plug-in editors are owned by the main window: above it, never above other programs.
+            use tao::platform::windows::WindowExtWindows;
+            st_host::areas::plugins::set_host_window(window.hwnd() as u64);
+        }
 
         // The menu bar.
         let menu_bar = build_menu_bar()?;
         #[cfg(target_os = "macos")]
         menu_bar.init_for_nsapp();
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowExtWindows;
+            // SAFETY: the window's own handle, valid while the window lives (as long as the loop).
+            unsafe { menu_bar.init_for_hwnd(window.hwnd()) }.map_err(|error| format!("The menu bar could not be created: {error}."))?;
+        }
         #[cfg(target_os = "linux")]
         {
             use tao::platform::unix::WindowExtUnix;
@@ -282,6 +423,17 @@ mod desktop {
                 .init_for_gtk_window(window.gtk_window(), window.default_vbox())
                 .map_err(|error| format!("The menu bar could not be created: {error}."))?;
         }
+        // Windows: placed once the menu bar is in the window (it takes its height from the
+        // content), at the remembered content size, then shown; maximised on top of that place.
+        #[cfg(windows)]
+        let frame_delta = {
+            let delta = fit_into_work_area(&window, stored.x.is_some() && stored.y.is_some(), LogicalSize::new(stored.width.max(MIN_SIZE.width), stored.height.max(MIN_SIZE.height)));
+            window.set_visible(true);
+            if stored.maximized {
+                window.set_maximized(true);
+            }
+            delta
+        };
         {
             let poster = poster.clone();
             MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
@@ -299,7 +451,15 @@ mod desktop {
         let connection = Rc::new(bridge.connect(outbox.clone()));
         let acknowledged = Rc::new(std::cell::Cell::new(false));
         let files = interface.clone();
-        let web_view_builder = WebViewBuilder::new()
+        // WebView2 keeps its data (caches, storage) in a folder of the user's, not next to the
+        // executable, which may be read-only.
+        #[cfg(windows)]
+        let mut web_context = wry::WebContext::new(Some(crate::windows::webview_data_folder(&support)));
+        #[cfg(windows)]
+        let web_view_builder = WebViewBuilder::new_with_web_context(&mut web_context);
+        #[cfg(not(windows))]
+        let web_view_builder = WebViewBuilder::new();
+        let web_view_builder = web_view_builder
             .with_custom_protocol(SCHEME.to_string(), move |_, request| serve_file(&files, &request))
             .with_url(START_URL)
             .with_ipc_handler({
@@ -316,14 +476,20 @@ mod desktop {
                 }
             })
             // The page never navigates away; links open in the browser through `app.external`.
-            .with_navigation_handler(|url| url.starts_with("supertracker:") || url == "about:blank")
+            .with_navigation_handler(|url| url.starts_with("supertracker:") || url.starts_with("https://supertracker.localhost/") || url == "about:blank")
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_back_forward_navigation_gestures(false)
             .with_hotkeys_zoom(false)
             .with_accept_first_mouse(true)
             .with_background_color(BACKGROUND)
             .with_devtools(true);
-        #[cfg(target_os = "macos")]
+        #[cfg(windows)]
+        let web_view_builder = {
+            use wry::WebViewBuilderExtWindows;
+            // https: the page is a secure context, as it is under the custom scheme elsewhere.
+            web_view_builder.with_https_scheme(true)
+        };
+        #[cfg(any(target_os = "macos", windows))]
         let web_view = web_view_builder.build(&window);
         #[cfg(target_os = "linux")]
         let web_view = {
@@ -333,6 +499,10 @@ mod desktop {
             web_view_builder.build_gtk(container)
         };
         let web_view = web_view.map_err(|error| format!("The interface could not be shown: {error}."))?;
+        // WebView2 keeps the keyboard to itself: the menu's Ctrl+Q is taken from it here (the
+        // page owns the other shortcuts, as in a browser).
+        #[cfg(windows)]
+        quit_on_ctrl_q(&web_view, poster.clone());
         // The interface is attached: AI control may listen.
         host.services.start_agent();
 
@@ -385,6 +555,22 @@ mod desktop {
                     use gtk::prelude::Cast;
                     let _ = answer.send(native::choose_file(&dialog, window.gtk_window().upcast_ref()));
                 }
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::ChooseFile(dialog, answer)) => {
+                    // No editor may cover the file chooser.
+                    st_host::areas::plugins::set_host_modal(true);
+                    let chosen = native::choose_file(&dialog, &window);
+                    st_host::areas::plugins::set_host_modal(false);
+                    let _ = answer.send(chosen);
+                }
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::HandOver(project)) => {
+                    if let Some(path) = project.filter(|path| is_project_file(path)) {
+                        host.session.request_open(path);
+                    }
+                    window.set_minimized(false);
+                    window.set_focus();
+                }
                 Event::UserEvent(UserEvent::Quit(progress)) => match progress {
                     QuitProgress::Deciding | QuitProgress::Stay(_) => quit_deadline = None,
                     QuitProgress::Proceed => finish = true,
@@ -406,10 +592,18 @@ mod desktop {
                 Event::UserEvent(UserEvent::Screenshot(request)) => screenshot::take(&web_view, request),
                 #[cfg(target_os = "macos")]
                 Event::UserEvent(UserEvent::Screenshot(request)) => screenshot::take(&web_view, window.scale_factor(), request),
+                #[cfg(windows)]
+                Event::UserEvent(UserEvent::Screenshot(request)) => {
+                    let logical: LogicalSize<f64> = window.inner_size().to_logical(window.scale_factor());
+                    screenshot::take(&web_view, logical.width, request)
+                }
                 Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => begin_quit(&host.lifecycle, &mut quit_deadline, &mut finish),
                 Event::WindowEvent { event: WindowEvent::Resized(size), .. } => remember_size(&window, size, &mut frame),
                 Event::WindowEvent { event: WindowEvent::Moved(position), .. } => {
                     if !window.is_maximized() && !window.is_minimized() {
+                        // Windows reports the client area's place; the frame's is what a start restores.
+                        #[cfg(windows)]
+                        let position = window.outer_position().unwrap_or(position);
                         (frame.x, frame.y) = (Some(position.x), Some(position.y));
                     }
                 }
@@ -444,6 +638,14 @@ mod desktop {
                     );
                     #[cfg(target_os = "macos")]
                     let quit_anyway = native::confirm(title, detail, "Quit Anyway", "Keep Working");
+                    #[cfg(windows)]
+                    let quit_anyway = {
+                        // No editor may cover the question.
+                        st_host::areas::plugins::set_host_modal(true);
+                        let answer = native::confirm(title, detail, "Quit Anyway", "Keep Working", &window);
+                        st_host::areas::plugins::set_host_modal(false);
+                        answer
+                    };
                     #[cfg(target_os = "linux")]
                     let quit_anyway = {
                         use tao::platform::unix::WindowExtUnix;
@@ -461,6 +663,12 @@ mod desktop {
             if finish && !finished {
                 finished = true;
                 frame.maximized = window.is_maximized();
+                // Windows: the place and size the window has when it is not maximised or
+                // minimised, whatever it is now.
+                #[cfg(windows)]
+                if let Some((x, y, width, height)) = normal_placement(&window, frame_delta) {
+                    (frame.x, frame.y, frame.width, frame.height) = (Some(x), Some(y), width, height);
+                }
                 if let Err(error) = host.settings.set("window", &frame) {
                     eprintln!("supertracker: the window's place could not be remembered: {error}");
                 }
@@ -495,6 +703,96 @@ mod desktop {
                 None => ControlFlow::Wait,
             };
         });
+    }
+
+    /// Ctrl+Q (without Shift or Alt) in the web view chooses Quit.
+    #[cfg(windows)]
+    fn quit_on_ctrl_q(web_view: &wry::WebView, poster: Arc<Poster>) {
+        use webview2_com::AcceleratorKeyPressedEventHandler;
+        use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN};
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+        use wry::WebViewExtWindows;
+
+        let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, arguments| {
+            let Some(arguments) = arguments else { return Ok(()) };
+            let (mut kind, mut key) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32);
+            // SAFETY: COM calls on the event's arguments with places for their results;
+            // GetKeyState has no preconditions.
+            unsafe {
+                arguments.KeyEventKind(&mut kind)?;
+                arguments.VirtualKey(&mut key)?;
+                let down = |code: u16| GetKeyState(i32::from(code)) < 0;
+                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && key == u32::from(b'Q') && down(VK_CONTROL) && !down(VK_SHIFT) && !down(VK_MENU) {
+                    arguments.SetHandled(true)?;
+                    poster.post(UserEvent::Menu(QUIT_ID.to_string()));
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: registers the handler on this window's web view controller, which keeps it.
+        if let Err(error) = unsafe { web_view.controller().add_AcceleratorKeyPressed(&handler, &mut token) } {
+            eprintln!("supertracker: Ctrl+Q is not available: {error}");
+        }
+    }
+
+    /// The work area of the window's monitor and the offset of workspace coordinates from screen
+    /// coordinates there (a taskbar on top or left moves the work area).
+    #[cfg(windows)]
+    fn work_area(window: &Window) -> Option<((i32, i32, i32, i32), (i32, i32))> {
+        use tao::platform::windows::WindowExtWindows;
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        // SAFETY: the window's own handle; MONITORINFO is initialized with its size.
+        unsafe {
+            let monitor = MonitorFromWindow(window.hwnd() as _, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(monitor, &mut info) == 0 {
+                return None;
+            }
+            let (work, screen) = (info.rcWork, info.rcMonitor);
+            Some(((work.left, work.top, work.right - work.left, work.bottom - work.top), (work.left - screen.left, work.top - screen.top)))
+        }
+    }
+
+    /// Windows: places the window with content of `content` (the remembered size) in the work
+    /// area of its monitor, at that monitor's scale (see [`super::restored_frame`]); a window
+    /// without a remembered place is centred. The smallest size shrinks with a small screen.
+    /// Returns the frame's width and height around the content (title bar, menu bar, borders).
+    #[cfg(windows)]
+    fn fit_into_work_area(window: &Window, placed: bool, content: LogicalSize<f64>) -> (i32, i32) {
+        let (Ok(position), outer, inner) = (window.outer_position(), window.outer_size(), window.inner_size()) else { return (0, 0) };
+        let frame = (outer.width.saturating_sub(inner.width) as i32, outer.height.saturating_sub(inner.height) as i32);
+        let Some((work, _)) = work_area(window) else { return frame };
+        let scale = window.scale_factor();
+        let wanted: PhysicalSize<u32> = content.to_physical(scale);
+        let (x, y, width, height) = super::restored_frame(work, frame, (position.x, position.y), (wanted.width as i32, wanted.height as i32), placed);
+        let fitted: LogicalSize<f64> = PhysicalSize::new(width as u32, height as u32).to_logical(scale);
+        window.set_min_inner_size(Some(LogicalSize::new(MIN_SIZE.width.min(fitted.width), MIN_SIZE.height.min(fitted.height))));
+        window.set_inner_size(PhysicalSize::new(width as u32, height as u32));
+        window.set_outer_position(PhysicalPosition::new(x, y));
+        frame
+    }
+
+    /// Windows: the window's normal place (screen coordinates of its frame) and content size in
+    /// layout units, also while it is maximised or minimised.
+    #[cfg(windows)]
+    fn normal_placement(window: &Window, frame: (i32, i32)) -> Option<(i32, i32, f64, f64)> {
+        use tao::platform::windows::WindowExtWindows;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT};
+        // SAFETY: the window's own handle; WINDOWPLACEMENT is initialized with its size.
+        let normal = unsafe {
+            let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
+            placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if GetWindowPlacement(window.hwnd() as _, &mut placement) == 0 {
+                return None;
+            }
+            placement.rcNormalPosition
+        };
+        let (_, offset) = work_area(window)?;
+        let (x, y, width, height) = super::normal_frame((normal.left, normal.top, normal.right - normal.left, normal.bottom - normal.top), offset, frame);
+        let content: LogicalSize<f64> = PhysicalSize::new(width.max(1) as u32, height.max(1) as u32).to_logical(window.scale_factor());
+        Some((x, y, content.width, content.height))
     }
 
     /// The window was asked to close, or Quit was chosen.
@@ -654,6 +952,13 @@ mod desktop {
             use tao::platform::unix::WindowExtUnix;
             let window: &gtk::Window = window.gtk_window().upcast_ref();
             menu.show_context_menu_for_gtk_window(window, Some(position));
+        }
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowExtWindows;
+            // SAFETY: the window's own handle, valid for the duration of the call. The choice is
+            // dispatched (as a menu event) before the call returns.
+            unsafe { menu.show_context_menu_for_hwnd(window.hwnd(), Some(position)) };
         }
         poster.post(UserEvent::ContextMenuClosed(serial));
         Ok((menu, ids))

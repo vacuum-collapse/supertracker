@@ -11,31 +11,34 @@ impl TempDir {
         let path = std::env::temp_dir().join(format!("st-library-{label}-{}-{}", std::process::id(), st_library::util::unique_id()));
         std::fs::create_dir_all(&path).unwrap();
         // Tests compare path text: use the canonical spelling (macOS /tmp is a link).
-        TempDir(std::fs::canonicalize(&path).unwrap())
+        // Canonical, in the form the library reports paths (on Windows without the \\?\ prefix).
+        TempDir(st_project::media::plain(std::fs::canonicalize(&path).unwrap()))
     }
     pub fn path(&self) -> &Path {
         &self.0
     }
+    /// `relative` ("a/b.wav") inside the folder, with the system's separators (as the library
+    /// reports paths).
     pub fn join(&self, relative: &str) -> PathBuf {
-        self.0.join(relative)
+        relative.split('/').filter(|part| !part.is_empty()).fold(self.0.clone(), |path, part| path.join(part))
     }
     /// The path of `relative` as text.
     pub fn text(&self, relative: &str) -> String {
         if relative.is_empty() {
             self.0.to_string_lossy().into_owned()
         } else {
-            self.0.join(relative).to_string_lossy().into_owned()
+            self.join(relative).to_string_lossy().into_owned()
         }
     }
     /// Writes a file, creating its folders.
     pub fn write(&self, relative: &str, bytes: &[u8]) -> String {
-        let path = self.0.join(relative);
+        let path = self.join(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, bytes).unwrap();
         path.to_string_lossy().into_owned()
     }
     pub fn mkdir(&self, relative: &str) -> String {
-        let path = self.0.join(relative);
+        let path = self.join(relative);
         std::fs::create_dir_all(&path).unwrap();
         path.to_string_lossy().into_owned()
     }

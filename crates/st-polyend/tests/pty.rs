@@ -1,5 +1,8 @@
 //! The real serial transport against a device played behind a pseudo terminal: the way an
 //! emulated controller is attached (`polyend.configure {port: "/dev/ttys…"}`).
+//! Unix only: Windows has no pseudo terminal that stands in for a COM port (that needs a
+//! virtual serial port driver); the Windows port code is covered by `serial_windows.rs`'s tests.
+#![cfg(unix)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

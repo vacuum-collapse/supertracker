@@ -193,8 +193,7 @@ fn a_plugin_that_stays_away_past_the_bound_loses_everything_that_waited_together
     crashing.hold_blocks(1);
     assert_eq!(block(&crashing, &phrase(0)).flags, PROCESS_BUSY | PROCESS_FALLBACK);
     let pid = env.live_pids()[0];
-    // SAFETY: a signal to a process this test started.
-    unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+    kill_process(pid);
     let started = Instant::now();
     while crashing.status() != InstanceStatus::Lost {
         assert!(started.elapsed() < LONG);
@@ -211,8 +210,7 @@ fn a_plugin_that_stays_away_past_the_bound_loses_everything_that_waited_together
     crashing.hold_blocks(1);
     assert_eq!(block(&crashing, &phrase(0)).flags, PROCESS_BUSY | PROCESS_FALLBACK);
     let pid = env.live_pids().into_iter().find(|live| *live != pid).expect("the restarted container");
-    // SAFETY: a signal to a process this test started.
-    unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+    kill_process(pid);
     let started = Instant::now();
     while crashing.status() != InstanceStatus::Lost {
         assert!(started.elapsed() < LONG);

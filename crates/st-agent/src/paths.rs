@@ -17,8 +17,9 @@ pub fn socket_path() -> PathBuf {
 ///   `SuperTracker-<hash of the support folder>.sock` in the user's temporary folder, so that both
 ///   sides still agree and different support folders stay apart.
 ///
-/// On Windows (named pipes, not implemented yet) the result is the pipe name
-/// `\\.\pipe\SuperTracker-<hash>`.
+/// On Windows the result is the named pipe `\\.\pipe\SuperTracker-<hash of the support folder>`
+/// (see `pipe.rs`); an explicit `SUPERTRACKER_CONTROL_SOCKET` is used as it is there too, and the
+/// pipe layer turns a path that is not a pipe name into one.
 pub fn socket_path_for(lookup: &dyn Fn(&str) -> Option<String>) -> PathBuf {
     let absolute = |name: &str| lookup(name).map(PathBuf::from).filter(|path| path.is_absolute());
     if let Some(explicit) = absolute("SUPERTRACKER_CONTROL_SOCKET") {
@@ -153,5 +154,25 @@ mod tests {
     fn fnv1a_matches_the_reference_values() {
         assert_eq!(fnv1a(""), "cbf29ce484222325");
         assert_eq!(fnv1a("a"), "af63dc4c8601ec8c");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn path(variables: &[(&str, &str)]) -> String {
+        let map: HashMap<String, String> = variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        socket_path_for(&|name| map.get(name).cloned()).to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn the_endpoint_is_a_pipe_named_after_the_support_folder() {
+        let default = path(&[("APPDATA", r"C:\Users\me\AppData\Roaming")]);
+        assert!(default.starts_with(r"\\.\pipe\SuperTracker-"), "{default}");
+        assert_eq!(default, path(&[("SUPERTRACKER_SUPPORT_DIR", r"C:\Users\me\AppData\Roaming\SuperTracker")]), "the support folder decides");
+        assert_ne!(default, path(&[("SUPERTRACKER_SUPPORT_DIR", r"D:\Other")]), "distinct per support folder");
+        assert_eq!(path(&[("SUPERTRACKER_CONTROL_SOCKET", r"C:\x\control.sock"), ("APPDATA", r"C:\Users\me")]), r"C:\x\control.sock");
     }
 }

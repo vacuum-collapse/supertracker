@@ -1,0 +1,5 @@
+# Text files keep LF line endings in every checkout, Windows included: Git Bash runs the scripts
+# as they are, and tests that compare generated text with files in the repository see the same bytes.
+* text=auto eol=lf
+# Stored as they came (CRLF).
+Examples/hardware-editors/presets/*.parameters.json -text

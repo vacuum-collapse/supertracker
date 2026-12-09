@@ -61,6 +61,7 @@ impl TestEnv {
         sup.set_event_callback(Some(Box::new(move |event| {
             if let HostEvent::ContainerStarted { pid, .. } = event {
                 pids_cb.lock().unwrap().push(*pid);
+                remember_process(*pid);
             }
             events_cb.lock().unwrap().push(event.clone());
         })));
@@ -115,6 +116,7 @@ impl Drop for TestEnv {
 
 /// The process table as `ps` prints it, for systems without `/proc` (macOS): one
 /// `(pid, parent, executable)` per process, zombies included.
+#[cfg(unix)]
 fn process_table() -> Vec<(u32, u32, String)> {
     let output = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,comm="]).output().expect("run ps");
     String::from_utf8_lossy(&output.stdout)
@@ -128,6 +130,186 @@ fn process_table() -> Vec<(u32, u32, String)> {
         .collect()
 }
 
+/// The process table from a Toolhelp snapshot (Windows): one `(pid, parent, executable
+/// file name)` per running process.
+#[cfg(windows)]
+fn process_table() -> Vec<(u32, u32, String)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    let mut table = Vec::new();
+    // SAFETY: a process snapshot, walked with a correctly sized entry and closed at the end.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return table;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            table.push((entry.th32ProcessID, entry.th32ParentProcessID, String::from_utf16_lossy(&entry.szExeFile[..len])));
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    table
+}
+
+/// Windows: the creation time of the process with this id, and whether it still runs; None
+/// if there is no process object with this id.
+#[cfg(windows)]
+fn process_identity(pid: u32) -> Option<(u64, bool)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain process queries with valid out-parameters; the handle is closed at once.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
+        let mut code = 0u32;
+        GetExitCodeProcess(handle, &mut code);
+        CloseHandle(handle);
+        let time = ((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64;
+        Some((if ok != 0 { time } else { 0 }, code == STILL_ACTIVE as u32))
+    }
+}
+
+/// Creation times of the containers the tests started (Windows reuses process ids at once, so
+/// an id alone does not name a process for long).
+#[cfg(windows)]
+static STARTED: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
+
+/// Notes which process a container id names now (called when the container has started).
+pub fn remember_process(pid: u32) {
+    #[cfg(windows)]
+    if let Some((created, _)) = process_identity(pid) {
+        STARTED.lock().unwrap().push((pid, created));
+    }
+    #[cfg(unix)]
+    let _ = pid;
+}
+
+/// Windows: whether that container still counts as existing for the clean-up checks: it
+/// still runs, or it has ended and *this* process still holds a handle to it (a leak; the
+/// counterpart of a zombie). Handles held elsewhere do not count: the system's multimedia
+/// scheduler service keeps the "Pro Audio" threads of a container, and with them its process
+/// object, for a while after the container has ended. A process that got the same id later is
+/// another one.
+#[cfg(windows)]
+pub fn process_exists(pid: u32) -> bool {
+    let Some((created, running)) = process_identity(pid) else { return false };
+    let known: Vec<u64> = STARTED.lock().unwrap().iter().filter(|(p, _)| *p == pid).map(|(_, t)| *t).collect();
+    if !known.is_empty() && !known.contains(&created) {
+        return false;
+    }
+    running || handles_held_here(pid) != Some(0)
+}
+
+/// Windows: how many handles of this process refer to the process `pid` (None: the system did
+/// not say). From the system handle table (`SystemExtendedHandleInformation`).
+#[cfg(windows)]
+pub fn handles_held_here(pid: u32) -> Option<usize> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Entry {
+        object: usize,
+        process: usize,
+        handle: usize,
+        access: u32,
+        back_trace: u16,
+        type_index: u16,
+        attributes: u32,
+        reserved: u32,
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQuerySystemInformation(class: u32, buffer: *mut std::ffi::c_void, length: u32, returned: *mut u32) -> i32;
+    }
+    const SYSTEM_EXTENDED_HANDLE_INFORMATION: u32 = 64;
+    const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+    let me = std::process::id() as usize;
+    // SAFETY: a probe handle to find the process object's address, closed below; the table is
+    // read from a buffer of the size passed (u64 elements for alignment).
+    unsafe {
+        let probe = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if probe.is_null() {
+            return Some(0);
+        }
+        let mut buffer = vec![0u64; 1 << 20];
+        let status = loop {
+            let mut returned = 0u32;
+            let status = NtQuerySystemInformation(
+                SYSTEM_EXTENDED_HANDLE_INFORMATION,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * 8) as u32,
+                &mut returned,
+            );
+            if status == STATUS_INFO_LENGTH_MISMATCH && buffer.len() < (1 << 26) {
+                buffer = vec![0u64; buffer.len() * 2];
+                continue;
+            }
+            break status;
+        };
+        let result = (|| {
+            if status < 0 {
+                return None;
+            }
+            let count = buffer[0] as usize;
+            let entries = std::slice::from_raw_parts(buffer.as_ptr().add(2) as *const Entry, count.min((buffer.len() - 2) * 8 / 40));
+            let object = entries.iter().find(|e| e.process == me && e.handle == probe as usize)?.object;
+            if object == 0 {
+                return None; // addresses hidden from this process
+            }
+            Some(entries.iter().filter(|e| e.process == me && e.object == object && e.handle != probe as usize).count())
+        })();
+        CloseHandle(probe);
+        result
+    }
+}
+
+/// Ends a process the hard way (SIGKILL; `TerminateProcess` on Windows).
+pub fn kill_process(pid: u32) {
+    #[cfg(unix)]
+    // SAFETY: a signal to a process this test started.
+    unsafe {
+        libc::kill(pid as i32, libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    // SAFETY: plain process open and termination of a process this test started.
+    unsafe {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            TerminateProcess(handle, 9);
+            CloseHandle(handle);
+        }
+    }
+}
+
+/// A real shared library of the system that is no plug-in, if there is one in a file (macOS
+/// keeps its libraries in a cache).
+pub fn foreign_library() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        return Some(root.join("System32").join("version.dll")).filter(|path| path.is_file());
+    }
+    ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|path| path.exists())
+}
+
+#[cfg(unix)]
 pub fn process_exists(pid: u32) -> bool {
     // A zombie still has its entry, so "does not exist" also means "was reaped".
     if cfg!(target_os = "linux") {
@@ -138,6 +320,36 @@ pub fn process_exists(pid: u32) -> bool {
 }
 
 /// The executable a process runs, if it can be told (not for a zombie).
+#[cfg(windows)]
+pub fn executable_of(pid: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain process query into a local buffer of the size passed; closed at once.
+    let path = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buffer = [0u16; 1024];
+        let mut len = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 {
+            return None;
+        }
+        PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize]))
+    };
+    // The system spells the path its own way (drive letter case, short names): the container's
+    // path as the tests know it when it is that file.
+    let same = |a: &std::path::Path, b: &std::path::Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if same(&path, std::path::Path::new(CONTAINER)) {
+        return Some(PathBuf::from(CONTAINER));
+    }
+    Some(path)
+}
+
+/// The executable a process runs, if it can be told (not for a zombie).
+#[cfg(unix)]
 pub fn executable_of(pid: u32) -> Option<PathBuf> {
     if cfg!(target_os = "linux") {
         std::fs::read_link(format!("/proc/{pid}/exe")).ok()
@@ -150,6 +362,11 @@ pub fn executable_of(pid: u32) -> Option<PathBuf> {
 
 /// An executable that exits at once and is no container.
 pub fn not_a_container() -> PathBuf {
+    if cfg!(windows) {
+        // Prints its usage to the inherited output and exits.
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        return root.join("System32").join("whoami.exe");
+    }
     ["/bin/true", "/usr/bin/true"].into_iter().map(PathBuf::from).find(|path| path.is_file()).expect("a `true` executable")
 }
 
@@ -157,7 +374,18 @@ pub fn assert_clean(base: &std::path::Path, pids: &[u32]) {
     let deadline = Instant::now() + Duration::from_secs(5);
     for &pid in pids {
         while process_exists(pid) {
-            assert!(Instant::now() < deadline, "container process {pid} still exists (running or zombie)");
+            #[cfg(windows)]
+            let how = match process_identity(pid) {
+                Some((_, true)) => "still running",
+                Some((_, false)) => match handles_held_here(pid) {
+                    Some(n) => if n > 0 { "ended, but this process holds a handle to it" } else { "ended" },
+                    None => "ended; the handle table could not be read",
+                },
+                None => "gone",
+            };
+            #[cfg(unix)]
+            let how = "running or zombie";
+            assert!(Instant::now() < deadline, "container process {pid} still exists ({how})");
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -173,6 +401,15 @@ pub fn assert_clean(base: &std::path::Path, pids: &[u32]) {
 /// Children of this process that run the container binary (running or zombie).
 pub fn container_children() -> Vec<u32> {
     let me = std::process::id();
+    if cfg!(windows) {
+        // Windows keeps no zombies: a child that ended and whose handles are closed is gone.
+        let container = std::path::Path::new(CONTAINER).file_name().unwrap().to_string_lossy().to_lowercase();
+        return process_table()
+            .into_iter()
+            .filter(|(pid, parent, exe)| *parent == me && *pid != me && exe.to_lowercase() == container)
+            .map(|(pid, _, _)| pid)
+            .collect();
+    }
     if !cfg!(target_os = "linux") {
         return process_table().into_iter().filter(|(_, parent, _)| *parent == me).map(|(pid, _, _)| pid).collect();
     }
@@ -332,6 +569,9 @@ impl Drop for Scratch {
 /// A test plug-in library cargo built next to this test executable (`stpc_clap_test_plugin`,
 /// `stpc_vst3_test_plugin`).
 pub fn test_library(crate_name: &str) -> PathBuf {
+    if cfg!(windows) {
+        return built_beside_this_test(&format!("{crate_name}.dll"));
+    }
     let extension = if cfg!(target_os = "macos") { "dylib" } else { "so" };
     built_beside_this_test(&format!("lib{crate_name}.{extension}"))
 }
@@ -341,6 +581,20 @@ pub fn test_library(crate_name: &str) -> PathBuf {
 pub fn built_beside_this_test(name: &str) -> PathBuf {
     let executable = std::env::current_exe().unwrap();
     let found = executable.ancestors().skip(1).take(5).map(|folder| folder.join(name)).find(|path| path.is_file());
+    // Newer cargo leaves a dependency's library in `<profile>/build/<package>/<hash>/out`
+    // only: take the newest such copy.
+    let found = found.or_else(|| {
+        let build = executable.ancestors().skip(1).take(6).map(|folder| folder.join("build")).find(|dir| dir.is_dir())?;
+        let mut copies: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&build)
+            .ok()?
+            .flatten()
+            .flat_map(|package| std::fs::read_dir(package.path()).into_iter().flatten().flatten())
+            .map(|unit| unit.path().join("out").join(name))
+            .filter_map(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)))
+            .collect();
+        copies.sort();
+        copies.pop().map(|(_, path)| path)
+    });
     found.unwrap_or_else(|| panic!("{name} was not built near {}", executable.display()))
 }
 
@@ -362,6 +616,10 @@ pub fn vst3_bundle(dir: &std::path::Path, name: &str) -> PathBuf {
              <key>CFBundleShortVersionString</key><string>1.2.3</string>\n</dict></plist>\n"
         );
         std::fs::write(bundle.join("Contents").join("Info.plist"), plist).unwrap();
+    } else if cfg!(windows) {
+        let binaries = bundle.join("Contents").join(format!("{}-win", std::env::consts::ARCH));
+        std::fs::create_dir_all(&binaries).unwrap();
+        std::fs::copy(&library, binaries.join(format!("{name}.vst3"))).unwrap();
     } else {
         let binaries = bundle.join("Contents").join(format!("{}-linux", std::env::consts::ARCH));
         std::fs::create_dir_all(&binaries).unwrap();

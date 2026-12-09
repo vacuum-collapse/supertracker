@@ -28,9 +28,9 @@
 
 use std::cell::UnsafeCell;
 use std::io;
-use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
+use crate::handle::{Borrowed, Owned};
 use crate::shm::{self, Mapping};
 use crate::{MAX_BUSES, MAX_CHANNELS, MAX_FRAMES_LIMIT, PROTOCOL_VERSION};
 
@@ -416,7 +416,7 @@ pub struct Region {
 impl Region {
     /// Host side: creates the shared object, writes the static header and initialises the
     /// queue. The returned descriptor is sent to the container and can then be closed.
-    pub fn create(cfg: &RegionConfig) -> Result<(Region, OwnedFd), RegionError> {
+    pub fn create(cfg: &RegionConfig) -> Result<(Region, Owned), RegionError> {
         let layout = Layout::new(cfg)?;
         let (fd, map) = shm::create(layout.total_size).map_err(RegionError::Io)?;
         let region = Region { map, layout };
@@ -439,7 +439,7 @@ impl Region {
 
     /// Container side: maps the object and checks that its header matches `cfg` and this
     /// build's protocol version.
-    pub fn attach(fd: BorrowedFd<'_>, cfg: &RegionConfig) -> Result<Region, RegionError> {
+    pub fn attach(fd: Borrowed<'_>, cfg: &RegionConfig) -> Result<Region, RegionError> {
         let layout = Layout::new(cfg)?;
         let map = shm::attach(fd, layout.total_size).map_err(RegionError::Io)?;
         let region = Region { map, layout };
@@ -605,7 +605,7 @@ pub fn next_seq(seq: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::fd::AsFd;
+    use crate::handle::AsBorrowed;
     use std::sync::Arc;
 
     fn config() -> RegionConfig {
@@ -634,16 +634,16 @@ mod tests {
     #[test]
     fn attach_checks_layout_and_version() {
         let (region, fd) = Region::create(&config()).unwrap();
-        let other = Region::attach(fd.as_fd(), &config()).unwrap();
+        let other = Region::attach(fd.borrowed(), &config()).unwrap();
         // SAFETY: channel 3 exists and holds 512 samples in both mappings.
         unsafe {
             *region.input(3).add(511) = 0.25;
             assert_eq!(*other.input(3).add(511), 0.25);
         }
         let wrong = RegionConfig { out_event_capacity: 8, ..config() };
-        assert!(matches!(Region::attach(fd.as_fd(), &wrong), Err(RegionError::Mismatch(_))));
+        assert!(matches!(Region::attach(fd.borrowed(), &wrong), Err(RegionError::Mismatch(_))));
         region.header().fixed.version.store(PROTOCOL_VERSION + 1, Ordering::Relaxed);
-        let err = Region::attach(fd.as_fd(), &config()).err().unwrap();
+        let err = Region::attach(fd.borrowed(), &config()).err().unwrap();
         assert!(err.to_string().contains("protocol version"), "{err}");
     }
 

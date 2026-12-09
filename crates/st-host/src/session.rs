@@ -47,6 +47,8 @@ pub struct Session {
     save_hooks: Mutex<Vec<Box<dyn Fn(&str) + Send + Sync>>>,
     /// Discard was chosen at quit: the recovery copy is not written again.
     discarded: std::sync::atomic::AtomicBool,
+    /// The folder of the last file or folder a chooser returned in this run.
+    last_folder: Mutex<Option<PathBuf>>,
     /// What runs when the host quits, after the final project was secured.
     quit_hooks: Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
 }
@@ -184,7 +186,24 @@ impl Session {
             quit_hooks: Mutex::new(Vec::new()),
             save_hooks: Mutex::new(Vec::new()),
             discarded: Default::default(),
+            last_folder: Mutex::new(None),
         }))
+    }
+
+    /// Shows a chooser that starts in the open project's folder, else in the last folder a chooser
+    /// returned, and remembers the folder of what it returns.
+    fn choose(&self, dialog: &FileDialog) -> Result<Option<PathBuf>> {
+        let mut dialog = dialog.clone();
+        if dialog.directory.is_none() {
+            let last = self.last_folder.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+            dialog.directory = self.path().and_then(|path| path.parent().map(Path::to_path_buf)).filter(|folder| folder.is_dir()).or(last.filter(|folder| folder.is_dir()));
+        }
+        let chosen = self.dialogs.choose(&dialog)?;
+        if let Some(path) = &chosen {
+            let folder = if path.is_dir() { Some(path.clone()) } else { path.parent().map(Path::to_path_buf) };
+            *self.last_folder.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = folder;
+        }
+        Ok(chosen)
     }
 
     pub(crate) fn register(self: &Arc<Self>, commands: &mut Commands) {
@@ -463,7 +482,7 @@ impl Session {
     pub fn open(&self, payload: PathPayload) -> Result<Value> {
         let chosen = match payload.path {
             Some(path) => absolute(path)?,
-            None => match self.dialogs.choose(&FileDialog::open_file("Open Project", project_filters()))? {
+            None => match self.choose(&FileDialog::open_file("Open Project", project_filters()))? {
                 Some(path) => path,
                 None => return Ok(cancelled()),
             },
@@ -492,10 +511,12 @@ impl Session {
             None => {
                 // A recovered session that lost its file proposes that file's name, not the project's
                 // (which may still be its template's).
-                let suggested = self.document().suggested_file().and_then(|file| file.file_name()).map(|name| name.to_string_lossy().into_owned());
+                // Save As keeps the open file's name to start from.
+                let recovered = self.document().suggested_file().map(Path::to_path_buf);
+                let suggested = recovered.or_else(|| self.path()).and_then(|file| file.file_name().map(|name| name.to_string_lossy().into_owned()));
                 let name = self.project().map(|project| file_stem(project.display_name())).unwrap_or_else(|| "Untitled".to_string());
                 let dialog = FileDialog::save_file("Save Project", &suggested.unwrap_or_else(|| format!("{name}.supertracker")), project_filters());
-                match self.dialogs.choose(&dialog)? {
+                match self.choose(&dialog)? {
                     Some(path) if path.extension().is_none() => path.with_extension("supertracker"),
                     Some(path) => path,
                     None => return Ok(cancelled()),
@@ -631,7 +652,7 @@ impl Session {
     pub fn import_midi(&self, payload: PathPayload) -> Result<Value> {
         let chosen = match payload.path {
             Some(path) => absolute(path)?,
-            None => match self.dialogs.choose(&FileDialog::open_file("Import MIDI File", midi_filters()))? {
+            None => match self.choose(&FileDialog::open_file("Import MIDI File", midi_filters()))? {
                 Some(path) => path,
                 None => return Ok(cancelled()),
             },
@@ -657,7 +678,7 @@ impl Session {
             Some(path) => absolute(path)?,
             None => {
                 let dialog = FileDialog::save_file("Export MIDI File", &format!("{}.mid", file_stem(project.display_name())), midi_filters());
-                match self.dialogs.choose(&dialog)? {
+                match self.choose(&dialog)? {
                     Some(path) if path.extension().is_none() => path.with_extension("mid"),
                     Some(path) => path,
                     None => return Ok(cancelled()),
@@ -709,7 +730,7 @@ impl Session {
     /// `dialog.openSample`: an audio file to load.
     pub fn choose_sample(&self, _: NoPayload) -> Result<Value> {
         let audio = FileFilter::new("Audio files", &["wav", "wave", "aif", "aiff", "aifc", "caf", "flac", "mp3", "m4a", "ogg"]);
-        Ok(match self.dialogs.choose(&FileDialog::open_file("Choose a Sample", vec![audio]))? {
+        Ok(match self.choose(&FileDialog::open_file("Choose a Sample", vec![audio]))? {
             Some(path) => json!({ "path": path }),
             None => cancelled(),
         })
@@ -725,12 +746,12 @@ impl Session {
             .unwrap_or_else(|| "Mixdown".to_string());
         if payload.mode.as_deref() == Some("stems") {
             let dialog = FileDialog::choose_folder("A new folder will be created here for this stem export.").confirm_label("Export here");
-            let Some(parent) = self.dialogs.choose(&dialog)? else { return Ok(cancelled()) };
+            let Some(parent) = self.choose(&dialog)? else { return Ok(cancelled()) };
             let folder = reserve_stems_folder(&parent, &name)?;
             return Ok(json!({ "path": folder, "mode": "stems" }));
         }
         let dialog = FileDialog::save_file("Export Audio", &format!("{name}.wav"), vec![FileFilter::new("WAV audio", &["wav"])]);
-        Ok(match self.dialogs.choose(&dialog)? {
+        Ok(match self.choose(&dialog)? {
             Some(path) => json!({ "path": path }),
             None => cancelled(),
         })
@@ -738,7 +759,7 @@ impl Session {
 
     /// `project.media.chooseRoot`: a folder to search for missing media.
     pub fn choose_media_root(&self, _: NoPayload) -> Result<Value> {
-        Ok(match self.dialogs.choose(&FileDialog::choose_folder("Choose a Folder to Search"))? {
+        Ok(match self.choose(&FileDialog::choose_folder("Choose a Folder to Search"))? {
             Some(path) => json!({ "path": path }),
             None => cancelled(),
         })
@@ -747,7 +768,7 @@ impl Session {
     /// `library.chooseRoot`: a folder to add to the sound library; its scan is the library's
     /// (`library.scan`), whose result is this command's result.
     pub fn choose_library_root(&self, _: NoPayload) -> Result<Value> {
-        let Some(folder) = self.dialogs.choose(&FileDialog::choose_folder("Add a Folder to the Library"))? else {
+        let Some(folder) = self.choose(&FileDialog::choose_folder("Add a Folder to the Library"))? else {
             return Ok(cancelled());
         };
         Ok(self.calls.call("library.scan", json!({ "roots": [folder] }))?)

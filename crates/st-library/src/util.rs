@@ -507,7 +507,14 @@ mod tests {
         assert_eq!((file_name("/a/b/c.WAV"), parent("/a/b/c.wav"), parent("/a"), stem("/a/My.Kit.stkit")), ("c.WAV", "/a/b", "/", "My.Kit"));
         assert_eq!((extension("/a/b/c.WAV"), extension("/a/.hidden"), extension("/a/none")), ("wav".to_string(), String::new(), String::new()));
         assert!(is_inside("/a/b/c", "/a/b") && is_inside("/a/b", "/a/b") && !is_inside("/a/bc", "/a/b") && is_inside("/x", "/"));
-        assert_eq!(normalized("/a/./b/../c/"), "/a/c");
+        assert_eq!(normalized("/a/./b/../c/"), if cfg!(windows) { r"\a\c" } else { "/a/c" });
+        #[cfg(windows)]
+        {
+            assert_eq!(normalized(r"C:\a\.\b\..\c\"), r"C:\a\c");
+            assert_eq!(normalized(r"C:\"), r"C:\", "a drive's root keeps its separator");
+            assert_eq!((file_name(r"C:\a\b.wav"), parent(r"C:\a\b.wav")), ("b.wav", r"C:\a"));
+            assert!(is_inside(r"C:\a\b", r"C:\a") && !is_inside(r"C:\ab", r"C:\a"));
+        }
         assert_eq!(volume_name("/Volumes/Drive/Samples"), Some("Drive".to_string()));
         assert_eq!(volume_name("/Users/me"), None);
     }

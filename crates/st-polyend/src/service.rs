@@ -391,7 +391,12 @@ impl PolyendService {
         }
         for (name, body) in [("polyend-in", session_loop as fn(Arc<Shared>)), ("polyend-out", write_loop)] {
             let shared = self.shared.clone();
-            match thread::Builder::new().name(name.into()).spawn(move || body(shared)) {
+            match thread::Builder::new().name(name.into()).spawn(move || {
+                // The link waits in steps of a few milliseconds; Windows' timer would make each
+                // one at least 15.6 ms.
+                let _timer = FineTimer::new();
+                body(shared)
+            }) {
                 Ok(handle) => threads.push(handle),
                 Err(error) => (self.shared.options.log)(&format!("the {name} thread could not be started: {error}")),
             }
@@ -1564,6 +1569,31 @@ fn write_loop(shared: Arc<Shared>) {
         let result = link.writer.as_mut().map(|writer| writer.write(&bytes));
         if let Some(Err(error)) = result {
             link.failed = Some(error);
+        }
+    }
+}
+
+/// A 1 ms system timer while it lives (Windows: `timeBeginPeriod`/`timeEndPeriod`; elsewhere
+/// timed waits are precise already and this does nothing).
+struct FineTimer;
+
+impl FineTimer {
+    fn new() -> FineTimer {
+        // SAFETY: no preconditions; undone in Drop.
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeBeginPeriod(1);
+        }
+        FineTimer
+    }
+}
+
+impl Drop for FineTimer {
+    fn drop(&mut self) {
+        // SAFETY: matches the call in `new`.
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeEndPeriod(1);
         }
     }
 }

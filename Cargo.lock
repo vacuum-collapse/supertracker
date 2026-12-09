@@ -2271,6 +2271,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2287,12 +2288,17 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-web-kit",
+ "png",
  "rfd",
  "serde",
  "serde_json",
+ "st-agent",
  "st-host",
  "tao",
  "webkit2gtk",
+ "webview2-com",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
  "wry",
 ]
 
@@ -2308,6 +2314,7 @@ dependencies = [
  "st-samples",
  "stpc-client",
  "tracker-engine",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2334,6 +2341,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "st-project",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2343,6 +2351,7 @@ dependencies = [
  "midir",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2352,6 +2361,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2372,6 +2382,7 @@ dependencies = [
  "serde_json",
  "symphonia",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2386,6 +2397,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "stpc-transport",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2393,6 +2405,7 @@ name = "stpc-transport"
 version = "0.3.0"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

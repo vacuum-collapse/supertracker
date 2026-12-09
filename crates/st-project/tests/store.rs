@@ -434,7 +434,7 @@ fn templates_and_the_startup_session() {
     assert!(store.project() == Some(&current_before) && store.is_dirty(), "saving a template does not touch the open session");
     assert_eq!(fs::read(store.recovery_file()).unwrap(), recovery_before, "template saves must not change the recovery file");
     assert_eq!(store.templates(), vec![template.clone()]);
-    assert!(sample_path(&store.template_project("hardware-editors").unwrap()).starts_with(&*support.join("Templates/hardware-editors/Template.media").to_string_lossy()), "a template owns a copy of its media");
+    assert!(Path::new(&sample_path(&store.template_project("hardware-editors").unwrap())).starts_with(support.join("Templates/hardware-editors/Template.media")), "a template owns a copy of its media");
 
     let mut reopened = Session::new(&support).unwrap();
     let recovered = reopened.startup().unwrap();

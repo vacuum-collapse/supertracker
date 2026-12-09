@@ -73,7 +73,8 @@
   function emptyHint() {
     const names = (FX()?.categories(S().state.plugins) || []).map(group => String(group.name || '').trim()).filter(Boolean);
     const builtin = names.length === 1 ? `the ${names[0]} effects` : names.length ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)} effects` : '';
-    return [builtin, 'your VST3 and Audio Unit plug-ins'].filter(Boolean).join(', or ');
+    const formats = ['windows', 'linux'].includes(window.STUtil?.platform?.()) ? 'VST3 and CLAP' : 'VST3 and Audio Unit';
+    return [builtin, `your ${formats} plug-ins`].filter(Boolean).join(', or ');
   }
   function addPanel(owner, prefix) {
     const query = local.query.trim().toLowerCase(), match = name => !query || String(name).toLowerCase().includes(query);

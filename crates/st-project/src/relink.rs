@@ -417,7 +417,7 @@ fn file_name(path: &str) -> String {
 
 fn file_info(path: &str) -> FileInfo {
     let normalized = media::normalize(Path::new(path));
-    let canonical = fs::canonicalize(&normalized).unwrap_or(normalized);
+    let canonical = fs::canonicalize(&normalized).map(media::plain).unwrap_or(normalized);
     let text = canonical.to_string_lossy().into_owned();
     let Ok(metadata) = fs::metadata(&canonical) else {
         return FileInfo { path: text, size: 0, modified: 0.0, available: false, status: FileStatus::Missing };
@@ -459,12 +459,21 @@ fn unhashed_name(name: &str) -> &str {
     name
 }
 
+/// A separator of path components: `/`, and on Windows also `\`.
+fn is_separator(character: char) -> bool {
+    character == '/' || (cfg!(windows) && character == '\\')
+}
+
 fn inside(path: &str, root: &str) -> bool {
-    path == root || path.starts_with(&if root == "/" { "/".to_string() } else { format!("{root}/") })
+    if path == root {
+        return true;
+    }
+    let root = root.trim_end_matches(is_separator);
+    path.len() > root.len() && path.starts_with(root) && path[root.len()..].starts_with(is_separator)
 }
 
 fn common_suffix(left: &str, right: &str) -> i64 {
-    left.split('/').rev().filter(|part| !part.is_empty()).zip(right.split('/').rev().filter(|part| !part.is_empty())).take_while(|(a, b)| a.to_lowercase() == b.to_lowercase()).count() as i64
+    left.split(is_separator).rev().filter(|part| !part.is_empty()).zip(right.split(is_separator).rev().filter(|part| !part.is_empty())).take_while(|(a, b)| a.to_lowercase() == b.to_lowercase()).count() as i64
 }
 
 fn references(project: &Project, project_file: Option<&Path>) -> Vec<Ref> {
@@ -792,7 +801,7 @@ pub fn find_candidates(
             for relocation in relocations {
                 let from = media::normalize(&relocation.from).to_string_lossy().into_owned();
                 if inside(path, &from) {
-                    let suffix = path[from.len()..].trim_matches('/');
+                    let suffix = path[from.len()..].trim_matches(is_separator);
                     let moved = media::normalize(&relocation.to).join(suffix);
                     add(&mut candidate_info, &mut hints, &mut truncated, candidate_limit, file_info(&moved.to_string_lossy()), reference, "root relocation");
                 }

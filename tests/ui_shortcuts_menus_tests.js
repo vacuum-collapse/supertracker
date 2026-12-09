@@ -121,5 +121,27 @@ async function test(name, run) { await run(); count++; console.log('PASS ' + nam
     assert(seen.size >= 20, 'parsed ' + seen.size);
   });
 
+  await test('every Ctrl/Cmd shortcut a menu shows is run by the page as that menu command (Windows\' web view and browsers see the keys)', () => {
+    const { app } = web.app();
+    const menus = fs.readFileSync('crates/st-app/src/menus.rs', 'utf8');
+    // Keys whose meaning depends on what has focus: the page handles them per view (and text fields natively).
+    const contextual = new Set(['selectAll']);
+    const codes = { ',': 'Comma', '/': 'Slash', '[': 'BracketLeft', ']': 'BracketRight' };
+    let checked = 0;
+    for (const m of menus.matchAll(/\bkeyed\("([^"]+)", "([^"]+)", "([^"]+)"\)/g)) {
+      const [, title, command, shortcut] = m;
+      const parts = shortcut.split('+');
+      if (parts[0] !== 'CmdOrCtrl' || contextual.has(command)) continue;
+      const base = parts.at(-1), shiftKey = parts.includes('Shift');
+      const code = codes[base] || (/^[0-9]$/.test(base) ? 'Digit' + base : 'Key' + base.toUpperCase());
+      const key = /^[A-Z]$/.test(base) ? (shiftKey ? base : base.toLowerCase()) : base;
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        assert.equal(app.menuShortcutCommand({ key, code, shiftKey, altKey: false, ...modifier }), command, `${shortcut} (${title}) with ${Object.keys(modifier)[0]}`);
+      }
+      checked++;
+    }
+    assert(checked >= 25, 'checked ' + checked);
+  });
+
   console.log(`${count} UI shortcut and menu tests passed`);
 })().catch(error => { console.error(error); process.exit(1); });

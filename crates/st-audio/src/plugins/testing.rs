@@ -107,8 +107,9 @@ pub struct Installed {
     pub vst3: PathBuf,
 }
 
+/// The file cargo builds for the cdylib `name`: `lib<name>.dylib`, `lib<name>.so` or `<name>.dll`.
 fn library(name: &str) -> String {
-    format!("lib{name}.{}", if cfg!(target_os = "macos") { "dylib" } else { "so" })
+    format!("{}{name}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX)
 }
 
 /// The directory cargo builds into for this test run: `<target>/<profile>`.
@@ -128,7 +129,7 @@ pub fn artifacts() -> &'static Artifacts {
     FOUND.get_or_init(|| {
         let directory = build_directory();
         let found = Artifacts {
-            container: directory.join("supertracker-plugin-container"),
+            container: directory.join(format!("supertracker-plugin-container{}", std::env::consts::EXE_SUFFIX)),
             clap_library: directory.join(library("stpc_clap_test_plugin")),
             vst3_library: directory.join(library("stpc_vst3_test_plugin")),
         };
@@ -164,6 +165,12 @@ impl Artifacts {
                 );
                 std::fs::write(bundle.join("Contents").join("Info.plist"), plist).expect("the bundle's property list");
             }
+        } else if cfg!(windows) {
+            // A CLAP plug-in is the library itself; a VST3 bundle keeps it in Contents/<arch>-win.
+            std::fs::copy(&self.clap_library, &clap).expect("copy the CLAP plug-in");
+            let binaries = vst3.join("Contents").join(format!("{}-win", std::env::consts::ARCH));
+            std::fs::create_dir_all(&binaries).expect("a VST3 bundle");
+            std::fs::copy(&self.vst3_library, binaries.join("ST Test.vst3")).expect("copy the VST3 plug-in");
         } else {
             std::fs::copy(&self.clap_library, &clap).expect("copy the CLAP plug-in");
             let binaries = vst3.join("Contents").join(format!("{}-linux", std::env::consts::ARCH));

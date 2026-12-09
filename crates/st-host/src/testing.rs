@@ -40,6 +40,10 @@ impl TempDir {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.subsec_nanos()).unwrap_or(0);
         let path = std::env::temp_dir().join(format!("st-host-{label}-{}-{unique}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&path).expect("create a temporary folder");
+        // On Windows the temporary folder's path may use short names (RUNNER~1); the host shows
+        // files by their full names, so tests use those too.
+        #[cfg(windows)]
+        let path = std::fs::canonicalize(&path).map(st_project::media::plain).unwrap_or(path);
         TempDir(path)
     }
 

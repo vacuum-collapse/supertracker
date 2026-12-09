@@ -59,7 +59,21 @@ impl std::error::Error for SampleError {}
 /// `Result` with [`SampleError`].
 pub type Result<T> = std::result::Result<T, SampleError>;
 
-/// The last path component, for messages ("kick.wav" rather than the whole path).
+/// The last path component, for messages ("kick.wav" rather than the whole path). Windows
+/// paths separate components with `\` as well as `/`.
 pub(crate) fn file_name(path: &str) -> &str {
-    path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path)
+    let separator = |character: char| character == '/' || (cfg!(windows) && character == '\\');
+    path.rsplit(separator).find(|part| !part.is_empty()).unwrap_or(path)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_file_name_is_the_last_component() {
+        assert_eq!(super::file_name("/music/Kick 01.wav"), "Kick 01.wav");
+        assert_eq!(super::file_name("/music/Drums/"), "Drums");
+        assert_eq!(super::file_name("kick.wav"), "kick.wav");
+        #[cfg(windows)]
+        assert_eq!(super::file_name(r"C:\Music\Kick 01.wav"), "Kick 01.wav");
+    }
 }

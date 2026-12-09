@@ -3,10 +3,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+
+use stpc_transport::handle::{AsBorrowed, Borrowed as BorrowedFd, Owned as OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -27,7 +27,11 @@ use crate::spawn;
 use crate::{ContainerId, Error, InstanceId, Result};
 
 /// File name of the container executable, looked up next to the host's own executable.
+#[cfg(not(windows))]
 pub const CONTAINER_BINARY_NAME: &str = "supertracker-plugin-container";
+/// File name of the container executable.
+#[cfg(windows)]
+pub const CONTAINER_BINARY_NAME: &str = "supertracker-plugin-container.exe";
 /// Environment variable overriding the container executable path.
 pub const ENV_CONTAINER_PATH: &str = "STPC_CONTAINER_PATH";
 
@@ -375,6 +379,8 @@ pub(crate) struct SupInner {
     next_container: AtomicU32,
     next_socket: AtomicU32,
     closed: AtomicBool,
+    /// The host's main window and whether it shows something modal (`set_host_window`).
+    host_window: Mutex<(u64, bool)>,
     housekeeping_stop: Mutex<bool>,
     housekeeping_wake: Condvar,
     housekeeping: Mutex<Option<JoinHandle<()>>>,
@@ -402,6 +408,7 @@ impl Supervisor {
             next_container: AtomicU32::new(1),
             next_socket: AtomicU32::new(1),
             closed: AtomicBool::new(false),
+            host_window: Mutex::new((0, false)),
             housekeeping_stop: Mutex::new(false),
             housekeeping_wake: Condvar::new(),
             housekeeping: Mutex::new(None),
@@ -413,6 +420,29 @@ impl Supervisor {
             .map_err(Error::Io)?;
         *inner.housekeeping.lock().unwrap() = Some(handle);
         Ok(Supervisor { inner })
+    }
+
+    /// The host's main window, as a platform window handle (Windows: the `HWND` as a number;
+    /// 0: none). Editor windows of every container, open and future, are owned by it on
+    /// Windows, so they stay above it without being above other applications.
+    pub fn set_host_window(&self, window: u64) {
+        let state = {
+            let mut host = self.inner.host_window.lock().unwrap();
+            host.0 = window;
+            *host
+        };
+        self.inner.send_host_window(state);
+    }
+
+    /// Whether the host shows something modal of its own (a dialog or menu drawn inside its
+    /// window). On Windows editor windows are hidden meanwhile and come back afterwards.
+    pub fn set_host_modal(&self, modal: bool) {
+        let state = {
+            let mut host = self.inner.host_window.lock().unwrap();
+            host.1 = modal;
+            *host
+        };
+        self.inner.send_host_window(state);
     }
 
     pub fn policy(&self) -> GroupingPolicy {
@@ -629,8 +659,24 @@ impl SupInner {
         inner.process = Some(Process { child, conn: conn.clone() });
         inner.reader = Some(reader);
         drop(inner);
+        // A new container learns the host's window before any editor opens in it.
+        let (window, modal) = *self.host_window.lock().unwrap();
+        if window != 0 || modal {
+            let _ = conn.call(&Request::SetHostWindow { window, modal }, &[], self.config.request_timeout);
+        }
         self.emit(HostEvent::ContainerStarted { container: container.id, pid });
         Ok((conn, generation))
+    }
+
+    /// Tells every running container the host's window state (best effort: a container that
+    /// does not answer in time keeps the previous state).
+    fn send_host_window(&self, (window, modal): (u64, bool)) {
+        let containers: Vec<Arc<Container>> = self.containers.lock().unwrap().values().cloned().collect();
+        for container in containers {
+            if let Some((conn, _)) = container.running() {
+                let _ = conn.call(&Request::SetHostWindow { window, modal }, &[], self.config.request_timeout);
+            }
+        }
     }
 
     fn create_instance(self: &Arc<Self>, config: InstanceConfig) -> Result<Instance> {
@@ -676,6 +722,7 @@ impl SupInner {
             waiting: std::cell::UnsafeCell::new(Waiting::new(config.event_capacity as usize)),
             held_blocks: AtomicU32::new(0),
             region_ref: Mutex::new(None),
+            lost_waker: Mutex::new(None),
             dirty: Mutex::new(HashMap::new()),
             control: Mutex::new(Control {
                 sample_rate: config.sample_rate,
@@ -742,7 +789,7 @@ impl SupInner {
             queue_capacity: control.config.notification_capacity,
             wake_mode: mode as u32,
         };
-        let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.as_fd()).collect();
+        let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.borrowed()).collect();
         let request = Request::CreateInstance { instance: shared.id, params };
         let info = match conn.call(&request, &borrowed, self.config.create_timeout) {
             Ok(Response::Info { info }) => info,
@@ -809,6 +856,7 @@ impl SupInner {
         );
         shared.lock_gate();
         *shared.region_ref.lock().unwrap() = Some(link.region.clone());
+        *shared.lost_waker.lock().unwrap() = link.waiter.local_notifier();
         // SAFETY: the gate is held exclusively.
         unsafe { (*shared.rt.get()).install(link, dry) };
         shared.late_since_ns.store(0, Ordering::Release);
@@ -977,7 +1025,7 @@ fn reader_thread(
         let _ = process.child.kill();
         let status = process.child.wait().ok();
         let reason = inner.intent.take().unwrap_or_else(|| match status {
-            Some(status) => match status.signal() {
+            Some(status) => match crate::os::crash_signal(&status) {
                 Some(signal) => ExitReason::Crashed { signal },
                 None => ExitReason::Exited { code: status.code().unwrap_or(-1) },
             },
@@ -1299,7 +1347,7 @@ impl Instance {
             .unwrap_or(WakeMode::Address);
         let result = (|| -> Result<InstanceInfo> {
             let (link, fds) = new_link(&control, max_frames, mode)?;
-            let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.as_fd()).collect();
+            let borrowed: Vec<BorrowedFd<'_>> = fds.iter().map(|fd| fd.borrowed()).collect();
             let request = Request::Reconfigure { instance: self.shared.id, sample_rate, max_frames };
             let info = match conn.call(&request, &borrowed, self.sup.config.create_timeout)? {
                 Response::Info { info } => info,
@@ -1311,6 +1359,7 @@ impl Instance {
                 max_frames as usize,
             );
             *self.shared.region_ref.lock().unwrap() = Some(link.region.clone());
+            *self.shared.lost_waker.lock().unwrap() = link.waiter.local_notifier();
             // SAFETY: the gate is held exclusively.
             unsafe { (*self.shared.rt.get()).install(link, dry) };
             Ok(info)

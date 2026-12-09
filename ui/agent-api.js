@@ -22,6 +22,8 @@
   'use strict';
   const S = () => window.ST, st = () => S().state;
   const { clone } = window.STUtil;
+  // An absolute file path for this host ("/...", and "C:\\..." on Windows).
+  const absolute = path => window.STUtil.isAbsolutePath(path);
   const instrumentPlugin = (p, index) => window.STRoutingProject.instrumentPlugin(p, index);
   const clampNum = (n, a, b) => Math.max(a, Math.min(b, n));
   const round = (value, digits = 4) => Number(Number(value).toFixed(digits));
@@ -1406,7 +1408,7 @@
       path = found.items[0].path;
     }
     // Built-in samples are project references the host resolves itself (createInstrument names one).
-    if (typeof path !== 'string' || !(path.startsWith('/') || /^builtin:./.test(path))) fail('path must be an absolute file path, or a built-in sample such as "builtin:wavetables/Basic/Saw.wav".');
+    if (typeof path !== 'string' || !(absolute(path) || /^builtin:./.test(path))) fail('path must be an absolute file path, or a built-in sample such as "builtin:wavetables/Basic/Saw.wav".');
     const track = params.track === undefined ? st().track : findTrack(p, params.track);
     const index = params.instrument === undefined ? p.tracks[track].instrument : findInstrument(p, params.instrument);
     requireUnfrozen(p, [track]);
@@ -1426,7 +1428,7 @@
   const SAMPLE_LIST_MAX = 500, SAMPLE_EXTENSIONS = new Set(['wav', 'wave', 'aif', 'aiff', 'aifc', 'caf', 'flac', 'mp3', 'mp2', 'mp1', 'm4a', 'mp4', 'm4b', 'aac', 'ogg', 'oga']);
   let sampleListSerial = 0;
   const fileRow = path => {
-    const parts = path.split('/').filter(Boolean), file = parts.at(-1) || path, dot = file.lastIndexOf('.');
+    const parts = window.STUtil.pathParts(path).filter(Boolean), file = parts.at(-1) || path, dot = file.lastIndexOf('.');
     return { id: path, path, name: dot > 0 ? file.slice(0, dot) : file, kind: 'sample', extension: dot > 0 ? file.slice(dot + 1).toLowerCase() : '', pack: parts.at(-2) || '', category: '', tags: [] };
   };
   function sampleListOut(list) {
@@ -1476,7 +1478,7 @@
     const items = [], missing = [], offline = [], skipped = [], seen = new Set();
     wanted.forEach((item, i) => {
       const entry = lookedUp ? found[i] : null, path = entry?.path || item.path;
-      if (!path.startsWith('/')) { missing.push(item.path); return; }
+      if (!absolute(path)) { missing.push(item.path); return; }
       if (seen.has(path)) { skipped.push({ path: item.path, reason: 'listed twice' }); return; }
       const indexed = entry?.item && typeof entry.item === 'object' ? entry.item : null;
       if (indexed && indexed.kind && indexed.kind !== 'sample') { skipped.push({ path: item.path, reason: `${indexed.kind === 'nks' ? 'an NKS preset' : `a ${indexed.kind}`}, not a sample` }); return; }
@@ -1918,7 +1920,7 @@
         + `${dropped.map(item => `${item.display ?? round(item.normalized * 100, 1) + '%'}`).join(', ')}). Set them again, one per call.` } : {}) };
   });
   const picturePath = params => {
-    if (params.path !== undefined && (typeof params.path !== 'string' || !params.path.startsWith('/') || !/\.png$/i.test(params.path))) fail('path must be an absolute path ending in .png.');
+    if (params.path !== undefined && (typeof params.path !== 'string' || !absolute(params.path) || !/\.png$/i.test(params.path))) fail('path must be an absolute path ending in .png.');
     return params.path !== undefined ? { path: params.path } : {};
   };
   const seconds = (params, key) => {
@@ -2002,7 +2004,7 @@
     if ((params.path === undefined) === (params.query === undefined)) fail('Give either path (an .nksf/.nksfx file) or query.');
     let path = params.path;
     if (params.query !== undefined) { const found = await api.searchNKS({ query: params.query, kind, limit: 1 }); if (!found.items.length) fail(`No NKS ${kind} preset matches "${params.query}".`); path = found.items[0].path; }
-    if (typeof path !== 'string' || !path.startsWith('/')) fail('path must be an absolute preset path.');
+    if (typeof path !== 'string' || !absolute(path)) fail('path must be an absolute preset path.');
     const track = params.track === undefined ? st().track : findTrack(p, params.track);
     requireUnfrozen(p, [track]);
     const busy = blockedByBusyUI(); if (busy) fail(`Cannot load a preset while ${busy}.`);
@@ -2582,7 +2584,7 @@
   });
   method('save', 'Save the project (to its current file, or to path as .supertracker).', ['path', '_host'], async params => {
     if (params.path !== undefined
-        && (typeof params.path !== 'string' || !params.path.startsWith('/') || !/\.supertracker$/i.test(params.path))) fail('path must be an absolute path ending in .supertracker.');
+        && (typeof params.path !== 'string' || !absolute(params.path) || !/\.supertracker$/i.test(params.path))) fail('path must be an absolute path ending in .supertracker.');
     const ok = await S().projectAction(params.path ? 'saveAs' : 'save', params.path);
     if (!ok) fail(`The project was not saved${toastText() ? ': ' + toastText() : '.'}`);
     return { saved: true, path: params.path || params._host?.projectPath || null, name: project().name };
@@ -2615,7 +2617,7 @@
     const stems = params.channel === undefined ? null : (Array.isArray(params.channel) ? params.channel : [params.channel]).map((ref, i) => findChannel(project(), ref, `channel[${i}]`));
     if (stems && (!stems.length || new Set(stems.map(ch => ch.owner)).size !== stems.length)) fail('Give one or more channels, each once.');
     if (typeof params.path !== 'string'
-        || !params.path.startsWith('/')
+        || !absolute(params.path)
         || (stems ? /\.wav$/i.test(params.path) : !/\.wav$/i.test(params.path))) fail(stems
           ? 'With channel, path must be an absolute folder path (not ending in .wav): one WAV per channel is written into it.'
           : 'path must be an absolute path ending in .wav.');
@@ -2659,7 +2661,7 @@
     const resolution = params.resolution ?? 'bands'; if (!['bands', 'fine', 'full'].includes(resolution)) fail('resolution must be "bands", "fine" or "full".');
     const peaks = params.peaks ?? 12; if (!isInt(peaks) || peaks < 0 || peaks > 64) fail('peaks must be a whole number from 0 to 64.');
     for (const [key, extension] of [['spectrumPath', 'csv'], ['wavPath', 'wav']]) if (params[key] !== undefined
-        && (typeof params[key] !== 'string' || !params[key].startsWith('/') || !new RegExp(`\\.${extension}$`, 'i').test(params[key]))) fail(`${key} must be an absolute path ending in .${extension}.`);
+        && (typeof params[key] !== 'string' || !absolute(params[key]) || !new RegExp(`\\.${extension}$`, 'i').test(params[key]))) fail(`${key} must be an absolute path ending in .${extension}.`);
     if (resolution === 'full' && params.spectrumPath === undefined) fail('The full spectrum is too large for an answer: give spectrumPath (.csv) to have it written to a file.');
     if (!st().native) fail('Channel analysis runs only in the SuperTracker app.');
     let result;
@@ -2784,7 +2786,7 @@
   });
   method('openProject', 'Open a project file (absolute path ending in .supertracker), replacing the open session. ifUnsaved says what happens to unsaved changes of the '
       + 'current session: "cancel" (default: nothing is opened and the answer says so), "save" (save it to its file first) or "discard".', ['path', 'ifUnsaved', '_host'], async params => {
-    if (typeof params.path !== 'string' || !params.path.startsWith('/') || !/\.supertracker$/i.test(params.path)) fail('path must be an absolute path ending in .supertracker.');
+    if (typeof params.path !== 'string' || !absolute(params.path) || !/\.supertracker$/i.test(params.path)) fail('path must be an absolute path ending in .supertracker.');
     const ifUnsaved = params.ifUnsaved ?? 'cancel'; if (!['cancel', 'save', 'discard'].includes(ifUnsaved)) fail('ifUnsaved must be "cancel", "save" or "discard".');
     if (!st().native) fail('Projects open only in the SuperTracker app.');
     const busy = blockedByBusyUI(); if (busy) fail(`Cannot open a project while ${busy}.`);
@@ -2904,7 +2906,8 @@
   const KEYS = Object.fromEntries(Object.entries(docs).map(([name, info]) => [name, new Set([...info.params, '_host'])]));
   let tail = Promise.resolve(), busyCount = 0, terminationSuspended = false, admissionGeneration = 0;
   async function run(name, params) {
-    if (terminationSuspended) fail('SuperTracker is preparing to quit. Cancel quitting before sending more AI commands.');
+    // dialog and uiState also run while quitting: the dialog may be the quit question.
+    if (terminationSuspended && name !== 'dialog' && name !== 'uiState') fail('SuperTracker is preparing to quit. Cancel quitting before sending more AI commands.');
     if (!Object.hasOwn(api, name)) fail(`Unknown method "${name}". Methods: ${Object.keys(api).join(', ')}.`);
     if (params === undefined || params === null) params = {};
     if (typeof params !== 'object' || Array.isArray(params)) fail('params must be a JSON object.');
@@ -2912,6 +2915,14 @@
     return api[name](params);
   }
   /* Entry point for the native control socket. Returns a JSON string {ok, result|error, notices}. */
+  /* Answers in the words and keys of the host's system: on Windows and Linux ⌘K reads Ctrl+K and Finder the
+     system's file manager (platform-keys.js, util.js). */
+  function hostWords(text) {
+    if (!['windows', 'linux'].includes(window.STUtil?.platform?.())) return text;
+    const keys = window.STPlatformKeys?.translate || (value => value);
+    return window.STUtil.hostWording(keys(text));
+  }
+
   function dispatch(name, paramsJSON) {
     const admitted = !terminationSuspended, admission = admissionGeneration;
     // Looking at the app and answering its dialog do not wait their turn: the command that is running may be the
@@ -2925,18 +2936,22 @@
       };
       setBusy(+1);
       try {
-        if (!admitted
-            || admission !== admissionGeneration) fail('The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.');
+        if (!immediate && (!admitted
+            || admission !== admissionGeneration)) fail('The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.');
         // Only this parse reads the caller's text: a SyntaxError from inside a method is an internal error, not bad params.
         let params = paramsJSON;
         if (typeof paramsJSON === 'string') { try { params = paramsJSON ? JSON.parse(paramsJSON) : {}; } catch (error) { fail(`params are not valid JSON: ${error.message}`); } }
+        // Windows' long path form ("\\\\?\\C:\\...") is taken as the plain path, which is what is stored.
+        if (params && typeof params === 'object' && !Array.isArray(params)) {
+          for (const key of ['path', 'wavPath', 'spectrumPath']) if (typeof params[key] === 'string') params[key] = window.STUtil.plainPath(params[key]);
+        }
         const result = await run(name, params);
-        return JSON.stringify({ ok: true, result: result === undefined ? null : result, ...(notices.length ? { notices } : {}) });
+        return hostWords(JSON.stringify({ ok: true, result: result === undefined ? null : result, ...(notices.length ? { notices } : {}) }));
       } catch (error) {
         const message = error instanceof AgentError
             ? error.message
             : `Internal error in ${name}: ${error?.message || error}`;
-        return JSON.stringify({ ok: false, error: message, ...(notices.length ? { notices } : {}) });
+        return hostWords(JSON.stringify({ ok: false, error: message, ...(notices.length ? { notices } : {}) }));
       } finally {
         if (app && originalToast) app.toast = originalToast;
         setBusy(-1);

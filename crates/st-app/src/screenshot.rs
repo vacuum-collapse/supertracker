@@ -6,6 +6,9 @@
 //!   Exercised under Xvfb by `tests/host_e2e/window_smoke.sh`.
 //! - macOS: `-[WKWebView takeSnapshotWithConfiguration:completionHandler:]`, drawn at the wanted
 //!   size and written as PNG by AppKit. Type-checked from Linux; it has not run on a Mac yet.
+//! - Windows: WebView2's `CapturePreview` (a PNG of the visible page at the display's pixels),
+//!   decoded, laid over the window's background, scaled by area averaging and written as PNG with
+//!   the `png` crate.
 //!
 //! The request comes from a thread of the control server and the web view belongs to the window's
 //! thread, so [`provider`] posts a [`Request`] to the event loop and waits for the answer, for at
@@ -68,6 +71,162 @@ pub fn target_size(logical_width: f64, pixels: (u32, u32), requested: Option<u32
     let width = wanted.min(SCREENSHOT_MAX_WIDTH).min(pixel_width).max(1);
     let height = (f64::from(pixel_height) * f64::from(width) / f64::from(pixel_width)).round().max(1.0) as u32;
     (width, height)
+}
+
+/// Starts taking the picture of `web_view` for `request`, which is answered from WebView2's
+/// completion handler. `logical_width` is the width of the window's content in layout units.
+/// Call on the window's thread.
+#[cfg(windows)]
+pub fn take(web_view: &wry::WebView, logical_width: f64, request: Request) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use webview2_com::CapturePreviewCompletedHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
+    use windows::Win32::UI::Shell::SHCreateMemStream;
+    use wry::WebViewExtWindows;
+
+    // SAFETY: an empty in-memory stream; no input buffer.
+    let Some(stream) = (unsafe { SHCreateMemStream(None) }) else {
+        request.answer(Err("The window's content could not be captured: no memory for the picture.".to_string()));
+        return;
+    };
+    // Answered once: by the handler, or here when the capture does not start.
+    let pending = Rc::new(RefCell::new(Some(request)));
+    let (for_handler, captured) = (pending.clone(), stream.clone());
+    let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
+        if let Some(request) = for_handler.borrow_mut().take() {
+            let wanted = request.width;
+            let picture = result
+                .map_err(|error| format!("The window's content could not be captured: {error}."))
+                .and_then(|()| stream_bytes(&captured))
+                .and_then(|png| scaled_png(&png, logical_width, wanted));
+            request.answer(picture);
+        }
+        Ok(())
+    }));
+    // SAFETY: a COM call on the web view of this thread, with a stream and a handler it keeps
+    // alive until the handler has run.
+    let started = unsafe { web_view.webview().CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &handler) };
+    if let Err(error) = started {
+        if let Some(request) = pending.borrow_mut().take() {
+            request.answer(Err(format!("The window's content could not be captured: {error}.")));
+        }
+    }
+}
+
+/// Everything in a COM stream, from its start.
+#[cfg(windows)]
+fn stream_bytes(stream: &windows::Win32::System::Com::IStream) -> Result<Vec<u8>, String> {
+    use windows::Win32::System::Com::STREAM_SEEK_SET;
+    let failed = |error: &dyn std::fmt::Display| format!("The window's picture could not be read: {error}.");
+    // SAFETY: a stream this module created; reads go into a local buffer of the size given.
+    unsafe {
+        stream.Seek(0, STREAM_SEEK_SET, None).map_err(|error| failed(&error))?;
+        let mut bytes = Vec::new();
+        let mut chunk = vec![0u8; 256 * 1024];
+        loop {
+            let mut read = 0u32;
+            stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)).ok().map_err(|error| failed(&error))?;
+            if read == 0 {
+                return Ok(bytes);
+            }
+            bytes.extend_from_slice(&chunk[..read as usize]);
+        }
+    }
+}
+
+/// The PNG of the window (as WebView2 wrote it) at the size [`target_size`] gives, without
+/// transparency.
+#[cfg(windows)]
+fn scaled_png(png_file: &[u8], logical_width: f64, requested: Option<u32>) -> Result<Vec<u8>, String> {
+    let failed = |error: &dyn std::fmt::Display| format!("The screenshot could not be drawn: {error}.");
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_file));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|error| failed(&error))?;
+    let mut pixels = vec![0u8; reader.output_buffer_size().ok_or_else(|| failed(&"the picture is too large"))?];
+    let info = reader.next_frame(&mut pixels).map_err(|error| failed(&error))?;
+    let channels = info.color_type.samples();
+    let size = (info.width, info.height);
+    if size.0 == 0 || size.1 == 0 {
+        return Err("The window has no visible content to capture yet.".to_string());
+    }
+    let rgb = over_background(&pixels[..info.buffer_size()], channels, info.line_size, size);
+    let target = target_size(logical_width, size, requested);
+    let scaled = downscale_rgb(&rgb, size, target);
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, target.0, target.1);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|error| failed(&error))?;
+    writer.write_image_data(&scaled).map_err(|error| failed(&error))?;
+    writer.finish().map_err(|error| failed(&error))?;
+    Ok(file)
+}
+
+/// 8-bit pixels with `channels` samples (gray, gray+alpha, RGB or RGBA) in rows of `line_size`
+/// bytes, as packed RGB laid over the window's background.
+#[cfg(any(windows, test))]
+fn over_background(pixels: &[u8], channels: usize, line_size: usize, (width, height): (u32, u32)) -> Vec<u8> {
+    let (red, green, blue, _) = crate::window::BACKGROUND;
+    let background = [red, green, blue];
+    let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+    for row in pixels.chunks(line_size).take(height as usize) {
+        for pixel in row.chunks(channels).take(width as usize) {
+            let (color, alpha) = match channels {
+                1 => ([pixel[0]; 3], 255),
+                2 => ([pixel[0]; 3], pixel[1]),
+                3 => ([pixel[0], pixel[1], pixel[2]], 255),
+                _ => ([pixel[0], pixel[1], pixel[2]], pixel[3]),
+            };
+            for (value, behind) in color.iter().zip(background) {
+                let mixed = (u32::from(*value) * u32::from(alpha) + u32::from(behind) * (255 - u32::from(alpha)) + 127) / 255;
+                rgb.push(mixed as u8);
+            }
+        }
+    }
+    rgb
+}
+
+/// Packed RGB resampled from `from` to `to` pixels (never larger): each pixel is the mean of the
+/// area of the source it covers.
+#[cfg(any(windows, test))]
+fn downscale_rgb(source: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
+    // (first source index, weights) of each target index along one axis.
+    fn weights(source: u32, target: u32) -> Vec<(usize, Vec<f32>)> {
+        let ratio = f64::from(source) / f64::from(target.max(1));
+        (0..target)
+            .map(|index| {
+                let (start, end) = (f64::from(index) * ratio, (f64::from(index) + 1.0) * ratio);
+                let first = start.floor() as usize;
+                let last = (end.ceil() as usize).min(source as usize).max(first + 1);
+                let weights = (first..last).map(|cell| ((end.min(cell as f64 + 1.0) - start.max(cell as f64)) / ratio) as f32).collect();
+                (first, weights)
+            })
+            .collect()
+    }
+    let (columns, rows) = (weights(from.0, to.0), weights(from.1, to.1));
+    let source_width = from.0 as usize;
+    // Rows first: every source row to the target width.
+    let mut narrow = vec![0f32; to.0 as usize * from.1 as usize * 3];
+    for y in 0..from.1 as usize {
+        for (x, (first, weights)) in columns.iter().enumerate() {
+            for channel in 0..3 {
+                let sum: f32 = weights.iter().enumerate().map(|(offset, weight)| weight * f32::from(source[((y * source_width) + first + offset) * 3 + channel])).sum();
+                narrow[(y * to.0 as usize + x) * 3 + channel] = sum;
+            }
+        }
+    }
+    // Then columns: to the target height.
+    let mut result = Vec::with_capacity(to.0 as usize * to.1 as usize * 3);
+    for (first, weights) in &rows {
+        for x in 0..to.0 as usize {
+            for channel in 0..3 {
+                let sum: f32 = weights.iter().enumerate().map(|(offset, weight)| weight * narrow[((first + offset) * to.0 as usize + x) * 3 + channel]).sum();
+                result.push(sum.round().clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    result
 }
 
 /// Starts taking the picture of `web_view` for `request`, which is answered from the web view's
@@ -258,6 +417,30 @@ mod tests {
         assert_eq!(take(None), Ok(b"picture None".to_vec()));
         assert_eq!(take(Some(800)), Ok(b"picture Some(800)".to_vec()));
         assert_eq!(take(Some(640)), Err("The window's content could not be captured: no memory.".to_string()));
+    }
+
+    #[test]
+    fn scaling_averages_the_area_each_pixel_covers() {
+        // 4×2 pixels: two red columns, two blue ones; halved to 2×1.
+        let red = [255u8, 0, 0];
+        let blue = [0u8, 0, 255];
+        let source: Vec<u8> = [red, red, blue, blue, red, red, blue, blue].concat();
+        assert_eq!(downscale_rgb(&source, (4, 2), (2, 1)), [red, blue].concat());
+        // Three columns into two: the middle one is shared half and half.
+        let source: Vec<u8> = [[0u8, 0, 0], [90, 90, 90], [180, 180, 180]].concat();
+        assert_eq!(downscale_rgb(&source, (3, 1), (2, 1)), [30, 30, 30, 150, 150, 150]);
+        // The same size is a copy.
+        assert_eq!(downscale_rgb(&source, (3, 1), (3, 1)), source);
+    }
+
+    #[test]
+    fn transparency_shows_the_window_background() {
+        let (red, green, blue, _) = crate::window::BACKGROUND;
+        // One RGBA row: opaque white, fully transparent, half transparent black.
+        let rgba = [255, 255, 255, 255, 9, 9, 9, 0, 0, 0, 0, 128];
+        assert_eq!(over_background(&rgba, 4, 12, (3, 1)), [255, 255, 255, red, green, blue, red / 2, green / 2, blue / 2]);
+        assert_eq!(over_background(&[7, 8, 9], 3, 3, (1, 1)), [7, 8, 9]);
+        assert_eq!(over_background(&[200], 1, 1, (1, 1)), [200, 200, 200]);
     }
 
     #[test]

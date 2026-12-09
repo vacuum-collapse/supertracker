@@ -138,6 +138,8 @@ impl Handshake {
         let no_devices = || json!({ "inputs": [], "outputs": [] });
         let mut result = json!({
             "version": env!("CARGO_PKG_VERSION"),
+            // "macos", "linux" or "windows": the page follows it for path forms, names and keys.
+            "platform": std::env::consts::OS,
             "commands": self.calls.implemented(),
             "project": project.as_ref().map(st_project::Project::to_value),
             "dirty": self.session.dirty(),

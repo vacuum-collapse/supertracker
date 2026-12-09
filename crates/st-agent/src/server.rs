@@ -359,12 +359,16 @@ impl Shared {
     fn answer(&self, line: &[u8], generation: u64, admitted: bool, id: &mut Option<Value>) -> Result<(Value, Vec<String>), ControlError> {
         let message = framing::decode(line)?;
         *id = message.get("id").cloned();
-        if !admitted || generation != self.generation.load(Ordering::SeqCst) {
+        let method = message.get("method").and_then(Value::as_str);
+        // Looking at the app and answering its dialog pass the quit fence: the dialog may be the
+        // quit question itself (Save / Discard / Cancel).
+        let looking = method.is_some_and(passes_quit_fence);
+        if !looking && (!admitted || generation != self.generation.load(Ordering::SeqCst)) {
             return Err(ControlError::Remote(
                 "The AI command was canceled because SuperTracker started quitting. Send it again after canceling Quit.".into(),
             ));
         }
-        let method = message.get("method").and_then(Value::as_str).ok_or_else(|| ControlError::Protocol("Missing method.".into()))?;
+        let method = method.ok_or_else(|| ControlError::Protocol("Missing method.".into()))?;
         let params = framing::named_object(message.get("params"), "params")?;
         self.perform(method, params)
     }
@@ -374,7 +378,7 @@ impl Shared {
         if !self.enabled.load(Ordering::SeqCst) {
             return Err(remote("AI control is turned off in SuperTracker Settings."));
         }
-        if self.suspended.load(Ordering::SeqCst) {
+        if self.suspended.load(Ordering::SeqCst) && !passes_quit_fence(method) {
             return Err(remote("SuperTracker is preparing to quit. Cancel quitting before sending more AI commands."));
         }
         let project = self.page.project_path();
@@ -411,6 +415,12 @@ impl Shared {
             }
         }
     }
+}
+
+/// Methods that change nothing in the song and may answer the page's dialogs: they run while
+/// SuperTracker is quitting, so that an AI client can answer the quit question.
+fn passes_quit_fence(method: &str) -> bool {
+    matches!(method, "dialog" | "uiState" | "app.ping")
 }
 
 /// Turns the page's reply envelope into a result or an error.

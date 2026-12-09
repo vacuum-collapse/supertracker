@@ -14,8 +14,11 @@
 
 pub mod au;
 pub mod clap_backend;
+pub mod dylib;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod scan;
 pub mod test_backend;
 pub mod vst3;
+#[cfg(windows)]
+pub mod windows;

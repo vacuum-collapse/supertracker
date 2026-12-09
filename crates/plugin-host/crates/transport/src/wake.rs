@@ -17,12 +17,27 @@
 //!   It is the fallback when address waits are unavailable, and can be forced
 //!   (`WakePreference::Pipe` in the client).
 //!
+//! On Windows only the second mode exists (`WaitOnAddress` works inside one process only),
+//! and it uses an auto-reset **event object** per direction instead of a pipe: the waker
+//! calls `SetEvent`, the sleeper waits for the event together with a high-resolution
+//! waitable timer (for deadlines below the 15.6 ms scheduler tick) and, on the host side,
+//! the container's process handle, which reports a dead peer at once as a pipe's hang-up
+//! does. The mode keeps the name `Pipe` in the protocol.
+//!
 //! In both modes a wait returns early when the word no longer holds the expected value, so
 //! a wake-up that arrives before the sleeper sleeps is never lost.
 
 use std::io;
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
+#[cfg(unix)]
+use std::sync::atomic::Ordering;
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use self::windows::{pipe_pair, Notifier, Waiter};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -261,6 +276,7 @@ pub mod address {
     }
 }
 
+#[cfg(unix)]
 /// Creates a pipe with both ends non-blocking and close-on-exec: `(read end, write end)`.
 pub fn pipe_pair() -> io::Result<(OwnedFd, OwnedFd)> {
     let mut fds = [0 as RawFd; 2];
@@ -276,6 +292,7 @@ pub fn pipe_pair() -> io::Result<(OwnedFd, OwnedFd)> {
     Ok(pair)
 }
 
+#[cfg(unix)]
 pub fn set_nonblocking_cloexec(fd: RawFd) -> io::Result<()> {
     // SAFETY: plain fcntl calls on a descriptor the caller owns.
     unsafe {
@@ -291,12 +308,14 @@ pub fn set_nonblocking_cloexec(fd: RawFd) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 /// The waking side of one direction of the handshake. `notify` is real-time safe: one
 /// system call, no allocation, no lock, never blocks.
 pub struct Notifier {
     pipe: Option<OwnedFd>,
 }
 
+#[cfg(unix)]
 impl Notifier {
     pub fn address() -> Notifier {
         Notifier { pipe: None }
@@ -327,12 +346,14 @@ impl Notifier {
     }
 }
 
+#[cfg(unix)]
 /// The sleeping side of one direction of the handshake. `wait` is real-time safe apart from
 /// the sleep itself: no allocation, no lock.
 pub struct Waiter {
     pipe: Option<OwnedFd>,
 }
 
+#[cfg(unix)]
 impl Waiter {
     pub fn address() -> Waiter {
         Waiter { pipe: None }
@@ -347,6 +368,12 @@ impl Waiter {
         } else {
             WakeMode::Address
         }
+    }
+
+    /// A notifier that wakes this waiter from within this process. Unix: none is needed (an
+    /// address wait is woken through the word; a pipe reports the closed end by itself).
+    pub fn local_notifier(&self) -> Option<Notifier> {
+        None
     }
 
     /// Sleeps while `*word == expected`, at most `timeout_ns` (None: until woken).
@@ -399,7 +426,7 @@ fn poll_one(pfd: &mut libc::pollfd, timeout_ns: Option<u64>) -> libc::c_int {
 
 /// Portable variant (macOS has no `ppoll`): millisecond resolution, rounded up, so a wait
 /// can overshoot its deadline by up to 1 ms. TYPE-CHECKED ONLY on macOS.
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
 fn poll_one(pfd: &mut libc::pollfd, timeout_ns: Option<u64>) -> libc::c_int {
     let ms = match timeout_ns {
         Some(ns) => ns.div_ceil(1_000_000).min(i32::MAX as u64) as libc::c_int,
@@ -409,9 +436,24 @@ fn poll_one(pfd: &mut libc::pollfd, timeout_ns: Option<u64>) -> libc::c_int {
     unsafe { libc::poll(pfd, 1, ms) }
 }
 
+/// Prepares a wake-up object received from the other process: non-blocking and
+/// close-on-exec on Unix; nothing to do on Windows (received handles are not inheritable).
+pub fn prepare_received(object: &crate::handle::Owned) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        set_nonblocking_cloexec(object.as_raw_fd())
+    }
+    #[cfg(windows)]
+    {
+        let _ = object;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::Ordering;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -440,6 +482,7 @@ mod tests {
         handle.join().unwrap();
     }
 
+    #[cfg(unix)]
     #[test]
     fn pipe_wait_times_out_wakes_and_reports_closed_peer() {
         let (read_end, write_end) = pipe_pair().unwrap();

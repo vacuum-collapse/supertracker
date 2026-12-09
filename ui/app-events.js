@@ -17,7 +17,7 @@
      because a toast per event shows only the last one (the clip files, never the instrument's sample). */
   const mediaProblems = { samples: [], clips: [], timer: null };
   function mediaProblem(kind, payload = {}) {
-    const fileName = String(payload.path || '').split('/').pop();
+    const fileName = window.STUtil.fileName(payload.path);
     const instrument = state.project?.instruments?.[payload.instrument];
     const entry = kind === 'sample'
         ? { name: fileName || 'a sample', owner: instrument?.name || (Number.isInteger(payload.instrument) ? `Instrument ${payload.instrument + 1}` : ''), error: payload.error || payload.message }

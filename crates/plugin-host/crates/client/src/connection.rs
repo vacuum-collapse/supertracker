@@ -2,7 +2,7 @@
 //! timeouts. A reader thread (owned by the supervisor) feeds [`Connection::dispatch`].
 
 use std::collections::HashMap;
-use std::os::fd::BorrowedFd;
+use stpc_transport::handle::Borrowed as BorrowedFd;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::sync::Mutex;
@@ -91,6 +91,7 @@ impl Connection {
     pub fn fail_all(&self) {
         self.dead.store(true, Ordering::Release);
         self.pending.lock().unwrap().clear();
+        self.writer.lock().unwrap().forget_peer_process();
     }
 
     pub fn close(&self) {

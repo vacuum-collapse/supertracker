@@ -11,6 +11,12 @@ publish = false
 name = "supertracker"
 path = "src/main.rs"
 
+# Windows: the console companion of the windowed executable, shipped as supertracker.com
+# (src/console.rs). It is a few lines and builds everywhere; elsewhere it only says so.
+[[bin]]
+name = "supertracker-console"
+path = "src/console.rs"
+
 [dependencies]
 st-host = { path = "../st-host" }
 serde = { version = "1", features = ["derive"] }
@@ -47,3 +53,14 @@ objc2-web-kit = { version = "0.3", default-features = false, features = ["std", 
 # Termination signals (src/signals.rs).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Windows (src/windows.rs, src/screenshot.rs): console events, the console of a command-line mode,
+# letting a plug-in container's editor come to the front, and the WebView2 picture of the window
+# (the WebView2 and COM crates are the ones wry uses; png is the one muda uses on macOS). The
+# single-instance hand-over of project files goes through st-agent's user-only named pipe.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_UI_Shell"] }
+png = "0.18"
+st-agent = { path = "../st-agent" }

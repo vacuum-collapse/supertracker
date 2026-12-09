@@ -19,11 +19,11 @@ pub mod caf;
 pub mod delivery;
 pub mod format;
 mod fsx;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod transaction;
 
 pub use caf::{RenderFileReader, RenderFileWriter};
 pub use delivery::{DeliveryJob, DeliveryProgress, DeliveryResult, DeliverySettings};
 pub use format::{ExportCapabilities, ExportEncoding, ExportFormat, ExportFormatRequest, ExportMetadata, ExportMode};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use transaction::{ExportEntry, ExportKind, ExportTransaction};

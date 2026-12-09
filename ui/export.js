@@ -251,7 +251,7 @@
     const patternObject = mode === 'pattern' || patternOnly ? project.patterns.find(item => item.id === pattern) : null;
     if (!['song', 'pattern', 'stems'].includes(mode)
         || typeof path !== 'string'
-        || !path.startsWith('/')
+        || !window.STUtil.isAbsolutePath(path)
         || !path.trim()) throw new Error('Choose an absolute export destination and a valid range.');
     if (typeof tail !== 'number'
         || !Number.isFinite(tail)

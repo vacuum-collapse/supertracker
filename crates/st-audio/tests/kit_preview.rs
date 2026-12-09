@@ -25,7 +25,8 @@ struct Fixture {
 
 impl Fixture {
     fn new(label: &str) -> Fixture {
-        let folder = std::env::temp_dir().join(format!("st-audio-kit-preview-{label}-{}", std::process::id()));
+        // Short: the plug-in containers' sockets live in it, and socket paths are short.
+        let folder = std::env::temp_dir().join(format!("st-kitp-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sockets")).unwrap();
         let clap = artifacts().install(&folder.join("plugins")).clap;
@@ -138,7 +139,7 @@ fn a_kit_is_previewed_as_its_group_bus_in_the_selected_pattern() {
     reference.publish(&parse(&full)).unwrap();
     reference.play(&PlayOptions { song: false, from_start: true, ..PlayOptions::default() });
     let (loud, _) = reference.render_offline(musical, 512);
-    assert!((peak(&loud) - 2.0 * peak(&left)).abs() < 1e-4, "{} against {}", peak(&loud), peak(&left));
+    assert!((peak(&loud) - 2.0 * peak(&left)).abs() < 1e-4, "{} against {}; inserts: {}", peak(&loud), peak(&left), reference.routing_status()["inserts"]);
 
     // Nothing but the file is left, and the live engine was not touched.
     let left_over: Vec<String> = std::fs::read_dir(&fixture.folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).filter(|name| name != "sockets" && name != "plugins").collect();

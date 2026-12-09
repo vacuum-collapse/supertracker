@@ -143,7 +143,8 @@ impl Catalog {
         folders.iter().filter_map(|folder| std::fs::canonicalize(folder).ok()).any(|folder| real != folder && real.starts_with(&folder))
     }
 
-    /// Files that are not listed: failed ones and the blocklist.
+    /// Files that are not listed: failed ones and the blocklist. Their reasons are put in words a
+    /// user can read (Windows' loader messages come with a `%1` placeholder and an error number).
     pub fn blocked(&self) -> Vec<Blocked> {
         self.scanner()
             .files()
@@ -157,7 +158,7 @@ impl Catalog {
                     ScanStatus::TimedOut => "timedOut",
                     _ => "failed",
                 },
-                reason: file.reason,
+                reason: readable_reason(&file.reason),
                 blocklisted: file.status.is_blocked(),
             })
             .collect()
@@ -229,4 +230,35 @@ impl Catalog {
 /// Whether a scanned plug-in is an instrument (else it is listed as an effect).
 pub fn is_instrument(plugin: &PluginDescription) -> bool {
     plugin.flags & SCAN_INSTRUMENT != 0
+}
+
+/// A scan failure's reason in plain words. Windows reports why a library did not load with a
+/// message template ("%1 is not a valid Win32 application. (os error 193)"); the common ones get
+/// a sentence, the rest lose the placeholder.
+pub fn readable_reason(reason: &str) -> String {
+    let code = reason.rsplit_once("(os error ").and_then(|(_, rest)| rest.trim_end_matches([')', '.', ' ']).parse::<i32>().ok());
+    let sentence = match code {
+        Some(193) => Some("It is not a plug-in for this system (not a 64-bit Windows library)."),
+        Some(126) => Some("A library it needs is missing."),
+        Some(127) => Some("It lacks a function a plug-in must have."),
+        Some(216) => Some("It is built for another processor."),
+        _ => None,
+    };
+    match sentence {
+        Some(sentence) => sentence.to_string(),
+        None => reason.replace("%1 ", "The file ").replace("%1", "the file"),
+    }
+}
+
+#[cfg(test)]
+mod reason_tests {
+    use super::readable_reason;
+
+    #[test]
+    fn windows_loader_messages_read_as_sentences() {
+        assert_eq!(readable_reason("%1 is not a valid Win32 application. (os error 193)"), "It is not a plug-in for this system (not a 64-bit Windows library).");
+        assert_eq!(readable_reason("The specified module could not be found. (os error 126)"), "A library it needs is missing.");
+        assert_eq!(readable_reason("%1 is something else. (os error 5)"), "The file is something else. (os error 5)");
+        assert_eq!(readable_reason("no clap_entry symbol"), "no clap_entry symbol");
+    }
 }

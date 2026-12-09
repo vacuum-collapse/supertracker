@@ -16,3 +16,7 @@ serde_json = "1"
 sha2 = "0.10"
 # Substring search over the index (SIMD memmem; Unlicense/MIT; already in the tree through serde_json).
 memchr = "2"
+
+# Native Instruments product registrations in the Windows registry (src/nks/catalog.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }

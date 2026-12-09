@@ -112,7 +112,7 @@
         inst.type = 'sample';
         delete inst.plugin;
         inst.samplePath = result.path || path;
-        inst.name = result.name || path.split('/').pop().replace(/\.[^.]+$/, '');
+        inst.name = result.name || window.STUtil.fileName(path).replace(/\.[^.]+$/, '');
         inst.slicePoints = [];
         inst.slices = [];
         inst.zones = [];
@@ -155,7 +155,7 @@
       const result = await edit.native('sample.load', { path, instrument: id });
       if (!result
           || typeof (result.path || path) !== 'string') throw new Error('The sample loader returned no sample.');
-      const name = result.name || path.split('/').pop().replace(/\.[^.]+$/, '');
+      const name = result.name || window.STUtil.fileName(path).replace(/\.[^.]+$/, '');
       await edit.commit('add sample instrument', p => {
         if (p.instruments.length !== id
             || addTrack && p.tracks.length !== destinationTrack) throw new Error('The destination changed. Add the sample again.');

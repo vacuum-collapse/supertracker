@@ -23,16 +23,20 @@
   }
 
   const ATTRIBUTES = ['title', 'aria-label', 'aria-keyshortcuts', 'placeholder', 'data-shortcut'];
+  // The host's own words too (Finder, "this Mac": util.js hostWording), on every client.
+  let keys = true;
+  const wording = text => root?.STUtil?.hostWording ? root.STUtil.hostWording(text) : text;
+  const convert = text => wording(keys ? translate(text) : text);
   function translateNode(node) {
     if (node.nodeType === 3) {
-      const next = translate(node.nodeValue);
+      const next = convert(node.nodeValue);
       if (next !== node.nodeValue) node.nodeValue = next;
       return;
     }
     if (node.nodeType !== 1) return;
     for (const name of ATTRIBUTES) {
       const value = node.getAttribute(name);
-      if (value) { const next = translate(value); if (next !== value) node.setAttribute(name, next); }
+      if (value) { const next = convert(value); if (next !== value) node.setAttribute(name, next); }
     }
   }
   function translateTree(rootNode) {
@@ -43,7 +47,9 @@
   }
 
   function install(document, platform) {
-    if (isMac(platform) || typeof root.MutationObserver !== 'function') return false;
+    // A Mac shows the Mac's keys and words (a Mac browser on another host's page included).
+    if (isMac(platform) || typeof root?.MutationObserver !== 'function') return false;
+    keys = true;
     const observer = new root.MutationObserver(records => {
       for (const record of records) {
         if (record.type === 'childList') record.addedNodes.forEach(translateTree);
@@ -87,7 +93,7 @@
     return Promise.resolve(pending).then(map => { layout = map && typeof map.get === 'function' ? map : null; return layout; }, () => null);
   }
 
-  const api = { translate, isMac, install, positionLabel, positionNote, loadLayout };
+  const api = { translate, isMac, install, positionLabel, positionNote, loadLayout, convert };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root && root.document && root.navigator) {
     root.STPlatformKeys = api;

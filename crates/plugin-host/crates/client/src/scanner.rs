@@ -19,7 +19,6 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -99,6 +98,27 @@ pub fn standard_search_paths(format: &str) -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_absolute());
     let in_home = |relative: &str| home.as_ref().map(|home| home.join(relative));
     let mut paths: Vec<PathBuf> = Vec::new();
+    if cfg!(windows) {
+        // The folders Steinberg and the CLAP project name for Windows: the user's own
+        // (%LOCALAPPDATA%\Programs\Common\..., installed without administrator rights)
+        // first, then the machine's (%COMMONPROGRAMFILES%\...).
+        let env_dir = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|dir| dir.is_absolute());
+        let folder = match format {
+            "vst3" => "VST3",
+            "clap" => "CLAP",
+            _ => return paths,
+        };
+        paths.extend(env_dir("LOCALAPPDATA").map(|dir| dir.join("Programs").join("Common").join(folder)));
+        paths.extend(env_dir("COMMONPROGRAMFILES").map(|dir| dir.join(folder)));
+        if format == "clap" {
+            if let Some(extra) = std::env::var_os("CLAP_PATH") {
+                paths.extend(std::env::split_paths(&extra).filter(|path| path.is_absolute()));
+            }
+        }
+        let mut seen = HashSet::new();
+        paths.retain(|path| seen.insert(path.clone()));
+        return paths;
+    }
     match (format, cfg!(target_os = "macos")) {
         ("vst3", true) => {
             paths.extend(in_home("Library/Audio/Plug-Ins/VST3"));
@@ -729,25 +749,12 @@ fn describe_exit(child: &mut Child) -> String {
         return "the scanning process closed the connection".into();
     }
     match child.wait() {
-        Ok(status) => match (status.signal(), status.code()) {
-            (Some(signal), _) => format!("the scanning process crashed (signal {signal}{})", signal_name(signal)),
+        Ok(status) => match (crate::os::crash_signal(&status), status.code()) {
+            (Some(signal), _) => format!("the scanning process crashed ({})", crate::os::describe_crash(signal)),
             (None, Some(code)) => format!("the scanning process exited with code {code}"),
             _ => "the scanning process ended".into(),
         },
         Err(error) => format!("the scanning process ended ({error})"),
-    }
-}
-
-fn signal_name(signal: i32) -> &'static str {
-    match signal {
-        libc::SIGSEGV => ", SIGSEGV",
-        libc::SIGABRT => ", SIGABRT",
-        libc::SIGBUS => ", SIGBUS",
-        libc::SIGILL => ", SIGILL",
-        libc::SIGFPE => ", SIGFPE",
-        libc::SIGKILL => ", SIGKILL",
-        libc::SIGTRAP => ", SIGTRAP",
-        _ => "",
     }
 }
 
@@ -901,7 +908,12 @@ mod tests {
         std::fs::write(user.join("other.clap"), b"x").unwrap();
         std::fs::create_dir_all(&system).unwrap();
         std::fs::write(system.join("a.vst3"), b"x").unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink(user.join("b.VST3"), system.join("link.vst3")).unwrap();
+        // Windows: file links need administrator rights or developer mode. Without them the
+        // link is missing, which the expected result below does not tell apart (it counts once).
+        #[cfg(windows)]
+        let _ = std::os::windows::fs::symlink_file(user.join("b.VST3"), system.join("link.vst3"));
         let cancel = AtomicBool::new(false);
         let mut warnings = Vec::new();
         let roots = [user.clone(), system.clone(), dir.join("missing"), user.clone()];
@@ -981,7 +993,12 @@ mod tests {
     fn standard_paths_follow_the_platform_conventions() {
         let vst3 = standard_search_paths("vst3");
         let clap = standard_search_paths("clap");
-        if cfg!(target_os = "macos") {
+        if cfg!(windows) {
+            let common = PathBuf::from(std::env::var_os("COMMONPROGRAMFILES").expect("%COMMONPROGRAMFILES%"));
+            let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("%LOCALAPPDATA%"));
+            assert_eq!(vst3[..2], [local.join("Programs\\Common\\VST3"), common.join("VST3")], "the user's folder first");
+            assert_eq!(clap[..2], [local.join("Programs\\Common\\CLAP"), common.join("CLAP")], "the user's folder first");
+        } else if cfg!(target_os = "macos") {
             assert!(vst3.contains(&PathBuf::from("/Library/Audio/Plug-Ins/VST3")));
             assert!(clap.contains(&PathBuf::from("/Library/Audio/Plug-Ins/CLAP")));
         } else {

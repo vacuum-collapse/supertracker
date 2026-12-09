@@ -7,4 +7,6 @@ cd "$(dirname "$0")/.."
 TARGET="${CARGO_TARGET_DIR:-$PWD/target}"
 cargo build -p st-app
 CARGO_TARGET_DIR="$TARGET" cargo build --manifest-path crates/plugin-host/Cargo.toml -p stpc-container
-exec "$TARGET/debug/supertracker" "$@"
+# Executables end in .exe on Windows (Git Bash, MSYS2 or Cygwin).
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe ;; *) EXE= ;; esac
+exec "$TARGET/debug/supertracker$EXE" "$@"

@@ -86,7 +86,7 @@ fn notes_of(project: &Project, group: &str, pattern: i64) -> Notes {
 /// Renders the preview of the kit `group` of `project` (the session as the page publishes it,
 /// plug-in states included) into the WAV file `destination`. An existing file there is
 /// replaced; on an error the destination is as it was.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn render(context: &RenderContext<'_>, project: &Value, group: &str, destination: &Path) -> Result<KitPreview, String> {
     require_renderable(project)?;
     let parsed = Project::from_value(project.clone()).map_err(|error| error.to_string())?;
@@ -160,7 +160,7 @@ pub fn render(context: &RenderContext<'_>, project: &Value, group: &str, destina
 }
 
 /// Offline rendering to files is not available on this system.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub fn render(_context: &RenderContext<'_>, _project: &Value, _group: &str, _destination: &Path) -> Result<KitPreview, String> {
     Err("kit previews cannot be rendered on this system yet.".to_string())
 }

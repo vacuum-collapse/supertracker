@@ -3,6 +3,8 @@
 //! - macOS: `rfd` (NSOpenPanel, NSSavePanel, NSAlert). It moves the call to the main thread itself.
 //! - Linux: GTK 3's native file chooser and message dialog. GTK belongs to the window's thread, so
 //!   a worker thread asks the event loop to show the panel and waits for the answer.
+//! - Windows: `rfd` (the common item dialog, a message box), owned by the window so that they are
+//!   modal to it; shown from the window's thread as on Linux.
 //!
 //! The macOS half is type-checked from Linux (`cargo check --target aarch64-apple-darwin`) but has
 //! not run on a Mac yet.
@@ -11,10 +13,10 @@ use std::path::PathBuf;
 
 use st_host::{DialogKind, FileDialog};
 
-/// Shows a file chooser. Call on the main thread on Linux; on any thread on macOS.
-#[cfg(target_os = "macos")]
-pub fn choose_file(dialog: &FileDialog) -> Option<PathBuf> {
-    let mut panel = rfd::FileDialog::new().set_title(&dialog.title);
+/// Shows a file chooser through `rfd` (macOS, Windows).
+#[cfg(any(target_os = "macos", windows))]
+fn rfd_choose(dialog: &FileDialog, mut panel: rfd::FileDialog) -> Option<PathBuf> {
+    panel = panel.set_title(&dialog.title);
     for filter in &dialog.filters {
         panel = panel.add_filter(&filter.name, &filter.extensions);
     }
@@ -28,10 +30,10 @@ pub fn choose_file(dialog: &FileDialog) -> Option<PathBuf> {
     }
 }
 
-/// Asks a question with two answers; true for `confirm`.
-#[cfg(target_os = "macos")]
-pub fn confirm(title: &str, detail: &str, confirm: &str, cancel: &str) -> bool {
-    let answer = rfd::MessageDialog::new()
+/// Asks a question with two answers through `rfd`; true for `confirm`.
+#[cfg(any(target_os = "macos", windows))]
+fn rfd_confirm(dialog: rfd::MessageDialog, title: &str, detail: &str, confirm: &str, cancel: &str) -> bool {
+    let answer = dialog
         .set_level(rfd::MessageLevel::Warning)
         .set_title(title)
         .set_description(detail)
@@ -42,6 +44,37 @@ pub fn confirm(title: &str, detail: &str, confirm: &str, cancel: &str) -> bool {
         rfd::MessageDialogResult::Ok | rfd::MessageDialogResult::Yes => true,
         _ => false,
     }
+}
+
+/// Shows a file chooser. Call on the main thread on Linux; on any thread on macOS.
+#[cfg(target_os = "macos")]
+pub fn choose_file(dialog: &FileDialog) -> Option<PathBuf> {
+    rfd_choose(dialog, rfd::FileDialog::new())
+}
+
+/// Asks a question with two answers; true for `confirm`.
+#[cfg(target_os = "macos")]
+pub fn confirm(title: &str, detail: &str, confirm: &str, cancel: &str) -> bool {
+    rfd_confirm(rfd::MessageDialog::new(), title, detail, confirm, cancel)
+}
+
+/// Shows a file chooser owned by `parent`. Call on the window's thread. It starts in the folder
+/// the host suggests, else in Documents: Windows would otherwise start where the process happens
+/// to be (often `C:\Windows\System32`).
+#[cfg(windows)]
+pub fn choose_file(dialog: &FileDialog, parent: &tao::window::Window) -> Option<PathBuf> {
+    let documents = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents")).filter(|folder| folder.is_dir());
+    let mut panel = rfd::FileDialog::new().set_parent(parent);
+    if let Some(folder) = dialog.directory.clone().filter(|folder| folder.is_dir()).or(documents) {
+        panel = panel.set_directory(folder);
+    }
+    rfd_choose(dialog, panel)
+}
+
+/// Asks a question with two answers in a box owned by `parent`; true for `confirm`.
+#[cfg(windows)]
+pub fn confirm(title: &str, detail: &str, confirm: &str, cancel: &str, parent: &tao::window::Window) -> bool {
+    rfd_confirm(rfd::MessageDialog::new().set_parent(parent), title, detail, confirm, cancel)
 }
 
 /// Lets the process `pid` (a plug-in container about to show an editor) become the active

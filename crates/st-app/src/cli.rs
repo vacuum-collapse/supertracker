@@ -18,9 +18,10 @@ Usage: supertracker [options] [project.supertracker]
   --mcp                    No window: serve the Model Context Protocol on standard input and output
                            for an AI client, and pass its tool calls to the running application
                            through the local control socket.
-  --ctl <method> [json]    Call one method of the running application through the control socket
-                           and print the result, e.g. --ctl summary or
-                           --ctl readPattern '{\"pattern\":0}'. --ctl help lists the methods.
+  --ctl <method> [key=value ...]
+                           Call one method of the running application through the control socket
+                           and print the result, e.g. --ctl summary or --ctl readPattern pattern=0
+                           (a JSON object works too). --ctl help lists the methods.
 ",
     "  --install-hardware-template <descriptors.json> [--make-default] [--support <folder>]
                            Optional, for the example hardware editor plug-ins. No window, no
@@ -29,8 +30,13 @@ Usage: supertracker [options] [project.supertracker]
                            --make-default also makes it the default for new projects. Both paths
                            are absolute; --support writes to that folder instead of the support
                            folder.
+  --register-file-type     Windows: open .supertracker files with this executable (double-click,
+                           Open with), for this user only. --unregister-file-type undoes it.
   --help, --version
 
+On Windows, use supertracker.com in cmd, PowerShell and scripts: it waits and passes on the output
+and the exit code; supertracker.exe is the window. In cmd, type supertracker. In PowerShell, type
+.\\supertracker in its folder, or supertracker when that folder is on PATH.
 Settings and the recovery copy live in the support folder (SUPERTRACKER_SUPPORT_DIR overrides it);
 so does the control socket (SUPERTRACKER_CONTROL_SOCKET overrides it).
 SUPERTRACKER_TRACE=1 logs every bridge request and its outcome to standard error.
@@ -57,6 +63,8 @@ pub enum Parsed {
     Control(Vec<String>),
     /// `--install-hardware-template <descriptors.json> [--make-default] [--support <folder>]`.
     InstallHardwareTemplate { descriptors: PathBuf, support: Option<PathBuf>, make_default: bool },
+    /// `--register-file-type` (true) or `--unregister-file-type` (false).
+    FileType(bool),
     Help,
     Version,
 }
@@ -79,6 +87,8 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>, environment: impl Fn
             "--help" => return Ok(Parsed::Help),
             "--version" => return Ok(Parsed::Version),
             "--mcp" => return Ok(Parsed::Mcp),
+            "--register-file-type" => return Ok(Parsed::FileType(true)),
+            "--unregister-file-type" => return Ok(Parsed::FileType(false)),
             // Everything after --ctl belongs to the call (the JSON may start with anything).
             "--ctl" => return Ok(Parsed::Control(arguments.by_ref().map(|argument| argument.to_string_lossy().into_owned()).collect())),
             "--install-hardware-template" => template.0 = Some(value("a descriptors file")?),
@@ -145,6 +155,8 @@ mod tests {
         );
         // Without a method, the control client itself explains the usage.
         assert_eq!(run(&["--ctl"]), Ok(Parsed::Control(Vec::new())));
+        assert_eq!(run(&["--register-file-type"]), Ok(Parsed::FileType(true)));
+        assert_eq!(run(&["--unregister-file-type"]), Ok(Parsed::FileType(false)));
         assert_eq!(run(&["--ctl", "help", "--version"]), Ok(Parsed::Control(vec!["help".to_string(), "--version".to_string()])), "what follows --ctl is the call");
         assert_eq!(
             run(&["--install-hardware-template", "/d.json", "--support", "/private"]),

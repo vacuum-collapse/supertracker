@@ -420,7 +420,7 @@ fn crash_inside_a_clap_plugin_is_contained_and_the_state_restored() {
     }
     env.wait_event("crash report", LONG, |e| {
         matches!(e, HostEvent::ContainerExited { container: c, reason: ExitReason::Crashed { signal }, lost, .. }
-            if *c == container && *signal == libc::SIGSEGV && lost == &vec![victim.id()])
+            if *c == container && *signal == CRASH_ACCESS_VIOLATION && lost == &vec![victim.id()])
     });
 
     // Restart: the plug-in comes back with the state the host last fetched.
@@ -436,7 +436,7 @@ fn crash_inside_a_clap_plugin_is_contained_and_the_state_restored() {
     let block = run(&victim, &input, 2, 128, &[Event::param(0, plug::PARAM_CRASH as u64, 1.0)]);
     assert!(block.outcome.fell_back());
     env.wait_event("abort report", LONG, |e| {
-        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == libc::SIGABRT)
+        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == CRASH_ABORT)
     });
     env.finish();
 }
@@ -452,15 +452,46 @@ fn loading_errors_are_reported() {
     expect_error(InstanceConfig { options: String::new(), ..gain_config() }, "path of the .clap file");
     expect_error(InstanceConfig { plugin_id: "org.example.missing".into(), ..gain_config() }, "has no plug-in");
     // A shared library that is not a CLAP plug-in.
-    let libc_path = ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists());
-    if let Some(path) = libc_path {
-        expect_error(InstanceConfig { options: path.into(), ..gain_config() }, "not a CLAP plug-in");
+    if let Some(path) = foreign_library() {
+        expect_error(InstanceConfig { options: path.to_string_lossy().into_owned(), ..gain_config() }, "not a CLAP plug-in");
     }
     // None of that hurt the container: a good plug-in still loads in it.
     let instance = active(env.sup(), gain_config());
     assert_eq!(run(&instance, &[vec![1.0; 8], vec![1.0; 8]], 2, 8, &[]).outputs[0], [1.0f32; 8]);
     assert_eq!(env.sup().containers().len(), 1);
+    env.finish();
+}
+
+/// Windows: a CLAP editor embedded in a container window (the `win32` API), which the test
+/// plug-in offers when `STPC_CLAP_TEST_EMBEDDED` is set: the window is the container's (it has
+/// a number, takes the title, gives pictures), the plug-in's view is its child.
+#[cfg(windows)]
+#[test]
+fn embedded_editor_lives_in_a_container_window() {
+    let env = TestEnv::with(|config| {
+        config.policy = GroupingPolicy::Shared;
+        config.container_env = vec![("STPC_CLAP_TEST_EMBEDDED".into(), "1".into())];
+    });
+    let instance = env.sup().create_instance(gain_config()).unwrap();
+    let probe = |id: u32| instance.parameter(id as u64).unwrap().unwrap();
+    let editor = instance.open_editor("Track 4 – ST Test Gain").unwrap();
+    assert!(editor.window_id != 0 && !editor.resizable, "{editor:?}");
+    // 320 x 200 at the window's scale.
+    assert!(editor.width >= 320 && editor.width * 5 == editor.height * 8, "{editor:?}");
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 2.0, "created, embedded and shown");
+    // The title is the container window's: the plug-in is not asked to show one.
+    assert_eq!(probe(plug::PARAM_EDITOR_TITLE_LEN), 0.0);
+    let (png, width, height, method) = instance.editor_snapshot(1).expect("picture of the embedded editor");
+    assert_eq!((&png[..4], width, height, method.as_str()), (&b"\x89PNG"[..], editor.width, editor.height, "view"));
+    instance.editor_mouse(&[(10.0, 10.0)], 1).unwrap();
+    instance.set_editor_title("Other").unwrap();
+    instance.focus_editor().unwrap();
+    instance.close_editor().unwrap();
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 0.0, "hidden and destroyed");
+    assert!(instance.editor_snapshot(0).is_err());
+    let again = instance.open_editor("Again").unwrap();
+    assert!(again.window_id != 0);
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 2.0);
+    drop(instance);
     env.finish();
 }

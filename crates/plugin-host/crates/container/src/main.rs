@@ -9,6 +9,8 @@ use stpc_runtime::{Runtime, RuntimeConfig, RuntimeError};
 
 fn main() {
     stpc_runtime::abort_on_panic();
+    #[cfg(windows)]
+    stpc_container::windows::app::init_process();
     let mut config = match RuntimeConfig::from_args(std::env::args().skip(1)) {
         Ok(config) => config,
         Err(err) => {
@@ -42,6 +44,9 @@ fn main() {
     // `Runtime::run_pending`; elsewhere the runtime's own loop.
     #[cfg(target_os = "macos")]
     stpc_container::macos::app::run(&mut runtime);
-    #[cfg(not(target_os = "macos"))]
+    // Windows: a Win32 message loop (editor windows), serving the runtime likewise.
+    #[cfg(windows)]
+    stpc_container::windows::app::run(&mut runtime);
+    #[cfg(not(any(target_os = "macos", windows)))]
     runtime.run();
 }

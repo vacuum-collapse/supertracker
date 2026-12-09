@@ -1070,6 +1070,9 @@ an answer. Different from stock: no "Auto Name" button.
 - Hardware faults the emulator hides (watchdog, clock gates). The hardware init is kept as CE has it for that reason.
 - The fast path with a playing song: nothing compared the device's playhead with the app's.
 - The Linux sysfs discovery path, and the probe fallback on a machine without `ioreg`.
+- Windows: discovery through SetupAPI and the COM port (overlapped reads and writes, DTR) with a real Tracker.
+  The Windows test machine has no Tracker, and no virtual serial port stands in for one there (the pseudo-terminal
+  tests are Unix only); only the parsing of device instance ids and port names is unit-tested.
 
 **Gaps in what is built** (from the code):
 
@@ -1218,6 +1221,9 @@ It is off by default. While it is off, no serial port is looked at or opened.
    - **macOS**: it runs `/usr/sbin/ioreg -r -c IOUSBHostDevice -l -w0` and takes the `IOCalloutDevice`
      (`/dev/cu.usbmodem…`) of a serial port whose nearest enclosing `IOUSBHostDevice` has those ids.
    - **Linux**: it reads `/sys/class/tty/ttyACM*/device/../idVendor` and `idProduct`.
+   - **Windows**: it lists the present devices of the Ports class through SetupAPI, reads the USB ids from each
+     one's device instance id (`USB\VID_16D0&PID_0E9F…`) and its COM port name (`COM5`) from the device's
+     registry key. Windows' own `usbser.sys` driver serves the Tracker's CDC-ACM interface; no driver is installed.
 3. Only when the ids cannot be read at all (no `ioreg`, no sysfs), it probes every `/dev/cu.usbmodem*` or
    `/dev/ttyACM*` port. It opens the port, sends `HELLO` and keeps the port if a `HELLO_ACK` comes back within
    300 ms. When the ids can be read but nothing matches, nothing is opened.
@@ -1226,7 +1232,8 @@ It is off by default. While it is off, no serial port is looked at or opened.
 
 The port is opened in raw mode: 8N1, no flow control, no echo, DTR raised, non-blocking. It is opened
 exclusively: `TIOCEXCL` stops other processes from opening a real serial port, and an advisory `flock` stops a
-second SuperTracker.
+second SuperTracker. On Windows the COM port is opened without sharing (which keeps every other program out),
+with overlapped I/O for the read and write time limits, binary 8N1 without flow control, and DTR raised.
 
 #### An emulated device behind a pseudo terminal
 

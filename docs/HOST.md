@@ -186,7 +186,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | Crate | Commands | Implemented | Partial | Not yet |
 |---|---:|---:|---:|---:|
 | `st-host` | 16 | 16 | 0 | 0 |
-| `st-app` | 2 | 2 | 0 | 0 |
+| `st-app` | 3 | 3 | 0 | 0 |
 | `st-project` | 10 | 10 | 0 | 0 |
 | `st-audio` | 55 | 55 | 0 | 0 |
 | `st-plugin-*` | 4 | 4 | 0 | 0 |
@@ -194,7 +194,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | `st-midi` | 4 | 4 | 0 | 0 |
 | `st-polyend` | 13 | 13 | 0 | 0 |
 | `st-agent` | 3 | 3 | 0 | 0 |
-| **all** | **129** | **129** | **0** | **0** |
+| **all** | **130** | **130** | **0** | **0** |
 
 ### `st-host`
 
@@ -212,7 +212,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | `project.open` | `{path?}` | {project, path, dirty} or {cancelled: true} | implemented | Open panel without a path. A project of another format version is refused with st-project's message. |
 | `project.save` | `{project?, path?, collectSamples?}` | {project, path, saved: true, recoveryWarning?, pluginWarnings?} or {cancelled: true} | implemented | The document and its media folder. Plug-in state is captured through engine.snapshot first; a plug-in whose state cannot be read keeps its last known state and is named in pluginWarnings: it does not stop the save. |
 | `project.saveAs` | `{project?, path?, collectSamples?}` | as project.save | implemented | Always asks where unless a path is given. |
-| `ready` | `{}` | {version, commands, project, dirty, path, roots, plugins, audio, midi, pluginRecovery?, warning?, audioError?, openPath?} | implemented | The handshake. roots, plugins, audio, midi and pluginRecovery come from library.roots, plugins.list, audio.devices, midi.devices and plugins.recovery when those are registered, and are empty until then. |
+| `ready` | `{}` | {version, platform, commands, project, dirty, path, roots, plugins, audio, midi, pluginRecovery?, warning?, audioError?, openPath?} | implemented | The handshake. roots, plugins, audio, midi and pluginRecovery come from library.roots, plugins.list, audio.devices, midi.devices and plugins.recovery when those are registered, and are empty until then. |
 | `routing.apply` | `{project}` | {project, capabilities, status} (the two are absent in a host without an audio engine) | implemented | Publishes the project like engine.project (the mixer is rebuilt from it; an invalid project is refused and nothing changes) and answers with the project as the session holds it, routing.capabilities and routing.status of the rebuilt mixer. |
 | `settings.get` | `{key?}` | {value} or {values: {…}} | implemented | interface preferences in settings.json (section `interface`). Not used by the page yet. |
 | `settings.set` | `{key, value} (null removes)` | {} | implemented | See settings.get. |
@@ -222,6 +222,7 @@ brief; `?` marks optional fields. Where a shape is abbreviated ("…"), the hand
 | Command | Payload | Result | State | Notes |
 |---|---|---|---|---|
 | `ui.contextMenu` | `{x, y, items: [{title, id?, enabled?, checked?, key?, items?} or {separator: true} or {header: true, title}]}` | {id: string or null} | implemented | Native menu through muda, in the window only. Under --serve the command is absent and the page shows its own menu (it checks ready.commands). |
+| `window.modal` | `{modal: bool}` | null | implemented | In the window only: the page has a dialog or the command palette open (true) or none (false). On Windows plug-in editor windows are hidden meanwhile, so that none covers it; elsewhere the containers ignore it. |
 | `window.titleBar` | `{doubleClick?: bool}` | null | implemented | macOS window only: a press on empty top bar space starts the window drag (double click zooms). Replaces the windowDrag message handler. |
 
 ### `st-project`
@@ -519,10 +520,14 @@ Not exercised anywhere yet:
   output is unverified: a block's messages are delayed by the output latency the device reports
   with each callback (`st_audio::midi::RenderMidi::set_playback_delay`), which has only ever been
   zero (the null device).
-- **AI control on macOS and Windows**: Unix sockets on Linux only so far; Windows has no transport
-  (named pipes are not written), and no window, so no screenshots.
+- **AI control on Windows**: the named pipe (`crates/st-agent/src/pipe.rs`) is tested on the Windows CI
+  machine (the control socket tests, the MCP process end to end, `--ctl` and `--mcp` in the browser
+  test); WebView2's screenshot of the window has not run, because no test opens the window there.
 - The hung-page path of the quit handshake in a real window (covered in `st-host` tests only).
-- Windows: `--serve` should work; the window is not implemented there.
+- **The Windows window**: WebView2 through wry, the menu bar in the window (muda), file choosers and
+  the quit question (rfd), Ctrl+Q taken from WebView2, the hand-over of a project file from a second
+  start, and the missing-WebView2 message are type-checked and built on the Windows CI machine; no test
+  opens the window. `--serve`, `--ctl`, `--mcp` and the console events are tested there.
 
 Behaviour worth knowing:
 

@@ -32,7 +32,59 @@
     return String(event?.key ?? '').toLowerCase();
   }
 
-  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey };
+  /* Paths as the host gives them: "/" separates folders, and in a Windows path (one that starts with a drive letter
+     or "\\") so does "\". pathParts splits a path into them; fileName is the last non-empty one
+     ("C:\Music\Kick.wav" -> "Kick.wav"), folderOf the path without it ("/" for a file at the root). */
+  const isWindowsPath = path => /^[A-Za-z]:[\\/]|^\\\\/.test(path);
+  const pathParts = path => { const text = String(path ?? ''); return text.split(isWindowsPath(text) ? /[\\/]/ : '/'); };
+  const fileName = path => pathParts(path).filter(Boolean).pop() || '';
+  function folderOf(path) {
+    const text = String(path ?? ''), at = isWindowsPath(text) ? Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\')) : text.lastIndexOf('/');
+    return at > 0 ? text.slice(0, at) : at === 0 ? text[0] : '';
+  }
+
+  /* The host's system ('macos', 'linux' or 'windows'), from its ready answer (app-boot.js); null before it. */
+  let hostPlatform = null;
+  const setPlatform = platform => { hostPlatform = ['macos', 'linux', 'windows'].includes(platform) ? platform : null; };
+  const platform = () => hostPlatform;
+  /* A path without the "\\?\" (or "//?/") prefix of Windows' long form: "\\?\C:\x" -> "C:\x",
+     "\\?\UNC\server\share" -> "\\server\share". Other paths are returned as they are. */
+  function plainPath(path) {
+    const text = String(path ?? ''), verbatim = /^[\\/]{2}\?[\\/](UNC[\\/])?/i.exec(text);
+    if (!verbatim) return text;
+    const rest = text.slice(verbatim[0].length);
+    return verbatim[1] ? '\\\\' + rest : rest;
+  }
+  /* Whether a path names a file from the root: "/..." everywhere, and with a Windows host also "C:\...",
+     "C:/..." and "\\server\share\..." (also in the long "\\?\" form). */
+  function isAbsolutePath(path) {
+    if (typeof path !== 'string') return false;
+    const text = plainPath(path);
+    if (text.startsWith('/')) return true;
+    return hostPlatform === 'windows' && (/^[A-Za-z]:[\\/]/.test(text) || /^\\\\[^\\/?]+[\\/][^\\/]/.test(text));
+  }
+  /* What the system's file manager is called: Finder, Explorer, or the file manager. */
+  const fileManagerName = () => hostPlatform === 'windows' ? 'Explorer' : hostPlatform === 'linux' ? 'File Manager' : 'Finder';
+  /* Text written for a Mac in the host's words: Finder becomes Explorer or File Manager, "this Mac" "this
+     computer" (macOS, and before the host has said, keep the text as it is). */
+  // Sentences about what exists on macOS only (Audio Units, its screen capture and its permission), in the words of
+  // the other systems; matched in full, so nothing else changes.
+  const ELSEWHERE = [
+    [/one per plug-in: AU, else VST3, else CLAP/g, 'one per plug-in: VST3, else CLAP'],
+    [/\(AU\/VST3\/CLAP\/built-in\)/g, '(VST3/CLAP/built-in)'],
+    [/, so no Screen Recording permission is needed\./g, '.'],
+    [/;\s*\\?"system\\?" is macOS's screen capture, which does need the permission\./g, '.'],
+    [/use the Apple delay\/reverb returns/g, "use the mixer's delay/reverb returns"]
+  ];
+  function hostWording(text) {
+    if (typeof text !== 'string' || hostPlatform === 'macos' || hostPlatform === null) return text;
+    let result = text.replace(/\bFinder\b/g, fileManagerName()).replace(/\bthis Mac\b/g, 'this computer');
+    for (const [pattern, replacement] of ELSEWHERE) result = result.replace(pattern, replacement);
+    return result;
+  }
+
+  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf, setPlatform, platform, plainPath, isAbsolutePath,
+    fileManagerName, hostWording };
   if (typeof module === 'object' && module.exports) module.exports = STUtil;
   if (root) root.STUtil = STUtil;
 })(typeof window !== 'undefined' ? window : null);

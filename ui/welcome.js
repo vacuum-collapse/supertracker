@@ -21,12 +21,21 @@
   const store = (key, value) => app().request('settings.set', { key, value }).catch(() => {});
 
   // ---- recent projects
-  const fileName = path => String(path).split('/').pop().replace(/\.supertracker$/i, '');
-  const folder = path => String(path).split('/').slice(0, -1).join('/').replace(/^\/Users\/[^/]+/, '~');
+  const fileName = path => window.STUtil.fileName(path).replace(/\.supertracker$/i, '');
+  const folder = path => window.STUtil.folderOf(path).replace(/^\/Users\/[^/]+/, '~');
   /** Puts `path` first in the list of recent projects. */
+  /* On Windows one file has many spellings (C:/x, c:\X): the list keeps one, written with backslashes, and compares
+     without regard to case or slash direction. Elsewhere paths are kept and compared as they are. */
+  const windows = () => window.STUtil.platform() === 'windows';
+  const shown = path => { const plain = window.STUtil.plainPath(path); return windows() && /^[A-Za-z]:\//.test(plain) ? plain.replace(/\//g, '\\') : plain; };
+  const sameFile = (a, b) => windows() ? shown(a).replace(/\//g, '\\').toLowerCase() === shown(b).replace(/\//g, '\\').toLowerCase() : a === b;
+  const unique = paths => paths.filter((path, index) => paths.findIndex(other => sameFile(other, path)) === index);
   function rememberProject(path) {
-    if (typeof path !== 'string' || !path.startsWith('/') || !app().state.native) return;
-    const next = [path, ...recent.filter(item => item !== path)].slice(0, MAX_RECENT);
+    if (!window.STUtil.isAbsolutePath(path) || !app().state.native) return;
+    path = shown(path);
+    // A project opened or saved: the session is no longer the empty one the welcome panel is for.
+    if (get('welcome-panel')) closeWelcome(true);
+    const next = [path, ...recent.filter(item => !sameFile(item, path))].slice(0, MAX_RECENT);
     if (JSON.stringify(next) === JSON.stringify(recent)) return;
     recent = next;
     store('recentProjects', recent);
@@ -55,11 +64,21 @@
 
   // ---- the welcome panel
   function closeWelcome(remember = true) {
+    shownOver = null;
     get('welcome-panel')?.remove();
     if (remember) store('welcome', 'done');
   }
+  /* The panel is for the empty session it was shown over: once that session is edited, replaced or opened from a
+     file (app-shell.js refresh, rememberProject), it is used and goes. */
+  let shownOver = null, shownEdits = 0;
+  function sessionChanged(project) {
+    const edited = (app().state.undo?.length || 0) > shownEdits;
+    if (shownOver && project && (project !== shownOver || edited) && get('welcome-panel')) closeWelcome(true);
+  }
   function showWelcome() {
     if (get('welcome-panel')) return;
+    shownOver = app().state.project || null;
+    shownEdits = app().state.undo?.length || 0;
     const panel = document.createElement('section');
     panel.id = 'welcome-panel'; panel.className = 'welcome-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Welcome to SuperTracker');
     panel.innerHTML = `<header><h2>Welcome to SuperTracker</h2><button id="welcome-close" class="quiet" aria-label="Close" title="Close · not shown again">×</button></header>`
@@ -105,13 +124,13 @@
   async function start(data = {}) {
     if (!app().state.native) return;
     const [welcome, stored] = await Promise.all([setting('welcome'), setting('recentProjects')]);
-    recent = Array.isArray(stored) ? stored.filter(path => typeof path === 'string' && path.startsWith('/')).slice(0, MAX_RECENT) : [];
+    recent = Array.isArray(stored) ? unique(stored.filter(path => window.STUtil.isAbsolutePath(path)).map(shown)).slice(0, MAX_RECENT) : [];
     if (data.path) rememberProject(data.path);
     if (data.recoveredAfterUnexpectedQuit && !data.warning) showRecoveryNotice(data.path);
     // Only a profile that has never been used shows the panel, and only over the empty session it starts with.
     if (welcome === 'pending' && !data.path && !data.openPath && !data.recoveredAfterUnexpectedQuit) showWelcome();
   }
 
-  window.STWelcome = { start, showWelcome, closeWelcome, showRecent, showRecoveryNotice, rememberProject, noteEntered, startWithSynth,
+  window.STWelcome = { start, showWelcome, closeWelcome, showRecent, showRecoveryNotice, rememberProject, noteEntered, startWithSynth, sessionChanged,
     get recent() { return [...recent]; } };
 })();

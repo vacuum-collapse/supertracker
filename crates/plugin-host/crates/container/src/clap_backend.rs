@@ -11,8 +11,11 @@
 //! `clap.tail`, `clap.audio-ports`, `clap.note-ports`, bypass through the parameter
 //! flagged `CLAP_PARAM_IS_BYPASS`, `request_callback` / `request_restart` /
 //! `params.request_flush`, `clap.thread-check`, `clap.log`, and **floating** editor
-//! windows through `clap.gui`. Not implemented: embedded editors (the container would
-//! have to create the parent window), 64-bit audio, sysex, MIDI 2, note expressions other
+//! windows through `clap.gui`. On Windows also **embedded** editors (the `win32` API): the
+//! container creates the window (`windows::editor_window`), the plug-in's view is given its
+//! content window with `set_parent`, and the window's scale goes to `set_scale`; embedded is
+//! preferred there, floating is the fallback. Not implemented: embedded editors on macOS and
+//! Linux, 64-bit audio, sysex, MIDI 2, note expressions other
 //! than those below, polyphonic modulation, timers and fd support.
 //!
 //! # Notes, controllers and pressure
@@ -81,26 +84,19 @@ impl ClapBackend {
             return Ok(library.factory);
         }
         start_log_thread();
-        // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. (By reading.)
-        let binary = if path.is_dir() {
+        // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. Linux and Windows:
+        // the .clap file is the library itself.
+        let binary = if cfg!(target_os = "macos") && path.is_dir() {
             let stem = path.file_stem().ok_or_else(|| PluginError::failed("bad CLAP bundle path"))?;
             path.join("Contents").join("MacOS").join(stem)
         } else {
             path.to_path_buf()
         };
-        let c_binary =
-            CString::new(binary.to_string_lossy().as_bytes()).map_err(|_| PluginError::failed("bad path"))?;
         let c_path = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| PluginError::failed("bad path"))?;
         // SAFETY: loading a plug-in runs its initialisers; that is what this process is for.
         let factory = unsafe {
-            let handle = libc::dlopen(c_binary.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
-            if handle.is_null() {
-                let reason = libc::dlerror();
-                let reason =
-                    if reason.is_null() { "unknown error".into() } else { CStr::from_ptr(reason).to_string_lossy() };
-                return Err(PluginError::failed(format!("cannot load {}: {reason}", binary.display())));
-            }
-            let entry = libc::dlsym(handle, c"clap_entry".as_ptr()) as *const clap_plugin_entry;
+            let handle = crate::dylib::open(&binary).map_err(PluginError::failed)?;
+            let entry = crate::dylib::symbol(handle, c"clap_entry") as *const clap_plugin_entry;
             if entry.is_null() {
                 return Err(PluginError::failed(format!("{} is not a CLAP plug-in (no clap_entry)", binary.display())));
             }
@@ -140,6 +136,12 @@ struct HostData {
     flush_requested: AtomicBool,
     restart_requested: AtomicBool,
     latency_changed: AtomicBool,
+    /// Windows: the container's window of an embedded editor (main thread only).
+    #[cfg(windows)]
+    window: std::cell::RefCell<Option<crate::windows::editor_window::EditorWindow>>,
+    /// Windows: the user closed the embedded editor's window; dismantled from `idle`.
+    #[cfg(windows)]
+    close_requested: Cell<bool>,
 }
 
 unsafe fn host_data<'a>(host: *const clap_host) -> &'a HostData {
@@ -236,11 +238,22 @@ static HOST_TAIL: clap_host_tail = clap_host_tail { changed: Some(host_tail_chan
 
 unsafe extern "C" fn host_gui_resize_hints_changed(_host: *const clap_host) {}
 unsafe extern "C" fn host_gui_request_resize(host: *const clap_host, width: u32, height: u32) -> bool {
-    // Floating windows belong to the plug-in: it may resize itself.
-    host_data(host).handle.notify(Notification::EditorResized { width, height });
+    let data = host_data(host);
+    // An embedded editor: its parent is the container's window, which follows. (Floating
+    // windows belong to the plug-in: it may resize itself.)
+    #[cfg(windows)]
+    if let Some(window) = data.window.borrow().as_ref() {
+        window.set_content_size(width as f64, height as f64);
+    }
+    data.handle.notify(Notification::EditorResized { width, height });
     true
 }
 unsafe extern "C" fn host_gui_request_show(_host: *const clap_host) -> bool {
+    #[cfg(windows)]
+    if let Some(window) = host_data(_host).window.borrow().as_ref() {
+        window.focus();
+        return true;
+    }
     false
 }
 unsafe extern "C" fn host_gui_request_hide(_host: *const clap_host) -> bool {
@@ -369,7 +382,9 @@ fn array_string(chars: &[c_char]) -> String {
 
 #[cfg(target_os = "macos")]
 const WINDOW_API: &CStr = CLAP_WINDOW_API_COCOA;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+const WINDOW_API: &CStr = CLAP_WINDOW_API_WIN32;
+#[cfg(not(any(target_os = "macos", windows)))]
 const WINDOW_API: &CStr = CLAP_WINDOW_API_X11;
 
 impl PluginBackend for ClapBackend {
@@ -403,6 +418,10 @@ impl PluginBackend for ClapBackend {
             flush_requested: AtomicBool::new(false),
             restart_requested: AtomicBool::new(false),
             latency_changed: AtomicBool::new(false),
+            #[cfg(windows)]
+            window: std::cell::RefCell::new(None),
+            #[cfg(windows)]
+            close_requested: Cell::new(false),
         });
         let host = Box::into_raw(host);
         // SAFETY: `host` stays allocated until `ClapPlugin::drop` (or the error paths
@@ -650,6 +669,137 @@ impl ClapPlugin {
         unsafe { &*self.host }
     }
 
+    /// Windows: the editor embedded in a window of the container (`win32` API, not
+    /// floating), if the plug-in offers that. `Ok(None)`: it does not; try floating.
+    #[cfg(windows)]
+    fn open_embedded(&mut self, title: &str) -> Result<Option<EditorInfo>, PluginError> {
+        use crate::windows::editor_window::EditorWindow;
+        // SAFETY: main thread; calls in the order clap.gui prescribes for embedded windows
+        // (create, set_scale, get_size, can_resize, set_parent, show). The closures given to
+        // the window are removed before the editor is destroyed (`close_editor`).
+        unsafe {
+            let Some(gui) = self.gui.as_ref() else { return Ok(None) };
+            if !gui.is_api_supported.is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), false)) {
+                return Ok(None);
+            }
+            if self.editor_created {
+                if let Some(window) = self.host().window.borrow().as_ref() {
+                    window.set_title(title);
+                    window.focus();
+                    let (width, height) = window.content_size();
+                    let resizable = gui.can_resize.is_some_and(|can_resize| can_resize(self.plugin));
+                    return Ok(Some(EditorInfo { width: width as u32, height: height as u32, resizable, window_id: window.window_number() }));
+                }
+                self.close_editor();
+            }
+            let on_close = {
+                let host = self.host;
+                Box::new(move || {
+                    // SAFETY: the host data outlives the window (dropped in `close_editor`).
+                    let data = &*host;
+                    data.close_requested.set(true);
+                    data.handle.notify(Notification::EditorClosed);
+                    data.handle.request_main_callback();
+                })
+            };
+            let window = EditorWindow::open(title, on_close).map_err(PluginError::Failed)?;
+            let (scale, content, window_id) = (window.scale(), window.content_view(), window.window_number());
+            // Stored first: the plug-in may ask for a resize from any of the calls below.
+            *self.host().window.borrow_mut() = Some(window);
+            let host_data = self.host;
+            let with_window = move |f: &dyn Fn(&EditorWindow)| {
+                // SAFETY: the host data lives as long as the plug-in.
+                if let Some(window) = (*host_data).window.borrow().as_ref() {
+                    f(window);
+                }
+            };
+            if !gui.create.is_some_and(|create| create(self.plugin, WINDOW_API.as_ptr(), false)) {
+                drop(self.host().window.borrow_mut().take());
+                return Err(PluginError::failed("the CLAP plug-in failed to create its editor"));
+            }
+            self.editor_created = true;
+            if let Some(set_scale) = gui.set_scale {
+                set_scale(self.plugin, scale);
+            }
+            let (mut width, mut height) = (0u32, 0u32);
+            if gui.get_size.is_some_and(|get_size| get_size(self.plugin, &mut width, &mut height)) && width > 0 && height > 0 {
+                with_window(&|window| window.set_content_size(width as f64, height as f64));
+            }
+            let resizable = gui.can_resize.is_some_and(|can_resize| can_resize(self.plugin));
+            let parent = clap_window { api: WINDOW_API.as_ptr(), specific: clap_window_handle { win32: content } };
+            if !gui.set_parent.is_some_and(|set_parent| set_parent(self.plugin, &parent)) {
+                self.close_editor();
+                return Err(PluginError::failed("the CLAP plug-in failed to embed its editor"));
+            }
+            let (plugin, gui_ptr, host) = (self.plugin, self.gui, self.host);
+            let on_resize = move |width: f64, height: f64| {
+                // SAFETY: main thread; the editor exists while the window has this closure.
+                let gui = &*gui_ptr;
+                let (mut width, mut height) = (width.max(1.0) as u32, height.max(1.0) as u32);
+                if let Some(adjust) = gui.adjust_size {
+                    adjust(plugin, &mut width, &mut height);
+                }
+                if let Some(set_size) = gui.set_size {
+                    set_size(plugin, width, height);
+                }
+                (*host).handle.notify(Notification::EditorResized { width, height });
+            };
+            let on_scale = move |scale: f64| {
+                // SAFETY: as above.
+                let gui = &*gui_ptr;
+                if let Some(set_scale) = gui.set_scale {
+                    set_scale(plugin, scale);
+                }
+                let (mut width, mut height) = (0u32, 0u32);
+                if gui.get_size.is_some_and(|get_size| get_size(plugin, &mut width, &mut height)) && width > 0 && height > 0 {
+                    if let Some(window) = (*host).window.borrow().as_ref() {
+                        window.set_content_size(width as f64, height as f64);
+                    }
+                    (*host).handle.notify(Notification::EditorResized { width, height });
+                }
+            };
+            // While the user drags the frame, only sizes the plug-in accepts (`adjust_size`, which
+            // follows its resize hints).
+            let constraint = move |width: i32, height: i32| {
+                // SAFETY: as above.
+                let gui = &*gui_ptr;
+                let (mut w, mut h) = (width.max(1) as u32, height.max(1) as u32);
+                match gui.adjust_size {
+                    Some(adjust) if adjust(plugin, &mut w, &mut h) => (w.max(1) as i32, h.max(1) as i32),
+                    _ => (width, height),
+                }
+            };
+            if let Some(window) = self.host().window.borrow().as_ref() {
+                window.set_size_constraint(resizable.then(|| Box::new(constraint) as Box<dyn FnMut(i32, i32) -> (i32, i32)>));
+                window.set_resizable(resizable, resizable.then(|| Box::new(on_resize) as Box<dyn FnMut(f64, f64)>));
+                window.set_on_scale(Some(Box::new(on_scale)));
+            }
+            if let Some(show) = gui.show {
+                show(self.plugin);
+            }
+            // The scale once more, now that the editor has its parent: some plug-ins only take
+            // it then. If the size changes with it, the window follows.
+            if let Some(set_scale) = gui.set_scale {
+                if set_scale(self.plugin, scale) {
+                    let (mut w, mut h) = (0u32, 0u32);
+                    if gui.get_size.is_some_and(|get_size| get_size(self.plugin, &mut w, &mut h)) && w > 0 && h > 0 {
+                        with_window(&|window| {
+                            if window.content_size() != (w as f64, h as f64) {
+                                window.set_content_size(w as f64, h as f64);
+                            }
+                        });
+                    }
+                }
+            }
+            let (mut width, mut height) = (0.0, 0.0);
+            if let Some(window) = self.host().window.borrow().as_ref() {
+                (width, height) = window.content_size();
+            }
+            let info = EditorInfo { width: width as u32, height: height as u32, resizable, window_id };
+            Ok(Some(info))
+        }
+    }
+
     unsafe fn audio_ports(&self, input: bool) -> Vec<Port> {
         let ports: *const clap_plugin_audio_ports = extension(self.plugin, CLAP_EXT_AUDIO_PORTS);
         let Some(ports) = ports.as_ref() else { return Vec::new() };
@@ -744,12 +894,10 @@ impl Plugin for ClapPlugin {
             if self.bypass_param.is_some() {
                 flags |= INFO_HAS_BYPASS;
             }
-            let floating = self
-                .gui
-                .as_ref()
-                .and_then(|gui| gui.is_api_supported)
-                .is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), true));
-            if floating {
+            let supported = |floating: bool| {
+                self.gui.as_ref().and_then(|gui| gui.is_api_supported).is_some_and(|f| f(self.plugin, WINDOW_API.as_ptr(), floating))
+            };
+            if supported(true) || (cfg!(windows) && supported(false)) {
                 flags |= INFO_HAS_EDITOR;
             }
             InstanceInfo {
@@ -974,6 +1122,10 @@ impl Plugin for ClapPlugin {
     }
 
     fn open_editor(&mut self, title: &str) -> Result<EditorInfo, PluginError> {
+        #[cfg(windows)]
+        if let Some(info) = self.open_embedded(title)? {
+            return Ok(info);
+        }
         let title = CString::new(title).unwrap_or_default();
         // SAFETY: main thread; calls in the order clap.gui prescribes for floating windows.
         unsafe {
@@ -1008,6 +1160,17 @@ impl Plugin for ClapPlugin {
         if !self.editor_created {
             return;
         }
+        #[cfg(windows)]
+        let window = {
+            let window = self.host().window.borrow_mut().take();
+            if let Some(window) = &window {
+                window.set_resizable(false, None);
+                window.set_on_scale(None);
+                window.set_size_constraint(None);
+            }
+            self.host().close_requested.set(false);
+            window
+        };
         // SAFETY: main thread.
         unsafe {
             if let Some(gui) = self.gui.as_ref() {
@@ -1020,9 +1183,17 @@ impl Plugin for ClapPlugin {
             }
         }
         self.editor_created = false;
+        // The window goes after the view has left it.
+        #[cfg(windows)]
+        drop(window);
     }
 
     fn focus_editor(&mut self) {
+        #[cfg(windows)]
+        if let Some(window) = self.host().window.borrow().as_ref() {
+            window.focus();
+            return;
+        }
         // SAFETY: main thread. CLAP has no "raise": showing again is the closest request.
         unsafe {
             if let (true, Some(show)) = (self.editor_created, self.gui.as_ref().and_then(|gui| gui.show)) {
@@ -1032,6 +1203,11 @@ impl Plugin for ClapPlugin {
     }
 
     fn set_editor_title(&mut self, title: &str) {
+        #[cfg(windows)]
+        if let Some(window) = self.host().window.borrow().as_ref() {
+            window.set_title(title);
+            return;
+        }
         let title = CString::new(title).unwrap_or_default();
         // SAFETY: main thread.
         unsafe {
@@ -1043,7 +1219,24 @@ impl Plugin for ClapPlugin {
         }
     }
 
+    #[cfg(windows)]
+    fn editor_snapshot(&mut self, mode: u32) -> Result<(Vec<u8>, u32, u32, String), PluginError> {
+        let number = self.host().window.borrow().as_ref().map(|window| window.window_number()).ok_or(PluginError::Unsupported)?;
+        let picture = crate::windows::editor_window::snapshot(number, mode).map_err(PluginError::Failed)?;
+        Ok((picture.png, picture.width, picture.height, picture.method.to_string()))
+    }
+
+    #[cfg(windows)]
+    fn editor_mouse(&mut self, points: &[(f64, f64)], count: u32) -> Result<(), PluginError> {
+        let number = self.host().window.borrow().as_ref().map(|window| window.window_number()).ok_or(PluginError::Unsupported)?;
+        crate::windows::editor_window::mouse(number, points, count).map_err(PluginError::Failed)
+    }
+
     fn idle(&mut self) {
+        #[cfg(windows)]
+        if self.host().close_requested.get() {
+            self.close_editor();
+        }
         if self.host().callback_requested.swap(false, Ordering::AcqRel) {
             // SAFETY: main thread.
             unsafe {

@@ -129,9 +129,27 @@ fn listed(age: Option<std::time::Duration>) -> SystemDevices {
     stale(&listing)
 }
 
+/// The system's audio host (WASAPI on Windows, Core Audio, ALSA). Use this, not
+/// `cpal::default_host`: on Windows it first keeps COM loaded for the life of the process
+/// (`CoIncrementMTAUsage`). cpal keeps a device enumerator for the whole process, but initializes
+/// COM per thread; when the last thread that had COM ends, COM is unloaded and the next use of that
+/// enumerator, on another thread, is an access violation.
+pub(crate) fn host() -> cpal::Host {
+    #[cfg(windows)]
+    {
+        static LOADED: std::sync::Once = std::sync::Once::new();
+        LOADED.call_once(|| {
+            let mut cookie: windows_sys::Win32::System::Com::CO_MTA_USAGE_COOKIE = std::ptr::null_mut();
+            // SAFETY: an out-parameter for the cookie, which is never released (on purpose).
+            unsafe { windows_sys::Win32::System::Com::CoIncrementMTAUsage(&mut cookie) };
+        });
+    }
+    cpal::default_host()
+}
+
 /// Asks the system for its devices now.
 fn list_now() -> SystemDevices {
-    let host = cpal::default_host();
+    let host = host();
     let mut devices = SystemDevices::default();
     if let Ok(outputs) = host.output_devices() {
         devices.outputs = outputs.filter_map(|device| describe(&device, true)).collect();
@@ -174,7 +192,7 @@ pub fn output_rate(uid: &str, preferred: f64) -> Result<f64, String> {
 }
 
 fn find_output(uid: &str) -> Result<cpal::Device, String> {
-    let host = cpal::default_host();
+    let host = host();
     let mut devices = host.output_devices().map_err(|error| format!("The audio devices could not be listed: {error}"))?;
     devices.find(|device| device.name().is_ok_and(|name| name == uid)).ok_or_else(|| format!("The audio device {uid} is not connected."))
 }

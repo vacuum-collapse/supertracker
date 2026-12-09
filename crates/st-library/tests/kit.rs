@@ -212,7 +212,7 @@ fn collected_round_trip() {
     let loaded = kit::read(&moved).unwrap();
     let loaded_paths = sample_paths(&loaded.project);
     for (index, path) in loaded_paths.iter().enumerate() {
-        assert!(path.starts_with(&format!("{moved}/Samples/")), "loaded media stays inside the moved kit: {path}");
+        assert!(Path::new(path).starts_with(Path::new(&moved).join("Samples")), "loaded media stays inside the moved kit: {path}");
         assert_eq!(fs::read(path).unwrap(), if index == 1 { zone_bytes.clone() } else { kick_bytes.clone() });
     }
     assert_eq!(loaded.project["audioPlugins"], project["audioPlugins"], "reading leaves opaque plug-in paths untouched");
@@ -392,8 +392,9 @@ fn preview_discovery() {
     let project = group::extract_group(&session(&sample, &sample), "g1").unwrap().project;
     let package = temp.text("Previewed.stkit");
     let saved = kit::save(&project, &header(json!({ "previewPath": sample })), &package, &SaveOptions::default()).unwrap();
-    assert_eq!(saved.metadata["previewPath"], format!("{package}/Preview.wav"));
-    assert_eq!(kit::metadata(&package, None).unwrap().preview_path, Some(format!("{package}/Preview.wav")));
+    let preview = Path::new(&package).join("Preview.wav").to_string_lossy().into_owned();
+    assert_eq!(saved.metadata["previewPath"], preview);
+    assert_eq!(kit::metadata(&package, None).unwrap().preview_path, Some(preview.clone()));
     assert_eq!(kit::metadata(&package, None).unwrap().name, "Previewed", "the package name is the default kit name");
     let bad_preview = kit::save(&project, &header(json!({ "previewPath": temp.text("nothing.wav") })), &temp.text("Other.stkit"), &SaveOptions::default());
     assert!(bad_preview.unwrap_err().to_string().contains("kit preview is unavailable"));
@@ -415,10 +416,11 @@ fn preview_discovery() {
     let rendered_package = temp.text("Rendered.stkit");
     let options = SaveOptions { preview: Some(renderer(Ok(Some("One pad is not in the preview.".into())), true)), ..Default::default() };
     let saved = kit::save(&project, &header(json!({})), &rendered_package, &options).unwrap();
-    assert_eq!(saved.metadata["previewPath"], format!("{rendered_package}/Preview.wav"));
+    let rendered_preview = Path::new(&rendered_package).join("Preview.wav").to_string_lossy().into_owned();
+    assert_eq!(saved.metadata["previewPath"], rendered_preview);
     assert_eq!(saved.warnings, ["One pad is not in the preview."]);
-    assert_eq!(kit::preview_path(&rendered_package), Some(format!("{rendered_package}/Preview.wav")));
-    assert_eq!(fs::read(format!("{rendered_package}/Preview.wav")).unwrap(), st_library::probe::fixtures::wav(0.2));
+    assert_eq!(kit::preview_path(&rendered_package), Some(rendered_preview.clone()));
+    assert_eq!(fs::read(&rendered_preview).unwrap(), st_library::probe::fixtures::wav(0.2));
     let staged = calls.lock().unwrap().pop().unwrap();
     assert!(staged.ends_with("Preview.wav") && !staged.starts_with(&rendered_package), "rendered into the staged package: {}", staged.display());
     // A renderer that fails, or writes nothing, costs the preview, not the kit.

@@ -331,6 +331,23 @@ fn module_file_name() -> String {
             return path.rsplit('/').next().unwrap_or("").to_string();
         }
     }
+    #[cfg(windows)]
+    // SAFETY: the module containing this function's code is looked up without taking a
+    // reference; the name is written into a local buffer of the size passed.
+    unsafe {
+        use windows_sys::Win32::System::LibraryLoader::{
+            GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        };
+        let mut module = std::ptr::null_mut();
+        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+        if GetModuleHandleExW(flags, (GetPluginFactory as *const c_void).cast(), &mut module) != 0 {
+            let mut buffer = [0u16; 1024];
+            let len = GetModuleFileNameW(module, buffer.as_mut_ptr(), buffer.len() as u32) as usize;
+            let path = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+            return path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+        }
+    }
     String::new()
 }
 
@@ -804,6 +821,9 @@ struct GainController {
     host: RefCell<Option<ComPtr<IHostApplication>>>,
     handler: RefCell<Option<ComPtr<IComponentHandler>>>,
     peer: RefCell<Option<ComPtr<IConnectionPoint>>>,
+    /// Windows: the editor's size, kept from one view to the next as real plug-ins keep it.
+    #[cfg(windows)]
+    editor_size: std::rc::Rc<std::cell::Cell<(i32, i32)>>,
 }
 
 impl Class for GainController {
@@ -824,6 +844,8 @@ impl GainController {
             host: RefCell::new(None),
             handler: RefCell::new(None),
             peer: RefCell::new(None),
+            #[cfg(windows)]
+            editor_size: std::rc::Rc::new(std::cell::Cell::new(view::BASE_SIZE)),
         }
     }
 
@@ -1036,6 +1058,14 @@ impl IEditControllerTrait for GainController {
     }
 
     unsafe fn createView(&self, _name: *const c_char) -> *mut IPlugView {
+        // Windows: a small editor (see `view`); elsewhere no view (no window system binding).
+        #[cfg(windows)]
+        {
+            let name = if _name.is_null() { Default::default() } else { CStr::from_ptr(_name).to_string_lossy() };
+            if name == "editor" {
+                return view::TestView::create(self.handler(), self.editor_size.clone());
+            }
+        }
         std::ptr::null_mut()
     }
 }
@@ -1759,3 +1789,251 @@ pub extern "system" fn GetPluginFactory() -> *mut IPluginFactory {
 }
 
 const _: () = assert!(IComponent::IID.len() == 16);
+
+// ---- Windows: the gain effect's editor ----------------------------------------------------------
+
+/// The gain effect's editor on Windows: a child window (`kPlatformTypeHWND`) painted in two
+/// colours, 400 x 300 pixels at scale 1 (resizable, at least 200 x 150).
+///
+/// * A click sets the gain to the clicked x position over the width (0..2 in gain terms is
+///   0..1 normalized), with `beginEdit` / `performEdit` / `endEdit` as a knob would.
+/// * A double click asks the host for 640 x 400 through `IPlugFrame::resizeView`.
+/// * `IPlugViewContentScaleSupport`: the size follows the scale the host gives.
+#[cfg(windows)]
+mod view {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows_sys::Win32::Graphics::Gdi::{BeginPaint, CreateSolidBrush, DeleteObject, EndPaint, FillRect, HDC, PAINTSTRUCT};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    pub const BASE_SIZE: (i32, i32) = (400, 300);
+    pub const DOUBLE_CLICK_SIZE: (i32, i32) = (640, 400);
+
+    impl Inner {
+        /// The size in pixels at the current scale.
+        fn pixels(&self) -> (i32, i32) {
+            let (w, h) = self.size.get();
+            let scale = self.scale.get().max(0.25);
+            ((w as f32 * scale).round() as i32, (h as f32 * scale).round() as i32)
+        }
+    }
+
+    struct Inner {
+        hwnd: Cell<HWND>,
+        /// Shared with the controller: what the last view was told is where the next starts
+        /// (at scale 1; the pixels are this times the scale).
+        size: Rc<Cell<(i32, i32)>>,
+        scale: Cell<f32>,
+        frame: RefCell<Option<ComPtr<IPlugFrame>>>,
+        handler: Option<ComPtr<IComponentHandler>>,
+        /// This view as the frame knows it (set right after creation; not add-ref'ed).
+        this: Cell<*mut IPlugView>,
+    }
+
+    pub struct TestView {
+        inner: Rc<Inner>,
+    }
+
+    impl Class for TestView {
+        type Interfaces = (IPlugView, IPlugViewContentScaleSupport);
+    }
+
+    impl Drop for TestView {
+        fn drop(&mut self) {
+            LIVE_OBJECTS.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    fn class_name() -> Vec<u16> {
+        "STPCTestVst3View\0".encode_utf16().collect()
+    }
+
+    unsafe fn draw(hwnd: HWND, dc: HDC) {
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetClientRect(hwnd, &mut rect);
+        let blue = CreateSolidBrush(0x00C8_7828);
+        FillRect(dc, &rect, blue);
+        DeleteObject(blue);
+        let white = CreateSolidBrush(0x00FF_FFFF);
+        let left = RECT { left: rect.right / 8, top: rect.bottom / 4, right: rect.right / 2, bottom: rect.bottom * 3 / 4 };
+        FillRect(dc, &left, white);
+        DeleteObject(white);
+    }
+
+    unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        let inner = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Inner;
+        match message {
+            WM_PAINT => {
+                let mut paint: PAINTSTRUCT = std::mem::zeroed();
+                let dc = BeginPaint(hwnd, &mut paint);
+                draw(hwnd, dc);
+                EndPaint(hwnd, &paint);
+                0
+            }
+            // What `PrintWindow` asks for: the same picture into the given context.
+            WM_PRINTCLIENT => {
+                draw(hwnd, wparam as HDC);
+                0
+            }
+            WM_LBUTTONDOWN if !inner.is_null() => {
+                let inner = &*inner;
+                let x = (lparam & 0xFFFF) as i16 as f64;
+                let width = inner.pixels().0.max(1) as f64;
+                if let Some(handler) = &inner.handler {
+                    let value = (x / width).clamp(0.0, 1.0);
+                    handler.beginEdit(PARAM_GAIN);
+                    handler.performEdit(PARAM_GAIN, value);
+                    handler.endEdit(PARAM_GAIN);
+                }
+                0
+            }
+            WM_LBUTTONDBLCLK if !inner.is_null() => {
+                let inner = &*inner;
+                let frame = inner.frame.borrow().clone();
+                if let Some(frame) = frame {
+                    let scale = inner.scale.get();
+                    let (w, h) = ((DOUBLE_CLICK_SIZE.0 as f32 * scale).round() as i32, (DOUBLE_CLICK_SIZE.1 as f32 * scale).round() as i32);
+                    let mut rect = ViewRect { left: 0, top: 0, right: w, bottom: h };
+                    frame.resizeView(inner.this.get(), &mut rect);
+                }
+                0
+            }
+            _ => DefWindowProcW(hwnd, message, wparam, lparam),
+        }
+    }
+
+    impl TestView {
+        /// A new view, add-ref'ed for the caller of `createView`.
+        pub fn create(handler: Option<ComPtr<IComponentHandler>>, size: Rc<Cell<(i32, i32)>>) -> *mut IPlugView {
+            LIVE_OBJECTS.fetch_add(1, Ordering::SeqCst);
+            let inner = Rc::new(Inner {
+                hwnd: Cell::new(std::ptr::null_mut()),
+                size,
+                scale: Cell::new(1.0),
+                frame: RefCell::new(None),
+                handler,
+                this: Cell::new(std::ptr::null_mut()),
+            });
+            let view = ComWrapper::new(TestView { inner: inner.clone() });
+            let pointer = view.to_com_ptr::<IPlugView>().unwrap().into_raw();
+            inner.this.set(pointer);
+            pointer
+        }
+    }
+
+    impl IPlugViewTrait for TestView {
+        unsafe fn isPlatformTypeSupported(&self, r#type: FIDString) -> tresult {
+            if !r#type.is_null() && CStr::from_ptr(r#type) == CStr::from_ptr(kPlatformTypeHWND) {
+                kResultTrue
+            } else {
+                kResultFalse
+            }
+        }
+        unsafe fn attached(&self, parent: *mut c_void, r#type: FIDString) -> tresult {
+            if self.isPlatformTypeSupported(r#type) != kResultTrue || parent.is_null() {
+                return kResultFalse;
+            }
+            let class = class_name();
+            let instance = GetModuleHandleW(std::ptr::null());
+            let mut info: WNDCLASSEXW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<WNDCLASSEXW>() as u32;
+            info.style = CS_DBLCLKS;
+            info.lpfnWndProc = Some(window_proc);
+            info.hInstance = instance;
+            info.hCursor = LoadCursorW(std::ptr::null_mut(), IDC_ARROW);
+            info.lpszClassName = class.as_ptr();
+            RegisterClassExW(&info); // fails harmlessly once registered
+            let (width, height) = self.inner.pixels();
+            let hwnd = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                WS_CHILD | WS_VISIBLE,
+                0,
+                0,
+                width,
+                height,
+                parent as HWND,
+                std::ptr::null_mut(),
+                instance,
+                std::ptr::null(),
+            );
+            if hwnd.is_null() {
+                return kResultFalse;
+            }
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::as_ptr(&self.inner) as isize);
+            self.inner.hwnd.set(hwnd);
+            kResultOk
+        }
+        unsafe fn removed(&self) -> tresult {
+            let hwnd = self.inner.hwnd.replace(std::ptr::null_mut());
+            if !hwnd.is_null() {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                DestroyWindow(hwnd);
+            }
+            kResultOk
+        }
+        unsafe fn onWheel(&self, _distance: f32) -> tresult {
+            kResultFalse
+        }
+        unsafe fn onKeyDown(&self, _key: char16, _code: int16, _modifiers: int16) -> tresult {
+            kResultFalse
+        }
+        unsafe fn onKeyUp(&self, _key: char16, _code: int16, _modifiers: int16) -> tresult {
+            kResultFalse
+        }
+        unsafe fn getSize(&self, size: *mut ViewRect) -> tresult {
+            if size.is_null() {
+                return kInvalidArgument;
+            }
+            let (width, height) = self.inner.pixels();
+            *size = ViewRect { left: 0, top: 0, right: width, bottom: height };
+            kResultOk
+        }
+        unsafe fn onSize(&self, new_size: *mut ViewRect) -> tresult {
+            if new_size.is_null() {
+                return kInvalidArgument;
+            }
+            let rect = *new_size;
+            let size = ((rect.right - rect.left).max(1), (rect.bottom - rect.top).max(1));
+            let scale = self.inner.scale.get().max(0.25);
+            self.inner.size.set(((size.0 as f32 / scale).round() as i32, (size.1 as f32 / scale).round() as i32));
+            let hwnd = self.inner.hwnd.get();
+            if !hwnd.is_null() {
+                SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, size.0, size.1, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            kResultOk
+        }
+        unsafe fn onFocus(&self, _state: TBool) -> tresult {
+            kResultOk
+        }
+        unsafe fn setFrame(&self, frame: *mut IPlugFrame) -> tresult {
+            *self.inner.frame.borrow_mut() = ComRef::from_raw(frame).map(|frame| frame.to_com_ptr());
+            kResultOk
+        }
+        unsafe fn canResize(&self) -> tresult {
+            kResultTrue
+        }
+        unsafe fn checkSizeConstraint(&self, rect: *mut ViewRect) -> tresult {
+            if rect.is_null() {
+                return kInvalidArgument;
+            }
+            let r = &mut *rect;
+            r.right = r.left + (r.right - r.left).max(200);
+            r.bottom = r.top + (r.bottom - r.top).max(150);
+            kResultOk
+        }
+    }
+
+    impl IPlugViewContentScaleSupportTrait for TestView {
+        unsafe fn setContentScaleFactor(&self, factor: IPlugViewContentScaleSupport_::ScaleFactor) -> tresult {
+            if factor > 0.0 {
+                self.inner.scale.set(factor);
+            }
+            kResultOk
+        }
+    }
+}

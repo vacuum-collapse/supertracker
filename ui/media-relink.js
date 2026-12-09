@@ -7,7 +7,7 @@
   const { clone } = window.STUtil;
   const fingerprint = value => JSON.stringify(value);
   const active = session => currentSession === session && app().state.project === session.project && app().state.modal === 'media-relink';
-  const referenceName = reference => reference.label || reference.path?.split('/').pop() || reference.id;
+  const referenceName = reference => reference.label || (reference.path && window.STUtil.fileName(reference.path)) || reference.id;
   const selectedReference = session => session.references.find(reference => reference.id === session.selectedID);
   const prettySize = size => Number.isFinite(Number(size))
       ? Number(size) >= 1048576 ? `${(Number(size) / 1048576).toFixed(1)} MB` : `${Math.round(Number(size) / 1024)} KB`
@@ -55,7 +55,7 @@
       <details class="media-search-settings" ${missing || !session.inspectDone ? 'open' : ''}><summary>Search locations and relocated folders</summary>`
           + `<div class="media-search-settings-body"><div class="media-roots-head"><span>Search these folders</span><button id="media-root-refresh"`
           + ` ${session.busy ? 'disabled' : ''}>Refresh locations</button></div><div class="media-search-roots">${session.roots.length ? session.roots.map((root, index) => `<label><input type="checkbox" data-media-root="${index}" ${session.rootSelection.has(root.path) ? 'checked' : ''} ${root.available === false || session.busy ? 'disabled' : ''}>`
-          + `<span><strong>${esc(root.name || root.path.split('/').pop())}</strong><small>${esc(root.path)}${root.available === false ? ' · unavailable' : ''}</small>`
+          + `<span><strong>${esc(root.name || window.STUtil.fileName(root.path))}</strong><small>${esc(root.path)}${root.available === false ? ' · unavailable' : ''}</small>`
           + `</span></label>`).join('') : '<p>No known locations. Add an absolute folder path below.</p>'}</div>`
           + `<div class="media-add-root"><label class="field"><span>Additional search folder</span><input id="media-new-root" value="${esc(session.newRoot)}"`
           + ` placeholder="/Volumes/Sound Drive/Samples" ${session.busy ? 'disabled' : ''}></label><button id="media-add-root" ${session.busy ? 'disabled' : ''}>Add `
@@ -109,7 +109,7 @@
         : '<span class="media-match-badge">No stored content fingerprint</span>'}</div>`
         + `<fieldset class="media-candidate-list"><legend>Replacement candidates</legend>${candidates.length ? candidates.map((candidate, index) => `<label class="media-candidate ${selection?.to === candidate.path ? 'selected' : ''}"><input type="radio" name="media-candidate"`
         + ` id="media-candidate-${index}" data-media-candidate="${index}" ${selection?.to === candidate.path ? 'checked' : ''} ${session.busy ? 'disabled' : ''}>`
-        + `<span><strong>${esc(candidate.path.split('/').pop())}</strong><span class="media-candidate-path">${esc(candidate.path)}</span>`
+        + `<span><strong>${esc(window.STUtil.fileName(candidate.path))}</strong><span class="media-candidate-path">${esc(candidate.path)}</span>`
         + `<span class="media-candidate-meta"><span class="media-match-badge ${candidate.verified ? 'verified' : ''}">${esc(candidate.contentMismatch
             ? 'Different content'
             : candidate.verified
@@ -260,11 +260,11 @@
     });
     on('media-new-root', 'input', event => { session.newRoot = event.target.value; });
     on('media-add-root', 'click', () => {
-      const path = session.newRoot.trim(); if (!path) return;
-      if (!path.startsWith('/')) { status(session, 'Enter an absolute folder path, such as /Volumes/Sound Drive/Samples.', true); return; }
+      const path = window.STUtil.plainPath(session.newRoot.trim()); if (!path) return;
+      if (!window.STUtil.isAbsolutePath(path)) { status(session, `Enter an absolute folder path, such as ${window.STUtil.platform() === 'windows' ? 'D:\\Samples' : '/Volumes/Sound Drive/Samples'}.`, true); return; }
       if (!session.roots.some(root => root.path === path)) session.roots.push({
         path,
-        name: path.split('/').filter(Boolean).pop() || '/',
+        name: window.STUtil.fileName(path) || '/',
         available: true
       });
       session.rootSelection.add(path); session.newRoot = ''; render(session);

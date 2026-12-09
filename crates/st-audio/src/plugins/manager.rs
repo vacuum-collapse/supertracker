@@ -782,8 +782,12 @@ struct Desired<'a> {
     descriptor: Option<&'a PluginDescriptor>,
 }
 
-fn crash_text(reason: &ExitReason) -> String {
+pub(crate) fn crash_text(reason: &ExitReason) -> String {
     match reason {
+        // Windows: 0xFFFFFFFF is the code Task Manager and Stop-Process end a process with.
+        ExitReason::Crashed { signal: -1 } if cfg!(windows) => "its plug-in process was ended from outside (by another program or Task Manager)".to_string(),
+        // Windows reports the exception code a process ended with (0xC0000409 for an abort).
+        ExitReason::Crashed { signal } if cfg!(windows) => format!("its plug-in process crashed (exception {:#010X})", *signal as u32),
         ExitReason::Crashed { signal } => format!("its plug-in process crashed (signal {signal})"),
         ExitReason::Exited { code } => format!("its plug-in process exited (code {code})"),
         ExitReason::Hung => "it stopped answering and its plug-in process was ended".to_string(),
@@ -833,6 +837,11 @@ impl PluginManager {
             .name("plugin-manager".to_string())
             .spawn(move || Self::run(weak, receiver, stop))
             .map_err(|error| format!("Plug-in hosting could not start its thread: {error}"))?;
+        if manager.live.is_none() {
+            let mut managers = HOST_MANAGERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            managers.retain(|known| known.strong_count() > 0);
+            managers.push(Arc::downgrade(&manager));
+        }
         Ok(manager)
     }
 
@@ -1482,12 +1491,13 @@ pub fn automatable(info: &ParameterInfo) -> bool {
 }
 
 /// macOS 14 and later: the host application must yield activation to the container's
-/// process before that process can make its editor window key. A no-op elsewhere, and in a
-/// host without a window. The AppKit call (`-[NSApplication yieldActivationToApplication:]`)
-/// is made by the window layer, which installs it with [`set_activation_yielder`]; it has not
-/// run on a Mac yet.
+/// process before that process can make its editor window key. Windows: the foreground process
+/// must allow the container to take the foreground (`AllowSetForegroundWindow`). A no-op
+/// elsewhere, and in a host without a window. The platform call
+/// (`-[NSApplication yieldActivationToApplication:]`, `AllowSetForegroundWindow`) is made by the
+/// window layer, which installs it with [`set_activation_yielder`].
 pub fn yield_activation(_container_pid: u32) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     {
         // st-app registers the AppKit call (see `set_activation_yielder`).
         if let Some(yielder) = ACTIVATION_YIELDER.get() {
@@ -1496,10 +1506,52 @@ pub fn yield_activation(_container_pid: u32) {
     }
 }
 
+/// The host's main window (Windows: its `HWND`; 0: none) and whether it shows something modal
+/// of its own, for every live manager's containers (see [`set_host_window`]).
+static HOST_WINDOW: AtomicU64 = AtomicU64::new(0);
+static HOST_MODAL: AtomicBool = AtomicBool::new(false);
+static HOST_MANAGERS: Mutex<Vec<Weak<PluginManager>>> = Mutex::new(Vec::new());
+
+fn each_live_supervisor(apply: impl Fn(&Supervisor)) {
+    let managers: Vec<Arc<PluginManager>> = HOST_MANAGERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter_map(Weak::upgrade).collect();
+    for manager in managers {
+        if let Ok(supervisor) = &manager.supervisor {
+            apply(supervisor);
+        }
+    }
+}
+
+/// The host's main window, set by the window layer once it exists (Windows: the `HWND` as a
+/// number; 0 when there is none, as with `--serve`). Plug-in editors are then owned by it: never
+/// topmost, above the host, hidden with it. Reaches every live container, now and later.
+pub fn set_host_window(window: u64) {
+    HOST_WINDOW.store(window, Ordering::SeqCst);
+    each_live_supervisor(|supervisor| supervisor.set_host_window(window));
+}
+
+/// While the host shows something modal of its own inside its window (the quit question, a
+/// dialog of the page), plug-in editors are hidden; they come back with `false`.
+pub fn set_host_modal(modal: bool) {
+    if HOST_MODAL.swap(modal, Ordering::SeqCst) != modal {
+        each_live_supervisor(|supervisor| supervisor.set_host_modal(modal));
+    }
+}
+
 type Yielder = Box<dyn Fn(u32) + Send + Sync>;
 static ACTIVATION_YIELDER: std::sync::OnceLock<Yielder> = std::sync::OnceLock::new();
 
-/// Installs what [`yield_activation`] calls (the window layer, on macOS).
+/// Installs what [`yield_activation`] calls (the window layer, on macOS and Windows).
 pub fn set_activation_yielder(yielder: Yielder) {
     let _ = ACTIVATION_YIELDER.set(yielder);
+}
+
+#[cfg(all(test, windows))]
+mod crash_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_container_ended_from_outside_is_not_called_a_crash() {
+        assert_eq!(crash_text(&ExitReason::Crashed { signal: -1 }), "its plug-in process was ended from outside (by another program or Task Manager)");
+        assert_eq!(crash_text(&ExitReason::Crashed { signal: 0xC000_0409_u32 as i32 }), "its plug-in process crashed (exception 0xC0000409)");
+    }
 }

@@ -13,19 +13,19 @@
 //! folder becomes the destination folder. Until then the destination is untouched; a cancelled,
 //! failed or abandoned export removes only its staging folder.
 //!
-//! The transaction holds the parent and staging directories open and works relative to them, so
+//! The transaction holds the parent and staging directories open and works relative to them (see
+//! `fsx.rs` for how on each system), so
 //! it keeps acting on the same directories even if someone renames or replaces their paths, and
 //! it refuses to publish when the destination or the parent is no longer what it was when the
 //! export began. This gives atomic visibility; it is not durability against power loss, and it
 //! does not lock other processes out between the final check and the rename.
 
 use std::collections::HashSet;
-use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::fsx::{self, Identity, Kind};
+use super::fsx::{self, Dir, Identity, Kind};
 use crate::error::{Result, SampleError};
 use crate::paths::unique_token;
 
@@ -72,10 +72,10 @@ pub struct ExportTransaction {
     root_identity: Identity,
     source_identity: Identity,
     delivery_identity: Identity,
-    parent_fd: OwnedFd,
-    root_fd: OwnedFd,
-    source_fd: OwnedFd,
-    delivery_fd: OwnedFd,
+    parent_fd: Dir,
+    root_fd: Dir,
+    source_fd: Dir,
+    delivery_fd: Dir,
     entries: Vec<(String, ExportEntry)>,
     normalized_names: HashSet<String>,
     state: State,
@@ -116,12 +116,16 @@ fn validate_leaf(name: &str) -> Result<()> {
     }
 }
 
-/// Every component of `path` must be a real directory: a symbolic link anywhere could redirect
-/// the export.
+/// Every component of `path` must be a real directory: a symbolic link (or, on Windows, a
+/// junction) anywhere could redirect the export.
 fn require_real_directory_path(path: &Path) -> Result<()> {
     let mut current = PathBuf::new();
     for component in path.components() {
         current.push(component);
+        // A Windows drive or share ("C:", "\\?\C:") is not a folder itself; its root is.
+        if matches!(component, Component::Prefix(_)) {
+            continue;
+        }
         let item = fsx::lstat(&current).map_err(|e| system("Inspect export path", e))?;
         if item.map(|item| item.kind()) != Some(Kind::Directory) {
             return Err(failure("The export parent must exist and cannot contain symbolic links."));
@@ -130,14 +134,14 @@ fn require_real_directory_path(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn leaf_names(fd: &OwnedFd) -> Result<Vec<String>> {
-    let names = fsx::names(fd.as_fd()).map_err(|e| system("Read export folder", e))?;
+fn leaf_names(fd: &Dir) -> Result<Vec<String>> {
+    let names = fsx::names(fd).map_err(|e| system("Read export folder", e))?;
     Ok(names.into_iter().map(|name| name.to_string_lossy().into_owned()).collect())
 }
 
-fn require_empty_directory(name: &str, parent: &OwnedFd) -> Result<()> {
-    let fd = fsx::open_dir_at(parent.as_fd(), name).map_err(|e| system("Open stem destination folder", e))?;
-    if fsx::names(fd.as_fd()).map_err(|e| system("Read export folder", e))?.is_empty() {
+fn require_empty_directory(name: &str, parent: &Dir) -> Result<()> {
+    let fd = fsx::open_dir_at(parent, name).map_err(|e| system("Open stem destination folder", e))?;
+    if fsx::names(&fd).map_err(|e| system("Read export folder", e))?.is_empty() {
         Ok(())
     } else {
         Err(failure("Stem export cannot replace a nonempty folder. Choose a new or empty folder."))
@@ -145,24 +149,24 @@ fn require_empty_directory(name: &str, parent: &OwnedFd) -> Result<()> {
 }
 
 /// Removes everything inside the directory `fd`, never following symbolic links.
-fn remove_contents(fd: &OwnedFd) -> Result<()> {
-    let names = fsx::names(fd.as_fd()).map_err(|e| system("Read export folder", e))?;
+fn remove_contents(fd: &Dir) -> Result<()> {
+    let names = fsx::names(fd).map_err(|e| system("Read export folder", e))?;
     for name in names {
         let Some(name) = name.to_str() else {
             return Err(failure("Private export cleanup found a file it did not create."));
         };
-        let Some(item) = fsx::stat_at(fd.as_fd(), name).map_err(|e| system("Inspect export entry", e))? else { continue };
+        let Some(item) = fsx::stat_at(fd, name).map_err(|e| system("Inspect export entry", e))? else { continue };
         if item.kind() == Kind::Directory {
-            let child = fsx::open_dir_at(fd.as_fd(), name).map_err(|e| system("Open private export cleanup folder", e))?;
-            let opened = fsx::stat_fd(child.as_fd()).map_err(|e| system("Inspect export directory", e))?;
+            let child = fsx::open_dir_at(fd, name).map_err(|e| system("Open private export cleanup folder", e))?;
+            let opened = fsx::stat_fd(&child).map_err(|e| system("Inspect export directory", e))?;
             if !item.same_object(&opened) {
                 return Err(failure("Private export cleanup found a replaced subfolder."));
             }
             remove_contents(&child)?;
-            fsx::unlink_at(fd.as_fd(), name, true).map_err(|e| system("Remove private export subfolder", e))?;
+            fsx::unlink_at(fd, name, true).map_err(|e| system("Remove private export subfolder", e))?;
         } else {
             // Includes symbolic links: the private entry itself is removed, never its target.
-            fsx::unlink_at(fd.as_fd(), name, false).map_err(|e| system("Remove private export file", e))?;
+            fsx::unlink_at(fd, name, false).map_err(|e| system("Remove private export file", e))?;
         }
     }
     Ok(())
@@ -185,8 +189,8 @@ impl ExportTransaction {
         let parent = destination.parent().ok_or_else(|| failure("Choose a local absolute export destination."))?.to_path_buf();
         require_real_directory_path(&parent)?;
         let parent_fd = fsx::open_dir(&parent).map_err(|e| system("Open export folder", e))?;
-        let parent_identity = fsx::stat_fd(parent_fd.as_fd()).map_err(|e| system("Inspect export directory", e))?;
-        let target = fsx::stat_at(parent_fd.as_fd(), &name).map_err(|e| system("Inspect export entry", e))?;
+        let parent_identity = fsx::stat_fd(&parent_fd).map_err(|e| system("Inspect export directory", e))?;
+        let target = fsx::stat_at(&parent_fd, &name).map_err(|e| system("Inspect export entry", e))?;
         match kind {
             ExportKind::File => {
                 if target.is_some_and(|target| target.kind() != Kind::File) {
@@ -203,26 +207,26 @@ impl ExportTransaction {
             }
         }
         let private_name = format!(".supertracker-export-{}.partial", unique_token());
-        fsx::mkdir_at(parent_fd.as_fd(), &private_name, 0o700).map_err(|e| system("Create private export staging folder", e))?;
+        fsx::mkdir_at(&parent_fd, &private_name, 0o700).map_err(|e| system("Create private export staging folder", e))?;
         // From here on a failure must take the staging folder with it.
-        let build = || -> Result<(OwnedFd, OwnedFd, OwnedFd, Identity, Identity, Identity)> {
-            let root_fd = fsx::open_dir_at(parent_fd.as_fd(), &private_name).map_err(|e| system("Open private export staging folder", e))?;
+        let build = || -> Result<(Dir, Dir, Dir, Identity, Identity, Identity)> {
+            let root_fd = fsx::open_dir_at(&parent_fd, &private_name).map_err(|e| system("Open private export staging folder", e))?;
             for sub in ["sources", "delivery"] {
-                fsx::mkdir_at(root_fd.as_fd(), sub, 0o700).map_err(|e| system("Create private export subfolders", e))?;
+                fsx::mkdir_at(&root_fd, sub, 0o700).map_err(|e| system("Create private export subfolders", e))?;
             }
-            let source_fd = fsx::open_dir_at(root_fd.as_fd(), "sources").map_err(|e| system("Open private export subfolders", e))?;
-            let delivery_fd = fsx::open_dir_at(root_fd.as_fd(), "delivery").map_err(|e| system("Open private export subfolders", e))?;
-            let inspect = |fd: &OwnedFd| fsx::stat_fd(fd.as_fd()).map_err(|e| system("Inspect export directory", e));
+            let source_fd = fsx::open_dir_at(&root_fd, "sources").map_err(|e| system("Open private export subfolders", e))?;
+            let delivery_fd = fsx::open_dir_at(&root_fd, "delivery").map_err(|e| system("Open private export subfolders", e))?;
+            let inspect = |fd: &Dir| fsx::stat_fd(fd).map_err(|e| system("Inspect export directory", e));
             let identities = (inspect(&root_fd)?, inspect(&source_fd)?, inspect(&delivery_fd)?);
             Ok((root_fd, source_fd, delivery_fd, identities.0, identities.1, identities.2))
         };
         let (root_fd, source_fd, delivery_fd, root_identity, source_identity, delivery_identity) = match build() {
             Ok(parts) => parts,
             Err(error) => {
-                if let Ok(root) = fsx::open_dir_at(parent_fd.as_fd(), &private_name) {
+                if let Ok(root) = fsx::open_dir_at(&parent_fd, &private_name) {
                     remove_contents(&root).ok();
                 }
-                fsx::unlink_at(parent_fd.as_fd(), &private_name, true).ok();
+                fsx::unlink_at(&parent_fd, &private_name, true).ok();
                 return Err(error);
             }
         };
@@ -289,7 +293,7 @@ impl ExportTransaction {
             return Err(failure("A single-file export can register only one output."));
         }
         self.require_owned_directories()?;
-        if fsx::stat_at(self.delivery_fd.as_fd(), filename).map_err(|e| system("Inspect export entry", e))?.is_some() {
+        if fsx::stat_at(&self.delivery_fd, filename).map_err(|e| system("Inspect export entry", e))?.is_some() {
             return Err(failure("The private export filename is already occupied."));
         }
         let entry = ExportEntry {
@@ -325,7 +329,7 @@ impl ExportTransaction {
             return Err(failure("The export is incomplete or contains an unregistered delivery file."));
         }
         for (name, _) in &self.entries {
-            let item = fsx::stat_at(self.delivery_fd.as_fd(), name).map_err(|e| system("Inspect export entry", e))?;
+            let item = fsx::stat_at(&self.delivery_fd, name).map_err(|e| system("Inspect export entry", e))?;
             if !item.is_some_and(|item| item.kind() == Kind::File && item.size > 0) {
                 return Err(failure("Every export delivery must be a nonempty regular file."));
             }
@@ -335,7 +339,7 @@ impl ExportTransaction {
         if !current_parent.is_some_and(|current| self.parent_identity.same_object(&current)) {
             return Err(failure("The export parent folder changed. Choose the destination again."));
         }
-        if fsx::stat_at(self.parent_fd.as_fd(), &self.destination_name).map_err(|e| system("Inspect export entry", e))? != self.initial_target {
+        if fsx::stat_at(&self.parent_fd, &self.destination_name).map_err(|e| system("Inspect export entry", e))? != self.initial_target {
             return Err(failure("The export destination changed. Choose the destination again."));
         }
         if self.kind == ExportKind::Stems && self.initial_target.is_some() {
@@ -345,14 +349,14 @@ impl ExportTransaction {
             ExportKind::File => (&self.delivery_fd, self.entries[0].0.as_str(), false),
             ExportKind::Stems => {
                 // The staging folders are private (0700); the published folder is an ordinary one.
-                fsx::chmod_fd(self.delivery_fd.as_fd(), 0o755).map_err(|e| system("Publish completed export", e))?;
+                fsx::chmod_fd(&self.delivery_fd, 0o755).map_err(|e| system("Publish completed export", e))?;
                 (&self.root_fd, "delivery", true)
             }
         };
         let renamed = if self.initial_target.is_none() {
-            fsx::rename_exclusive_at(from_fd.as_fd(), from_name, self.parent_fd.as_fd(), &self.destination_name, directory)
+            fsx::rename_exclusive_at(from_fd, from_name, &self.parent_fd, &self.destination_name, directory)
         } else {
-            fsx::rename_at(from_fd.as_fd(), from_name, self.parent_fd.as_fd(), &self.destination_name)
+            fsx::rename_at(from_fd, from_name, &self.parent_fd, &self.destination_name)
         };
         renamed.map_err(|e| system("Publish completed export", e))?;
         self.state = State::Published;
@@ -379,8 +383,8 @@ impl ExportTransaction {
     }
 
     fn require_owned_directories(&self) -> Result<()> {
-        let same = |dir: &OwnedFd, name: &str, identity: &Identity| -> Result<bool> {
-            let current = fsx::stat_at(dir.as_fd(), name).map_err(|e| system("Inspect export entry", e))?;
+        let same = |dir: &Dir, name: &str, identity: &Identity| -> Result<bool> {
+            let current = fsx::stat_at(dir, name).map_err(|e| system("Inspect export entry", e))?;
             Ok(current.is_some_and(|current| identity.same_object(&current)))
         };
         if same(&self.parent_fd, &self.private_name, &self.root_identity)?
@@ -397,7 +401,7 @@ impl ExportTransaction {
         if self.removed_private_root {
             return Ok(());
         }
-        let Some(root) = fsx::stat_at(self.parent_fd.as_fd(), &self.private_name).map_err(|e| system("Inspect export entry", e))? else {
+        let Some(root) = fsx::stat_at(&self.parent_fd, &self.private_name).map_err(|e| system("Inspect export entry", e))? else {
             self.removed_private_root = true;
             return Ok(());
         };
@@ -405,7 +409,7 @@ impl ExportTransaction {
             return Err(failure("Private export cleanup refused a replaced staging folder."));
         }
         remove_contents(&self.root_fd)?;
-        fsx::unlink_at(self.parent_fd.as_fd(), &self.private_name, true).map_err(|e| system("Remove private export staging folder", e))?;
+        fsx::unlink_at(&self.parent_fd, &self.private_name, true).map_err(|e| system("Remove private export staging folder", e))?;
         self.removed_private_root = true;
         Ok(())
     }
@@ -416,6 +420,21 @@ impl Drop for ExportTransaction {
         // An abandoned export leaves nothing behind. `source_fd` is held only to keep the
         // folder's identity stable for as long as the transaction lives.
         let _ = &self.source_fd;
-        self.remove_private_root().ok();
+        let removed = self.remove_private_root();
+        // Windows, on a volume without POSIX deletion (a network share, also \\localhost\C$): the
+        // staging folders this transaction deleted go only when their handles close, and their
+        // parent could not be removed before. With the handles closed, it goes now.
+        #[cfg(windows)]
+        if removed.is_err() || !self.removed_private_root {
+            for dir in [&mut self.delivery_fd, &mut self.source_fd, &mut self.root_fd] {
+                dir.close();
+            }
+            let root = self.parent.join(&self.private_name);
+            if self.private_name.starts_with(".supertracker-export-") && fsx::lstat(&root).ok().flatten().is_some_and(|item| item.kind() == Kind::Directory) {
+                let _ = std::fs::remove_dir_all(&root);
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = removed;
     }
 }
