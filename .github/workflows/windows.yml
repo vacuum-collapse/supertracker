@@ -95,6 +95,23 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path build/supertracker -DestinationPath SuperTracker-windows-x86_64-untested.zip
 
+      # A clean Windows has no Visual C++ runtime: the executables must not import it (the C runtime
+      # is linked in, .cargo/config.toml). This machine has Visual Studio, so only the imports show it.
+      - name: The executables need no Visual C++ runtime
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          if (-not $dumpbin) { Write-Error "dumpbin was not found"; exit 1 }
+          $failed = $false
+          foreach ($file in "build/supertracker/supertracker.exe", "build/supertracker/supertracker-plugin-container.exe") {
+            $imports = & $dumpbin /nologo /dependents $file | Out-String
+            Write-Output $imports
+            if ($imports -match '(?i)vcruntime|msvcp|api-ms-win-crt|ucrtbase') { Write-Error "$file needs the Visual C++ runtime"; $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

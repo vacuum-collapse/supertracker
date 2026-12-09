@@ -1,0 +1,9 @@
+# Windows: the C runtime is linked into the executables and libraries, so SuperTracker starts on a
+# Windows without the Visual C++ redistributable. Cargo finds this file from the repository root and
+# from every folder below it, so it covers both workspaces (crates/plugin-host builds into the same
+# target folder).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
