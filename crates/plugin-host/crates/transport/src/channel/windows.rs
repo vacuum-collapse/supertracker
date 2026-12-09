@@ -198,18 +198,24 @@ impl Stream {
         drop(listener);
         Arc::get_mut(&mut b.inner).expect("new stream").accept_handles = true;
         for stream in [&a, &b] {
-            let mut me: HANDLE = std::ptr::null_mut();
-            // SAFETY: turns the pseudo handle of this process into a real one.
-            let ok = unsafe {
-                DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &mut me, 0, FALSE, DUPLICATE_SAME_ACCESS)
-            };
-            if ok == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            // SAFETY: a new handle this process owns.
-            *stream.inner.peer.lock().unwrap() = Some(unsafe { OwnedHandle::from_raw_handle(me) });
+            stream.set_peer_to_this_process()?;
         }
         Ok((a, b))
+    }
+
+    /// Handles sent on this stream go to this very process (tests).
+    fn set_peer_to_this_process(&self) -> io::Result<()> {
+        let mut me: HANDLE = std::ptr::null_mut();
+        // SAFETY: turns the pseudo handle of this process into a real one.
+        let ok = unsafe {
+            DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &mut me, 0, FALSE, DUPLICATE_SAME_ACCESS)
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: a new handle this process owns.
+        *self.inner.peer.lock().unwrap() = Some(unsafe { OwnedHandle::from_raw_handle(me) });
+        Ok(())
     }
 
     /// The process that handles sent on this stream are duplicated into: the container the
@@ -482,5 +488,40 @@ impl Drop for Listener {
             std::mem::forget(sock);
         }
         let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::handle::AsBorrowed;
+
+    /// The host's end (accepted by the listener) refuses frames that claim to carry handles,
+    /// and a frame with more handles than allowed is refused by any end.
+    #[test]
+    fn the_hosts_end_refuses_handles_from_the_container() {
+        let dir = std::env::temp_dir();
+        let name = format!("stpc-refuse-{}-{}.sock", std::process::id(), crate::monotonic_ns() % 1_000_000);
+        let listener = Listener::bind(&dir, &name).unwrap();
+        let container = Stream::connect(&listener.endpoint()).unwrap();
+        let host = listener.accept(Duration::from_secs(5), || true).unwrap();
+        drop(listener);
+        container.set_peer_to_this_process().unwrap();
+        let (section, _map) = crate::shm::create(4096).unwrap();
+        container.send(FrameKind::Request, 1, b"x", &[section.borrowed()]).unwrap();
+        assert_eq!(host.recv().err().unwrap().kind(), io::ErrorKind::InvalidData);
+        // Without a peer process a stream cannot send handles at all.
+        let (a, _b) = Stream::pair().unwrap();
+        a.forget_peer_process();
+        assert_eq!(a.send(FrameKind::Request, 2, b"", &[section.borrowed()]).err().unwrap().kind(), io::ErrorKind::InvalidInput);
+        // A header announcing more handles than a frame may carry.
+        let (a, b) = Stream::pair().unwrap();
+        let mut header = Vec::new();
+        header.extend_from_slice(&0u32.to_le_bytes());
+        header.push(FrameKind::Request as u8);
+        header.extend_from_slice(&3u64.to_le_bytes());
+        header.push((MAX_FDS + 1) as u8);
+        a.write_all(&header).unwrap();
+        assert_eq!(b.recv().err().unwrap().kind(), io::ErrorKind::InvalidData);
     }
 }

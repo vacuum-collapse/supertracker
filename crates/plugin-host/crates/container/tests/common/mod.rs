@@ -196,14 +196,84 @@ pub fn remember_process(pid: u32) {
     let _ = pid;
 }
 
-/// Windows: whether the process object of that container exists, running or ended but still
-/// held by a handle (the counterpart of a zombie: a leaked handle keeps it). A process that
-/// got the same id later is another one.
+/// Windows: whether that container still counts as existing for the clean-up checks: it
+/// still runs, or it has ended and *this* process still holds a handle to it (a leak; the
+/// counterpart of a zombie). Handles held elsewhere do not count: the system's multimedia
+/// scheduler service keeps the "Pro Audio" threads of a container, and with them its process
+/// object, for a while after the container has ended. A process that got the same id later is
+/// another one.
 #[cfg(windows)]
 pub fn process_exists(pid: u32) -> bool {
-    let Some((created, _)) = process_identity(pid) else { return false };
+    let Some((created, running)) = process_identity(pid) else { return false };
     let known: Vec<u64> = STARTED.lock().unwrap().iter().filter(|(p, _)| *p == pid).map(|(_, t)| *t).collect();
-    known.is_empty() || known.contains(&created)
+    if !known.is_empty() && !known.contains(&created) {
+        return false;
+    }
+    running || handles_held_here(pid) != Some(0)
+}
+
+/// Windows: how many handles of this process refer to the process `pid` (None: the system did
+/// not say). From the system handle table (`SystemExtendedHandleInformation`).
+#[cfg(windows)]
+pub fn handles_held_here(pid: u32) -> Option<usize> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Entry {
+        object: usize,
+        process: usize,
+        handle: usize,
+        access: u32,
+        back_trace: u16,
+        type_index: u16,
+        attributes: u32,
+        reserved: u32,
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQuerySystemInformation(class: u32, buffer: *mut std::ffi::c_void, length: u32, returned: *mut u32) -> i32;
+    }
+    const SYSTEM_EXTENDED_HANDLE_INFORMATION: u32 = 64;
+    const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+    let me = std::process::id() as usize;
+    // SAFETY: a probe handle to find the process object's address, closed below; the table is
+    // read from a buffer of the size passed (u64 elements for alignment).
+    unsafe {
+        let probe = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if probe.is_null() {
+            return Some(0);
+        }
+        let mut buffer = vec![0u64; 1 << 20];
+        let status = loop {
+            let mut returned = 0u32;
+            let status = NtQuerySystemInformation(
+                SYSTEM_EXTENDED_HANDLE_INFORMATION,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * 8) as u32,
+                &mut returned,
+            );
+            if status == STATUS_INFO_LENGTH_MISMATCH && buffer.len() < (1 << 26) {
+                buffer = vec![0u64; buffer.len() * 2];
+                continue;
+            }
+            break status;
+        };
+        let result = (|| {
+            if status < 0 {
+                return None;
+            }
+            let count = buffer[0] as usize;
+            let entries = std::slice::from_raw_parts(buffer.as_ptr().add(2) as *const Entry, count.min((buffer.len() - 2) * 8 / 40));
+            let object = entries.iter().find(|e| e.process == me && e.handle == probe as usize)?.object;
+            if object == 0 {
+                return None; // addresses hidden from this process
+            }
+            Some(entries.iter().filter(|e| e.process == me && e.object == object && e.handle != probe as usize).count())
+        })();
+        CloseHandle(probe);
+        result
+    }
 }
 
 /// Ends a process the hard way (SIGKILL; `TerminateProcess` on Windows).
@@ -307,7 +377,10 @@ pub fn assert_clean(base: &std::path::Path, pids: &[u32]) {
             #[cfg(windows)]
             let how = match process_identity(pid) {
                 Some((_, true)) => "still running",
-                Some((_, false)) => "ended, but a handle keeps its process object",
+                Some((_, false)) => match handles_held_here(pid) {
+                    Some(n) => if n > 0 { "ended, but this process holds a handle to it" } else { "ended" },
+                    None => "ended; the handle table could not be read",
+                },
                 None => "gone",
             };
             #[cfg(unix)]
