@@ -61,6 +61,7 @@ impl TestEnv {
         sup.set_event_callback(Some(Box::new(move |event| {
             if let HostEvent::ContainerStarted { pid, .. } = event {
                 pids_cb.lock().unwrap().push(*pid);
+                remember_process(*pid);
             }
             events_cb.lock().unwrap().push(event.clone());
         })));
@@ -157,21 +158,52 @@ fn process_table() -> Vec<(u32, u32, String)> {
     table
 }
 
-/// Windows: whether a process object with this id exists at all, running or ended but still
-/// held by a handle (the counterpart of a zombie: a leaked handle keeps it).
+/// Windows: the creation time of the process with this id, and whether it still runs; None
+/// if there is no process object with this id.
 #[cfg(windows)]
-pub fn process_exists(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-    // SAFETY: plain process open, closed at once.
+fn process_identity(pid: u32) -> Option<(u64, bool)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain process queries with valid out-parameters; the handle is closed at once.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
-            return GetLastError() != ERROR_INVALID_PARAMETER;
+            return None;
         }
+        let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
+        let mut code = 0u32;
+        GetExitCodeProcess(handle, &mut code);
         CloseHandle(handle);
-        true
+        let time = ((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64;
+        Some((if ok != 0 { time } else { 0 }, code == STILL_ACTIVE as u32))
     }
+}
+
+/// Creation times of the containers the tests started (Windows reuses process ids at once, so
+/// an id alone does not name a process for long).
+#[cfg(windows)]
+static STARTED: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
+
+/// Notes which process a container id names now (called when the container has started).
+pub fn remember_process(pid: u32) {
+    #[cfg(windows)]
+    if let Some((created, _)) = process_identity(pid) {
+        STARTED.lock().unwrap().push((pid, created));
+    }
+    #[cfg(unix)]
+    let _ = pid;
+}
+
+/// Windows: whether the process object of that container exists, running or ended but still
+/// held by a handle (the counterpart of a zombie: a leaked handle keeps it). A process that
+/// got the same id later is another one.
+#[cfg(windows)]
+pub fn process_exists(pid: u32) -> bool {
+    let Some((created, _)) = process_identity(pid) else { return false };
+    let known: Vec<u64> = STARTED.lock().unwrap().iter().filter(|(p, _)| *p == pid).map(|(_, t)| *t).collect();
+    known.is_empty() || known.contains(&created)
 }
 
 /// Ends a process the hard way (SIGKILL; `TerminateProcess` on Windows).
@@ -272,7 +304,15 @@ pub fn assert_clean(base: &std::path::Path, pids: &[u32]) {
     let deadline = Instant::now() + Duration::from_secs(5);
     for &pid in pids {
         while process_exists(pid) {
-            assert!(Instant::now() < deadline, "container process {pid} still exists (running or zombie)");
+            #[cfg(windows)]
+            let how = match process_identity(pid) {
+                Some((_, true)) => "still running",
+                Some((_, false)) => "ended, but a handle keeps its process object",
+                None => "gone",
+            };
+            #[cfg(unix)]
+            let how = "running or zombie";
+            assert!(Instant::now() < deadline, "container process {pid} still exists ({how})");
             std::thread::sleep(Duration::from_millis(5));
         }
     }

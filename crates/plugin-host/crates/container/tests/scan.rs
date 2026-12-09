@@ -90,7 +90,10 @@ fn scan(scanner: &Scanner, options: ScanOptions) -> (ScanReport, Seen) {
     let mut seen = Seen::default();
     let report = scanner.scan(options, &mut |event| match event {
         ScanEvent::Discovered { total } => seen.discovered = Some(total),
-        ScanEvent::Started { format, path, pid } => seen.started.push((format.to_string(), path.to_path_buf(), pid)),
+        ScanEvent::Started { format, path, pid } => {
+            remember_process(pid);
+            seen.started.push((format.to_string(), path.to_path_buf(), pid))
+        }
         ScanEvent::Completed { completed, total, path, outcome, .. } => {
             seen.completed.push((completed, total, path.to_path_buf(), outcome.clone()))
         }
@@ -213,8 +216,9 @@ fn scan_lists_plugins_caches_them_and_survives_broken_files() {
         FileOutcome::Crashed { reason } => assert!(reason.contains(needle), "\"{reason}\" lacks \"{needle}\""),
         other => panic!("{path:?}: expected a crash, got {other:?}"),
     };
-    crashed(&crash_on_load, "SIGABRT");
-    crashed(&crash_in_factory, "SIGSEGV");
+    let (abort, fault) = if cfg!(windows) { ("abort", "access violation") } else { ("SIGABRT", "SIGSEGV") };
+    crashed(&crash_on_load, abort);
+    crashed(&crash_in_factory, fault);
     assert_eq!(*seen.outcome(&hang), FileOutcome::TimedOut);
     let failed = |path: &Path, needle: &str| match seen.outcome(path) {
         FileOutcome::Failed { reason } => assert!(reason.contains(needle), "\"{reason}\" lacks \"{needle}\""),
@@ -333,6 +337,7 @@ fn scan_can_be_cancelled_and_keeps_what_it_knew() {
     let canceller = scanner.clone();
     let report = scanner.scan(ScanOptions::default(), &mut |event| match event {
         ScanEvent::Started { path, pid, .. } => {
+            remember_process(pid);
             pids.push(pid);
             if path != good {
                 std::thread::sleep(Duration::from_millis(50));

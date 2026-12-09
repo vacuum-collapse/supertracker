@@ -139,9 +139,9 @@ pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
 #[cfg(unix)]
 pub const MAX_PRIVATE_DIR_LEN: usize = 100 - 24;
 /// Longest private directory path that leaves room for a socket name in `sockaddr_un`
-/// (108 bytes on Windows).
+/// (108 bytes on Windows; the names are at most 16 bytes, `c<container>-<n>.sock`).
 #[cfg(windows)]
-pub const MAX_PRIVATE_DIR_LEN: usize = 107 - 24;
+pub const MAX_PRIVATE_DIR_LEN: usize = 107 - 17;
 
 /// Prepares the command that starts a container. Windows: no console window (the container
 /// is a console program; started from a windowed host it would otherwise open one).

@@ -461,3 +461,37 @@ fn loading_errors_are_reported() {
     assert_eq!(env.sup().containers().len(), 1);
     env.finish();
 }
+
+/// Windows: a CLAP editor embedded in a container window (the `win32` API), which the test
+/// plug-in offers when `STPC_CLAP_TEST_EMBEDDED` is set: the window is the container's (it has
+/// a number, takes the title, gives pictures), the plug-in's view is its child.
+#[cfg(windows)]
+#[test]
+fn embedded_editor_lives_in_a_container_window() {
+    let env = TestEnv::with(|config| {
+        config.policy = GroupingPolicy::Shared;
+        config.container_env = vec![("STPC_CLAP_TEST_EMBEDDED".into(), "1".into())];
+    });
+    let instance = env.sup().create_instance(gain_config()).unwrap();
+    let probe = |id: u32| instance.parameter(id as u64).unwrap().unwrap();
+    let editor = instance.open_editor("Track 4 – ST Test Gain").unwrap();
+    assert!(editor.window_id != 0 && !editor.resizable, "{editor:?}");
+    // 320 x 200 at the window's scale.
+    assert!(editor.width >= 320 && editor.width * 5 == editor.height * 8, "{editor:?}");
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 2.0, "created, embedded and shown");
+    // The title is the container window's: the plug-in is not asked to show one.
+    assert_eq!(probe(plug::PARAM_EDITOR_TITLE_LEN), 0.0);
+    let (png, width, height, method) = instance.editor_snapshot(1).expect("picture of the embedded editor");
+    assert_eq!((&png[..4], width, height, method.as_str()), (&b"\x89PNG"[..], editor.width, editor.height, "view"));
+    instance.editor_mouse(&[(10.0, 10.0)], 1).unwrap();
+    instance.set_editor_title("Other").unwrap();
+    instance.focus_editor().unwrap();
+    instance.close_editor().unwrap();
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 0.0, "hidden and destroyed");
+    assert!(instance.editor_snapshot(0).is_err());
+    let again = instance.open_editor("Again").unwrap();
+    assert!(again.window_id != 0);
+    assert_eq!(probe(plug::PARAM_EDITOR_STATE), 2.0);
+    drop(instance);
+    env.finish();
+}

@@ -889,7 +889,12 @@ fn the_editor_opens_in_a_window_draws_takes_clicks_and_resizes() {
     env.wait_event("gesture end", LONG, |e| {
         matches!(e, HostEvent::ParameterGesture { instance: i, id: p, begin: false } if *i == id && *p == gain)
     });
-    wait_until("gain read back", || instance.parameter(gain).ok().flatten().is_some_and(|v| (v - 0.75).abs() < 0.01));
+    // The edit reaches the processor: gain 0.75 (normalized) scales the audio.
+    let input = vec![vec![0.5f32; 64], vec![-0.25f32; 64]];
+    wait_until("the processor applies the edit", || {
+        let block = run(&instance, &input, 2, 64, &[]);
+        block.outputs[0] == scaled(&input[0], 0.75)
+    });
 
     // A double click: the view asks for 640 x 400 (scaled), the window follows.
     instance.editor_mouse(&[(10.0, 10.0)], 2).unwrap();

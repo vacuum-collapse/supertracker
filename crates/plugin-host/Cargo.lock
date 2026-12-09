@@ -192,6 +192,7 @@ name = "stpc-clap-test-plugin"
 version = "0.3.0"
 dependencies = [
  "clap-sys",
+ "windows-sys",
 ]
 
 [[package]]
