@@ -758,7 +758,19 @@ impl ClapPlugin {
                     (*host).handle.notify(Notification::EditorResized { width, height });
                 }
             };
+            // While the user drags the frame, only sizes the plug-in accepts (`adjust_size`, which
+            // follows its resize hints).
+            let constraint = move |width: i32, height: i32| {
+                // SAFETY: as above.
+                let gui = &*gui_ptr;
+                let (mut w, mut h) = (width.max(1) as u32, height.max(1) as u32);
+                match gui.adjust_size {
+                    Some(adjust) if adjust(plugin, &mut w, &mut h) => (w.max(1) as i32, h.max(1) as i32),
+                    _ => (width, height),
+                }
+            };
             if let Some(window) = self.host().window.borrow().as_ref() {
+                window.set_size_constraint(resizable.then(|| Box::new(constraint) as Box<dyn FnMut(i32, i32) -> (i32, i32)>));
                 window.set_resizable(resizable, resizable.then(|| Box::new(on_resize) as Box<dyn FnMut(f64, f64)>));
                 window.set_on_scale(Some(Box::new(on_scale)));
             }
@@ -1140,6 +1152,7 @@ impl Plugin for ClapPlugin {
             if let Some(window) = &window {
                 window.set_resizable(false, None);
                 window.set_on_scale(None);
+                window.set_size_constraint(None);
             }
             self.host().close_requested.set(false);
             window

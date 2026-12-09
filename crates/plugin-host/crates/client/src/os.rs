@@ -215,3 +215,38 @@ mod job {
         }
     }
 }
+
+/// Windows: folders the private socket directory may go in, in order of preference (see
+/// `spawn::create_private_dir`).
+#[cfg(windows)]
+pub fn socket_base_candidates(socket_dir: Option<&std::path::PathBuf>) -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let mut candidates = Vec::new();
+    let mut add = |path: PathBuf| {
+        if let Some(short) = short_path(&path) {
+            candidates.push(path);
+            candidates.push(short);
+        } else {
+            candidates.push(path);
+        }
+    };
+    if let Some(dir) = socket_dir {
+        add(dir.clone());
+    }
+    add(std::env::temp_dir());
+    let program_data = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\ProgramData"));
+    candidates.push(program_data.join("SuperTracker").join("sockets"));
+    candidates
+}
+
+/// The short (8.3) form of an existing path, if the volume has short names.
+#[cfg(windows)]
+fn short_path(path: &Path) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut buffer = vec![0u16; 1024];
+    // SAFETY: NUL-terminated input; output buffer of the size passed.
+    let len = unsafe { GetShortPathNameW(wide.as_ptr(), buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+    (len > 0 && len < buffer.len()).then(|| std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..len])))
+}

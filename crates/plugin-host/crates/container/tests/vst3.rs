@@ -918,3 +918,26 @@ fn the_editor_opens_in_a_window_draws_takes_clicks_and_resizes() {
     drop(instance);
     env.finish();
 }
+
+/// Windows: opening and closing an editor ten times gives the same size every time (the
+/// view keeps its size in the controller from one opening to the next, as real plug-ins do,
+/// so a size changed on the way, by a frame or DPI conversion applied one way only, would
+/// show), and the window's client area is that size.
+#[cfg(windows)]
+#[test]
+fn an_editor_keeps_its_size_over_ten_openings() {
+    let env = TestEnv::new(GroupingPolicy::Shared);
+    let bundle = bundle();
+    let instance = active(env.sup(), gain_config(&bundle));
+    let first = instance.open_editor("Size").unwrap();
+    instance.close_editor().unwrap();
+    for round in 0..10 {
+        let editor = instance.open_editor("Size").unwrap();
+        assert_eq!((editor.width, editor.height), (first.width, first.height), "opening {round}");
+        let (_, width, height, _) = instance.editor_snapshot(0).unwrap();
+        assert_eq!((width, height), (first.width, first.height), "client area at opening {round}");
+        instance.close_editor().unwrap();
+    }
+    drop(instance);
+    env.finish();
+}

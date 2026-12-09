@@ -10,16 +10,35 @@
 //! the window opens and whenever it moves to a monitor with another DPI (`WM_DPICHANGED`,
 //! the process is per-monitor DPI aware, version 2).
 //!
+//! # Size
+//!
+//! The client area is always the size the plug-in accepted. While the user drags the frame,
+//! `WM_SIZING` asks the size constraint ([`EditorWindow::set_resizable`]: VST3
+//! `checkSizeConstraint`, CLAP `adjust_size`) and changes the dragged rectangle to the size
+//! it returns, keeping the edge or corner that is not dragged in place; the resize callback
+//! then gives that size to the plug-in (`onSize`, `set_size`). A plug-in that cannot resize
+//! gets a frame without sizing border. Changing the frame style is never reported to the
+//! plug-in as a resize.
+//!
 //! # How editor windows behave next to the host application
 //!
-//! As on macOS (mode `floating`, the default): an editor window opens without taking the
-//! keyboard from the host (`SW_SHOWNOACTIVATE`), and it stays above the host's windows while
-//! the user works in the host: while the foreground window belongs to the host (this
-//! process's parent), to this container or to another container (the same executable), the
-//! editor windows are *topmost*. When another application comes to the foreground they lose
-//! that and are placed behind its window, as the windows of any inactive application are.
-//! The foreground is followed with a `EVENT_SYSTEM_FOREGROUND` hook.
-//! `STPC_EDITOR_WINDOWS=normal` selects plain windows without the tracking.
+//! The host tells the containers its main window ([`set_host`]; `Supervisor::set_host_window`
+//! in the client). Editor windows are then *owned* by that window, the Windows way to keep a
+//! tool window above its application without being above other applications: they stay
+//! above the host's main window, go behind another application's windows with it, and are
+//! minimised with it. No window is ever topmost. While the host shows something modal of its
+//! own (a dialog or menu drawn inside its window: `Supervisor::set_host_modal(true)`), the
+//! editor windows are hidden, and they come back when it is over. Without a host window the
+//! editors are plain windows of their own. `STPC_EDITOR_WINDOWS=normal` ignores the host
+//! window.
+//!
+//! An owned window across two processes ties their input queues together (Windows attaches
+//! them), as every host that embeds or owns another process's window accepts; a container
+//! whose main thread hangs is killed by the supervisor's hang handling.
+//!
+//! A new window is placed inside the work area of its monitor (the owner's monitor, else the
+//! one under the default position); an editor larger than the work area keeps its title bar
+//! on screen.
 //!
 //! Windows lets a background process take the foreground only with permission:
 //! [`EditorWindow::focus`] raises the window and asks for the foreground, which succeeds when
@@ -32,12 +51,12 @@ use std::rc::Rc;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, COLOR_WINDOW, DIB_RGB_COLORS, HBRUSH,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetMonitorInfoW, MonitorFromWindow, ReleaseDC,
+    SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, COLOR_WINDOW, DIB_RGB_COLORS, HBRUSH, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::Storage::Xps::{PrintWindow, PW_CLIENTONLY};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -49,6 +68,8 @@ const INITIAL_SIZE: (i32, i32) = (480, 320);
 type CloseCallback = Box<dyn FnMut()>;
 type ResizeCallback = Box<dyn FnMut(f64, f64)>;
 type ScaleCallback = Box<dyn FnMut(f64)>;
+/// Proposed client size in, accepted client size out.
+type ConstraintCallback = Box<dyn FnMut(i32, i32) -> (i32, i32)>;
 
 struct Shared {
     window: Cell<HWND>,
@@ -56,13 +77,16 @@ struct Shared {
     on_close: RefCell<Option<CloseCallback>>,
     on_resize: RefCell<Option<ResizeCallback>>,
     on_scale: RefCell<Option<ScaleCallback>>,
+    constraint: RefCell<Option<ConstraintCallback>>,
     /// Bumped whenever `on_resize` is replaced, so a running callback is not put back.
     resize_generation: Cell<u64>,
     /// Closed by the user or by the owner: no callback fires any more.
     closed: Cell<bool>,
-    /// The owner itself is resizing the window: do not report it back.
+    /// The owner itself is resizing the window (or changing its frame): do not report it.
     quiet: Cell<bool>,
     resizable: Cell<bool>,
+    /// Hidden while the host shows something modal.
+    hidden_for_host: Cell<bool>,
     last_size: Cell<(i32, i32)>,
 }
 
@@ -87,6 +111,41 @@ impl Shared {
         // SAFETY: our own window, valid out-parameter.
         unsafe { GetClientRect(self.window.get(), &mut rect) };
         ((rect.right - rect.left).max(0), (rect.bottom - rect.top).max(0))
+    }
+
+    /// Width and height the frame adds to the client area at the window's DPI and style.
+    fn frame_extra(&self) -> (i32, i32) {
+        let hwnd = self.window.get();
+        let mut rect = RECT { left: 0, top: 0, right: 100, bottom: 100 };
+        // SAFETY: our own window; valid rectangle.
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            AdjustWindowRectExForDpi(&mut rect, style, 0, ex_style, GetDpiForWindow(hwnd));
+        }
+        (rect.right - rect.left - 100, rect.bottom - rect.top - 100)
+    }
+
+    /// `WM_SIZING`: makes the dragged window rectangle one whose client area the plug-in
+    /// accepts, moving only the edges being dragged.
+    fn sizing(&self, edge: u32, rect: &mut RECT) {
+        let accepted = {
+            let mut constraint = self.constraint.borrow_mut();
+            let Some(constraint) = constraint.as_mut() else { return };
+            let (extra_w, extra_h) = self.frame_extra();
+            let proposed = ((rect.right - rect.left - extra_w).max(1), (rect.bottom - rect.top - extra_h).max(1));
+            let (w, h) = constraint(proposed.0, proposed.1);
+            (w.max(1) + extra_w, h.max(1) + extra_h)
+        };
+        let (width, height) = accepted;
+        match edge {
+            WMSZ_LEFT | WMSZ_TOPLEFT | WMSZ_BOTTOMLEFT => rect.left = rect.right - width,
+            _ => rect.right = rect.left + width,
+        }
+        match edge {
+            WMSZ_TOP | WMSZ_TOPLEFT | WMSZ_TOPRIGHT => rect.top = rect.bottom - height,
+            _ => rect.bottom = rect.top + height,
+        }
     }
 
     fn resized(&self) {
@@ -150,6 +209,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
                 shared.user_closed();
             }
             0
+        }
+        WM_SIZING => {
+            if let Some(shared) = shared_of(hwnd) {
+                shared.sizing(wparam as u32, &mut *(lparam as *mut RECT));
+            }
+            1
         }
         WM_SIZE => {
             if wparam as u32 != SIZE_MINIMIZED {
@@ -220,157 +285,93 @@ fn register_classes() {
     }
 }
 
-// ---- foreground policy -------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Floating,
-    Normal,
-}
+// ---- the host's window ---------------------------------------------------------------------
 
 thread_local! {
-    static MODE: Mode = match std::env::var("STPC_EDITOR_WINDOWS").as_deref() {
-        Ok("normal") => Mode::Normal,
-        _ => Mode::Floating,
-    };
+    /// `STPC_EDITOR_WINDOWS=normal`: plain windows, the host's window is not used.
+    static NORMAL: bool = std::env::var("STPC_EDITOR_WINDOWS").as_deref() == Ok("normal");
     /// Open editor windows of this process.
     static WINDOWS: RefCell<Vec<Rc<Shared>>> = const { RefCell::new(Vec::new()) };
-    static HOOK: Cell<HWINEVENTHOOK> = const { Cell::new(std::ptr::null_mut()) };
+    /// The host's main window (0: none) and whether it shows something modal.
+    static HOST: Cell<(usize, bool)> = const { Cell::new((0, false)) };
 }
 
 fn unregister(shared: &Rc<Shared>) {
     WINDOWS.with(|windows| windows.borrow_mut().retain(|entry| !Rc::ptr_eq(entry, shared)));
 }
 
-/// This process's parent (the host) and the file name of this executable.
-fn parent_and_image() -> (u32, String) {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-    };
-    thread_local! {
-        static CACHED: RefCell<Option<(u32, String)>> = const { RefCell::new(None) };
+/// The host window that owns editor windows, if there is a usable one.
+fn owner() -> HWND {
+    if NORMAL.with(|normal| *normal) {
+        return std::ptr::null_mut();
     }
-    if let Some(found) = CACHED.with(|cached| cached.borrow().clone()) {
-        return found;
-    }
-    let me = std::process::id();
-    let mut found = (0, String::new());
-    // SAFETY: a process snapshot walked with a correctly sized entry and closed at the end.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot != INVALID_HANDLE_VALUE {
-            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-            let mut more = Process32FirstW(snapshot, &mut entry) != 0;
-            while more {
-                if entry.th32ProcessID == me {
-                    let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
-                    found = (entry.th32ParentProcessID, String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase());
-                    break;
-                }
-                more = Process32NextW(snapshot, &mut entry) != 0;
-            }
-            CloseHandle(snapshot);
-        }
-    }
-    CACHED.with(|cached| *cached.borrow_mut() = Some(found.clone()));
-    found
-}
-
-fn image_name_of(pid: u32) -> Option<String> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
-    // SAFETY: plain process query into a local buffer; the handle is closed at once.
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return None;
-        }
-        let mut buffer = [0u16; 1024];
-        let mut len = buffer.len() as u32;
-        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut len);
-        CloseHandle(handle);
-        (ok != 0).then(|| {
-            let path = String::from_utf16_lossy(&buffer[..len as usize]);
-            path.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase()
-        })
+    let hwnd = HOST.with(|host| host.get().0) as HWND;
+    // SAFETY: plain query; a stale value is simply not a window any more.
+    if !hwnd.is_null() && unsafe { IsWindow(hwnd) } != 0 {
+        hwnd
+    } else {
+        std::ptr::null_mut()
     }
 }
 
-/// Whether the foreground window belongs to the host, this container or a sibling container.
-fn foreground_is_ours() -> bool {
-    // SAFETY: plain queries.
-    let pid = unsafe {
-        let foreground = GetForegroundWindow();
-        if foreground.is_null() {
-            return true;
-        }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(foreground, &mut pid);
-        pid
-    };
-    let (host, image) = parent_and_image();
-    if pid == std::process::id() || pid == host || host == 0 {
-        return true;
-    }
-    !image.is_empty() && image_name_of(pid).is_some_and(|theirs| theirs == image)
-}
-
-fn apply_policy() {
-    let ours = foreground_is_ours();
+/// The host's main window (`window` 0: none) and whether it shows something modal of its own,
+/// as the host reported it (`Request::SetHostWindow`). Main thread. Open editor windows take
+/// the new owner at once and are hidden while `modal`.
+pub fn set_host(window: u64, modal: bool) {
+    HOST.with(|host| host.set((window as usize, modal)));
+    let owner = owner();
     let windows: Vec<Rc<Shared>> = WINDOWS.with(|windows| windows.borrow().clone());
-    // SAFETY: plain window placement of our own windows.
-    unsafe {
-        let foreground = GetForegroundWindow();
-        for shared in windows {
-            if shared.closed.get() {
-                continue;
-            }
-            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-            if ours {
-                SetWindowPos(shared.window.get(), HWND_TOPMOST, 0, 0, 0, 0, flags);
-            } else {
-                SetWindowPos(shared.window.get(), HWND_NOTOPMOST, 0, 0, 0, 0, flags);
-                if !foreground.is_null() {
-                    SetWindowPos(shared.window.get(), foreground, 0, 0, 0, 0, flags);
-                }
+    for shared in windows {
+        if shared.closed.get() {
+            continue;
+        }
+        let hwnd = shared.window.get();
+        // SAFETY: our own windows. GWLP_HWNDPARENT on a top-level window sets its owner.
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner as isize);
+            if modal && !shared.hidden_for_host.get() && IsWindowVisible(hwnd) != 0 {
+                shared.hidden_for_host.set(true);
+                ShowWindow(hwnd, SW_HIDE);
+            } else if !modal && shared.hidden_for_host.replace(false) {
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
         }
     }
 }
 
-unsafe extern "system" fn foreground_changed(
-    _hook: HWINEVENTHOOK,
-    _event: u32,
-    _hwnd: HWND,
-    _object: i32,
-    _child: i32,
-    _thread: u32,
-    _time: u32,
-) {
-    apply_policy();
+/// Moves `hwnd` into the work area of its monitor (of `near`'s monitor, if given): as much
+/// of it as fits, and always its top left corner (the title bar).
+fn place_on_screen(hwnd: HWND, near: HWND) {
+    // SAFETY: plain window and monitor queries on valid handles.
+    unsafe {
+        let monitor = MonitorFromWindow(if near.is_null() { hwnd } else { near }, MONITOR_DEFAULTTONEAREST);
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(monitor, &mut info) == 0 {
+            return;
+        }
+        let work = info.rcWork;
+        let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        GetWindowRect(hwnd, &mut rect);
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        let (x, y) = placed(rect.left, rect.top, width, height, &work);
+        if (x, y) != (rect.left, rect.top) {
+            SetWindowPos(hwnd, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
 }
 
-/// Starts following the foreground window (once per process; the hook calls back on this
-/// thread through its message loop).
-fn start_tracking() {
-    if !HOOK.with(|hook| hook.get()).is_null() {
-        return;
-    }
-    // SAFETY: an out-of-context hook with a static callback, for all processes.
-    let hook = unsafe {
-        SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND,
-            EVENT_SYSTEM_FOREGROUND,
-            std::ptr::null_mut(),
-            Some(foreground_changed),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT,
-        )
+/// Where a window of `width` x `height` at `x`, `y` goes so that it lies inside `work`, or,
+/// larger than `work`, starts at its top left corner.
+fn placed(x: i32, y: i32, width: i32, height: i32, work: &RECT) -> (i32, i32) {
+    let fit = |position: i32, size: i32, low: i32, high: i32| {
+        if size >= high - low {
+            low
+        } else {
+            position.clamp(low, high - size)
+        }
     };
-    HOOK.with(|cell| cell.set(hook));
+    (fit(x, width, work.left, work.right), fit(y, height, work.top, work.bottom))
 }
 
 // ---- the window ----------------------------------------------------------------------------
@@ -396,22 +397,25 @@ impl EditorWindow {
     /// editor down to a later call. The window is then hidden; it is destroyed with the value.
     pub fn open(title: &str, on_close: Box<dyn FnMut()>) -> Result<EditorWindow, String> {
         register_classes();
-        let mode = MODE.with(|mode| *mode);
         let shared = Rc::new(Shared {
             window: Cell::new(std::ptr::null_mut()),
             content: Cell::new(std::ptr::null_mut()),
             on_close: RefCell::new(Some(on_close)),
             on_resize: RefCell::new(None),
             on_scale: RefCell::new(None),
+            constraint: RefCell::new(None),
             resize_generation: Cell::new(0),
             closed: Cell::new(false),
             quiet: Cell::new(false),
             resizable: Cell::new(false),
+            hidden_for_host: Cell::new(false),
             last_size: Cell::new((0, 0)),
         });
         let (class, content_class, title) = (wide(WINDOW_CLASS), wide(CONTENT_CLASS), wide(title));
+        let owner = owner();
         // SAFETY: creating our own windows; the window holds one count of `shared` in
-        // GWLP_USERDATA, released at WM_NCDESTROY.
+        // GWLP_USERDATA, released at WM_NCDESTROY. An owner is a top-level window's
+        // `hWndParent` (the window is not a child: no WS_CHILD).
         unsafe {
             let instance = GetModuleHandleW(std::ptr::null());
             let raw = Rc::into_raw(shared.clone());
@@ -424,7 +428,7 @@ impl EditorWindow {
                 CW_USEDEFAULT,
                 INITIAL_SIZE.0,
                 INITIAL_SIZE.1,
-                std::ptr::null_mut(),
+                owner,
                 std::ptr::null_mut(),
                 instance,
                 raw as *const c_void,
@@ -454,18 +458,25 @@ impl EditorWindow {
                 return Err(format!("the editor window could not be created: {error}"));
             }
             shared.content.set(content);
+            if !owner.is_null() {
+                // Over the host's window rather than wherever the system puts new windows.
+                let (mut host, mut mine) = (std::mem::zeroed::<RECT>(), std::mem::zeroed::<RECT>());
+                GetWindowRect(owner, &mut host);
+                GetWindowRect(hwnd, &mut mine);
+                let x = host.left + ((host.right - host.left) - (mine.right - mine.left)) / 2;
+                let y = host.top + 60;
+                SetWindowPos(hwnd, std::ptr::null_mut(), x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
         }
         let window = EditorWindow { shared: shared.clone() };
         let scale = window.scale();
         window.set_content_size((INITIAL_SIZE.0 as f64 * scale).round(), (INITIAL_SIZE.1 as f64 * scale).round());
         WINDOWS.with(|windows| windows.borrow_mut().push(shared.clone()));
-        // SAFETY: our own window.
-        unsafe {
-            ShowWindow(shared.window.get(), SW_SHOWNOACTIVATE);
-        }
-        if mode == Mode::Floating {
-            start_tracking();
-            apply_policy();
+        let hidden = HOST.with(|host| host.get().1) && !NORMAL.with(|normal| *normal);
+        shared.hidden_for_host.set(hidden);
+        if !hidden {
+            // SAFETY: our own window.
+            unsafe { ShowWindow(shared.window.get(), SW_SHOWNOACTIVATE) };
         }
         Ok(window)
     }
@@ -493,31 +504,30 @@ impl EditorWindow {
     }
 
     /// Resizes the window so that its client area is `width` x `height` pixels; the top left
-    /// corner stays where it is. Does not call the resize callback.
+    /// corner stays where it is unless the window would leave the work area of its monitor.
+    /// Does not call the resize callback.
     pub fn set_content_size(&self, width: f64, height: f64) {
         if self.shared.closed.get() || !width.is_finite() || !height.is_finite() {
             return;
         }
         let (width, height) = (width.clamp(1.0, 16384.0).round() as i32, height.clamp(1.0, 16384.0).round() as i32);
         let hwnd = self.shared.window.get();
-        let mut rect = RECT { left: 0, top: 0, right: width, bottom: height };
-        // SAFETY: our own window; valid rectangle.
+        let (extra_w, extra_h) = self.shared.frame_extra();
+        let was_quiet = self.shared.quiet.replace(true);
+        // SAFETY: our own window.
         unsafe {
-            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            AdjustWindowRectExForDpi(&mut rect, style, 0, ex_style, GetDpiForWindow(hwnd));
-            let was_quiet = self.shared.quiet.replace(true);
             SetWindowPos(
                 hwnd,
                 std::ptr::null_mut(),
                 0,
                 0,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
+                width + extra_w,
+                height + extra_h,
                 SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
-            self.shared.quiet.set(was_quiet);
         }
+        place_on_screen(hwnd, owner());
+        self.shared.quiet.set(was_quiet);
         self.shared.last_size.set(self.shared.client_size());
     }
 
@@ -527,9 +537,10 @@ impl EditorWindow {
         (width as f64, height as f64)
     }
 
-    /// Lets the user resize the window, or not. `on_resize` replaces the previous callback;
-    /// it is called with the new client size when the *user* resizes the window (also
-    /// repeatedly while the frame is dragged).
+    /// Lets the user resize the window, or not (then the frame has no sizing border).
+    /// `on_resize` replaces the previous callback; it is called with the new client size
+    /// when the *user* resizes the window (also repeatedly while the frame is dragged). The
+    /// client size stays what it is; the plug-in is not told about the frame change.
     pub fn set_resizable(&self, resizable: bool, on_resize: Option<Box<dyn FnMut(f64, f64)>>) {
         self.shared.resize_generation.set(self.shared.resize_generation.get() + 1);
         *self.shared.on_resize.borrow_mut() = on_resize;
@@ -537,6 +548,7 @@ impl EditorWindow {
             return;
         }
         let (width, height) = self.content_size();
+        let was_quiet = self.shared.quiet.replace(true);
         // SAFETY: our own window; the frame change keeps the client size below.
         unsafe {
             let resize_bits = WS_THICKFRAME | WS_MAXIMIZEBOX;
@@ -554,6 +566,13 @@ impl EditorWindow {
             );
         }
         self.set_content_size(width, height);
+        self.shared.quiet.set(was_quiet);
+    }
+
+    /// The sizes the plug-in accepts: called while the user drags the frame with the proposed
+    /// client size, returns the size to use (VST3 `checkSizeConstraint`, CLAP `adjust_size`).
+    pub fn set_size_constraint(&self, constraint: Option<Box<dyn FnMut(i32, i32) -> (i32, i32)>>) {
+        *self.shared.constraint.borrow_mut() = constraint;
     }
 
     pub fn set_title(&self, title: &str) {
@@ -569,6 +588,7 @@ impl EditorWindow {
             return;
         }
         let hwnd = self.shared.window.get();
+        self.shared.hidden_for_host.set(false);
         // SAFETY: our own window.
         unsafe {
             if IsIconic(hwnd) != 0 {
@@ -604,6 +624,7 @@ impl Drop for EditorWindow {
         self.shared.resize_generation.set(self.shared.resize_generation.get() + 1);
         self.shared.on_resize.borrow_mut().take();
         self.shared.on_scale.borrow_mut().take();
+        self.shared.constraint.borrow_mut().take();
         // SAFETY: our own window (with its content child); WM_NCDESTROY releases its count
         // of `shared`.
         unsafe { DestroyWindow(self.shared.window.get()) };
@@ -690,8 +711,10 @@ fn uniform(rgba: &[u8], width: usize, height: usize) -> bool {
 }
 
 /// A picture of the editor window with this number (`EditorWindow::window_number`).
-/// `mode` 1: the windows draw themselves; 2: the compositor's picture; anything else: the
-/// first, then the second if the first came out blank.
+/// `mode` 1: the windows draw themselves (`WM_PRINT`; blank for what the GPU draws); 2: the
+/// compositor's picture (`PW_RENDERFULLCONTENT`; needs the window shown); anything else: the
+/// compositor's picture, else the windows' own drawing, so that a caller gets a picture
+/// whenever either way gives one.
 pub fn snapshot(window_number: u64, mode: u32) -> Result<Snapshot, String> {
     let shared = find(window_number).ok_or("the editor window is not open")?;
     let (width, height) = shared.client_size();
@@ -715,7 +738,9 @@ pub fn snapshot(window_number: u64, mode: u32) -> Result<Snapshot, String> {
     match mode {
         1 => views(),
         2 => compositor(),
-        _ => views().or_else(|first| compositor().map_err(|second| format!("{first}; {second}"))),
+        // The compositor's picture holds everything the window shows, GPU-drawn parts too; a
+        // window that is hidden or minimised has none, then the windows draw themselves.
+        _ => compositor().or_else(|first| views().map_err(|second| format!("{first}; {second}"))),
     }
 }
 
@@ -789,4 +814,72 @@ pub fn mouse(window_number: u64, points: &[(f64, f64)], count: u32) -> Result<()
     }
     post(WM_LBUTTONUP, 0, relative(last));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_placed_inside_the_work_area_or_with_its_title_on_screen() {
+        let work = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+        assert_eq!(placed(100, 100, 800, 600, &work), (100, 100));
+        assert_eq!(placed(1500, 700, 800, 600, &work), (1120, 440), "moved back inside");
+        assert_eq!(placed(-50, -20, 800, 600, &work), (0, 0));
+        // Larger than the work area: the top left corner (title bar) on screen.
+        assert_eq!(placed(300, 200, 2100, 1300, &work), (0, 0));
+        let second = RECT { left: 1920, top: 0, right: 3840, bottom: 1040 };
+        assert_eq!(placed(3500, 100, 800, 600, &second), (3040, 100));
+    }
+
+    /// The frame drag is constrained to sizes the plug-in accepts (here 4:3, at least 200
+    /// wide), the client area ends up exactly that size and the plug-in hears it once; making
+    /// the frame resizable changes neither the client size nor tells the plug-in anything.
+    #[test]
+    fn frame_drags_follow_the_plugins_constraint_and_frame_changes_are_not_resizes() {
+        let window = EditorWindow::open("constraint", Box::new(|| {})).unwrap();
+        window.set_content_size(400.0, 300.0);
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let record = heard.clone();
+        window.set_resizable(true, Some(Box::new(move |w: f64, h: f64| record.borrow_mut().push((w as i32, h as i32)))));
+        assert_eq!(window.content_size(), (400.0, 300.0), "a frame change keeps the client size");
+        assert!(heard.borrow().is_empty(), "a frame change is not a resize: {:?}", heard.borrow());
+        window.set_size_constraint(Some(Box::new(|w: i32, _h: i32| {
+            let w = w.max(200);
+            (w, w * 3 / 4)
+        })));
+        let hwnd = window.shared.window.get();
+        // SAFETY: our own window on this thread: the procedure runs inside these calls.
+        unsafe {
+            let mut rect = std::mem::zeroed::<RECT>();
+            GetWindowRect(hwnd, &mut rect);
+            let left = rect.left;
+            rect.right += 120; // dragging the right edge: the height follows
+            SendMessageW(hwnd, WM_SIZING, WMSZ_RIGHT as WPARAM, &mut rect as *mut RECT as LPARAM);
+            assert_eq!(rect.left, left, "the edge not dragged stays");
+            SetWindowPos(hwnd, std::ptr::null_mut(), rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        assert_eq!(window.content_size(), (520.0, 390.0));
+        assert_eq!(heard.borrow().as_slice(), &[(520, 390)]);
+        window.set_resizable(false, None);
+        assert_eq!(window.content_size(), (520.0, 390.0));
+    }
+
+    /// While the host shows something modal, editor windows are hidden; afterwards they are
+    /// back. A window that does not exist is no owner.
+    #[test]
+    fn editors_hide_while_the_host_is_modal() {
+        let window = EditorWindow::open("modal", Box::new(|| {})).unwrap();
+        let hwnd = window.shared.window.get();
+        // SAFETY: plain queries on our own window.
+        let visible = || unsafe { IsWindowVisible(hwnd) != 0 };
+        assert!(visible());
+        set_host(0xDEAD_0000, true);
+        assert!(!visible());
+        set_host(0xDEAD_0000, false);
+        assert!(visible());
+        // SAFETY: as above.
+        assert!(unsafe { GetWindow(hwnd, GW_OWNER) }.is_null(), "no owner from a handle that is no window");
+        set_host(0, false);
+    }
 }
