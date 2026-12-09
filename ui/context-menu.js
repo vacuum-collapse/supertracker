@@ -82,7 +82,10 @@
     if (!S()?.hostImplements?.('ui.contextMenu')) { fallbackMenu(x, y, prepared, actions, restore); return; }
     open = true;
     try {
-      const result = await S().request('ui.contextMenu', { x, y, items: prepared });
+      // Native menus are not part of the page: their titles get the host's words here.
+      const words = window.STUtil?.hostWording || (text => text);
+      const native = items => items.map(item => ({ ...item, ...(item.title ? { title: words(item.title) } : {}), ...(item.items ? { items: native(item.items) } : {}) }));
+      const result = await S().request('ui.contextMenu', { x, y, items: native(prepared) });
       restore?.focus?.({ preventScroll: true });
       run(result?.id, actions);
     } catch (error) { S().toast(error.message || String(error), 'error'); }

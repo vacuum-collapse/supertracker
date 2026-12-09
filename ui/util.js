@@ -64,10 +64,16 @@
     return hostPlatform === 'windows' && (/^[A-Za-z]:[\\/]/.test(text) || /^\\\\[^\\/?]+[\\/][^\\/]/.test(text));
   }
   /* What the system's file manager is called: Finder, Explorer, or the file manager. */
-  const fileManagerName = () => hostPlatform === 'macos' ? 'Finder' : hostPlatform === 'windows' ? 'Explorer' : 'File Manager';
+  const fileManagerName = () => hostPlatform === 'windows' ? 'Explorer' : hostPlatform === 'linux' ? 'File Manager' : 'Finder';
+  /* Text written for a Mac in the host's words: Finder becomes Explorer or File Manager, "this Mac" "this
+     computer" (macOS, and before the host has said, keep the text as it is). */
+  function hostWording(text) {
+    if (typeof text !== 'string' || hostPlatform === 'macos' || hostPlatform === null || !/Finder|this Mac/.test(text)) return text;
+    return text.replace(/\bFinder\b/g, fileManagerName()).replace(/\bthis Mac\b/g, 'this computer');
+  }
 
   const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf, setPlatform, platform, plainPath, isAbsolutePath,
-    fileManagerName };
+    fileManagerName, hostWording };
   if (typeof module === 'object' && module.exports) module.exports = STUtil;
   if (root) root.STUtil = STUtil;
 })(typeof window !== 'undefined' ? window : null);

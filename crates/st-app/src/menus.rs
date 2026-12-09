@@ -60,7 +60,13 @@ const fn keyed(title: &'static str, command: &'static str, shortcut: &'static st
 
 use Item::Separator;
 
-const REVEAL_SAMPLE: &str = if cfg!(target_os = "macos") { "Show Sample in Finder" } else { "Show Sample in File Manager" };
+const REVEAL_SAMPLE: &str = if cfg!(target_os = "macos") {
+    "Show Sample in Finder"
+} else if cfg!(windows) {
+    "Show Sample in Explorer"
+} else {
+    "Show Sample in File Manager"
+};
 
 /// The menu bar, in order.
 pub const MENUS: &[MenuSpec] = &[

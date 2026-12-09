@@ -2914,6 +2914,14 @@
     return api[name](params);
   }
   /* Entry point for the native control socket. Returns a JSON string {ok, result|error, notices}. */
+  /* Answers in the words and keys of the host's system: on Windows and Linux ⌘K reads Ctrl+K and Finder the
+     system's file manager (platform-keys.js, util.js). */
+  function hostWords(text) {
+    if (!['windows', 'linux'].includes(window.STUtil?.platform?.())) return text;
+    const keys = window.STPlatformKeys?.translate || (value => value);
+    return window.STUtil.hostWording(keys(text));
+  }
+
   function dispatch(name, paramsJSON) {
     const admitted = !terminationSuspended, admission = admissionGeneration;
     // Looking at the app and answering its dialog do not wait their turn: the command that is running may be the
@@ -2937,12 +2945,12 @@
           for (const key of ['path', 'wavPath', 'spectrumPath']) if (typeof params[key] === 'string') params[key] = window.STUtil.plainPath(params[key]);
         }
         const result = await run(name, params);
-        return JSON.stringify({ ok: true, result: result === undefined ? null : result, ...(notices.length ? { notices } : {}) });
+        return hostWords(JSON.stringify({ ok: true, result: result === undefined ? null : result, ...(notices.length ? { notices } : {}) }));
       } catch (error) {
         const message = error instanceof AgentError
             ? error.message
             : `Internal error in ${name}: ${error?.message || error}`;
-        return JSON.stringify({ ok: false, error: message, ...(notices.length ? { notices } : {}) });
+        return hostWords(JSON.stringify({ ok: false, error: message, ...(notices.length ? { notices } : {}) }));
       } finally {
         if (app && originalToast) app.toast = originalToast;
         setBusy(-1);

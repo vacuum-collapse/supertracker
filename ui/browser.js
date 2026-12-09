@@ -1,6 +1,11 @@
 /* Keyboard-first local sample, kit, NKS metadata, and plug-in browser. */
 (() => {
   'use strict';
+
+  /* The plug-in formats of the host's system: Audio Units exist on macOS only. */
+  const hasAudioUnits = () => !['windows', 'linux'].includes(window.STUtil?.platform?.());
+  const pluginFormats = () => hasAudioUnits() ? ['all', 'AU', 'VST3', 'CLAP'] : ['all', 'VST3', 'CLAP'];
+  const pluginFormatNames = () => hasAudioUnits() ? 'Audio Unit, VST3 and CLAP' : 'VST3 and CLAP';
   const local = { tab: 'samples', pluginKind: 'instrument', pluginFormat: 'all', pluginQuery: '', pluginSelected: 0, slot: 0,
     marked: new Set(),
     selectionAnchor: null,
@@ -857,12 +862,12 @@
     local.slot = Math.max(0, Math.min(local.slot, slots - 1));
     return `<div class="browser-plugins-layout">
       <aside class="browser-sidebar panel"><div class="panel-head"><h2>Plug-ins</h2></div><p class="browser-small muted">${local.pluginScan?.scanning
-          ?`Scanning plug-ins · ${local.pluginScan.completed||0} of ${local.pluginScan.total||'…'}`
-          :'Audio Unit, VST3 and CLAP instruments and effects installed on this computer.'}</p>`
+          ?(local.pluginScan.total?`Scanning plug-ins: ${local.pluginScan.completed||0} of ${local.pluginScan.total}`:'Scanning plug-ins…')
+          :`${pluginFormatNames()} instruments and effects installed on this computer.`}</p>`
           + `<div class="browser-filter-group">${[['instrument', 'Instruments', '◈'], ['effect', 'Audio effects', '≋']].map(([kind, name, symbol]) => `<button class="browser-filter ${local.pluginKind === kind ? 'active' : ''}" id="browser-plugin-kind-${kind}" tabindex="${local.pluginKind===kind?0:-1}"`
           + ` aria-pressed="${local.pluginKind===kind}" data-browser-plugin-kind="${kind}"><span>${name}</span><span>${symbol}</span>`
           + `</button>`).join('')}</div>`
-          + `<div class="browser-plugin-formats" aria-label="Plug-in format">${[['all','All'],['AU','AU'],['VST3','VST3'],['CLAP','CLAP']].map(([value,label])=>`<button type="button" id="browser-plugin-format-${value}" tabindex="${local.pluginFormat===value?0:-1}" data-browser-plugin-format="${value}"`
+          + `<div class="browser-plugin-formats" aria-label="Plug-in format">${pluginFormats().map(value=>[value,value==='all'?'All':value]).map(([value,label])=>`<button type="button" id="browser-plugin-format-${value}" tabindex="${local.pluginFormat===value?0:-1}" data-browser-plugin-format="${value}"`
           + ` aria-pressed="${local.pluginFormat===value}">${label}</button>`).join('')}</div>`
           + `<button class="btn browser-scan-btn" id="browser-plugin-rescan">Refresh plug-ins</button><div class="browser-plugin-tip">`
           + `<span class="eyebrow">NKS presets</span><p class="browser-small muted">Browse NKS instruments and effects by product, bank, type and character `
@@ -871,7 +876,7 @@
       <section class="browser-results panel"><div class="browser-search-wrap"><span>⌕</span><input id="browser-plugin-search" class="browser-search"`
           + ` type="search" value="${html(local.pluginQuery)}" placeholder="Find an instrument or manufacturer…" aria-label="Search plug-ins"`
           + ` autocomplete="off"><kbd>⌘ F</kbd></div><div class="browser-result-summary"><span>${plugins.length} ${local.pluginKind === 'instrument' ? 'instruments' : 'effects'}</span>`
-          + `<span>${local.pluginFormat==='all'?'AU + VST3 + CLAP':local.pluginFormat} · native host</span></div><div class="browser-plugin-list"`
+          + `<span>${local.pluginFormat==='all'?pluginFormats().slice(1).join(' + '):local.pluginFormat} · native host</span></div><div class="browser-plugin-list"`
           + ` id="browser-plugin-list" role="listbox" aria-label="Plug-ins" tabindex="0" ${plugin ? `aria-activedescendant="browser-plugin-${local.pluginSelected}"` : ''}>${plugins.length ? plugins.map((value, index) => `<div id="browser-plugin-${index}" class="browser-plugin-row ${index === local.pluginSelected ? 'selected' : ''}" data-browser-plugin="${index}"`
           + ` role="option" aria-selected="${index === local.pluginSelected}"><span class="browser-plugin-symbol">${local.pluginKind === 'instrument' ? '◈' : '≋'}</span>`
           + `<div><strong>${html(value.name)}</strong><small>${html(value.manufacturer)}</small></div><span class="browser-format-badge">${html(pluginFormat(value))}</span>`
@@ -1874,7 +1879,7 @@
     },
     get format() { return local.pluginFormat; },
     cycleFormat(delta) {
-      const formats = ['all', 'AU', 'VST3', 'CLAP'];
+      const formats = pluginFormats();
       local.pluginFormat = formats[(formats.indexOf(local.pluginFormat) + Math.sign(delta) + formats.length) % formats.length];
       local.pluginSelected = 0;
       paint();

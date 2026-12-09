@@ -392,6 +392,9 @@ test('Windows paths: drive letters and \\\\server shares are absolute with a Win
     await h.ok('loadSample', { path: '\\\\nas\\music\\Kick.wav', track: 0 });
     await h.rejects('loadSample', { path: 'Samples\\Kick.wav' }, /absolute file path/);
     await h.rejects('loadSample', { path: 'C:Kick.wav' }, /absolute file path/);
+    // Answers name Windows' file manager, not Finder.
+    const reveal = await h.ok('listCommands', { query: 'reveal' });
+    assert.match(JSON.stringify(reveal), /Explorer/); assert.doesNotMatch(JSON.stringify(reveal), /Finder/);
     // The other methods with a path refuse a relative one and get past the check with a Windows one (calls run one
     // at a time, and one that gets past the check may then wait for this harness's missing dialogs: those go last).
     const methods = [['save', { path: 'C:\\Music\\Song.supertracker' }, { path: 'Music\\Song.supertracker' }],
