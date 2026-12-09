@@ -184,8 +184,11 @@ fn spelled_on_disk(path: &Path) -> PathBuf {
                         let wanted = name.to_string_lossy().to_lowercase();
                         names.iter().find(|candidate| candidate.as_os_str() == name).or_else(|| names.iter().find(|candidate| candidate.to_string_lossy().to_lowercase() == wanted)).cloned()
                     });
-                listing = found.is_some();
+                // A part no listing names but that exists all the same (a short 8.3 name such as
+                // RUNNER~1) is kept as given, and the parts after it are still looked up.
+                let exists = found.is_some() || (listing && spelled.join(name).exists());
                 spelled.push(found.unwrap_or_else(|| name.to_os_string()));
+                listing = exists;
             }
             other => spelled.push(other.as_os_str()),
         }
@@ -865,11 +868,12 @@ mod spelling_tests {
         let root = std::env::temp_dir().join(format!("st-spelling-{}", std::process::id()));
         std::fs::create_dir_all(root.join("Songs/Live Set")).unwrap();
         std::fs::write(root.join("Songs/Live Set/Recent Test.supertracker"), b"{}").unwrap();
-        let typed = root.join("SONGS/live set/recent test.SUPERTRACKER");
-        assert_eq!(spelled_on_disk(&typed), root.join("Songs/Live Set/Recent Test.supertracker"));
+        let path = |parts: &[&str]| parts.iter().fold(spelled_on_disk(&root), |path, part| path.join(part));
+        let typed = root.join("SONGS").join("live set").join("recent test.SUPERTRACKER");
+        assert_eq!(spelled_on_disk(&typed), path(&["Songs", "Live Set", "Recent Test.supertracker"]));
         // A file that does not exist yet keeps the name given; its folders are spelled as on disk.
-        assert_eq!(spelled_on_disk(&root.join("songs/New Song.supertracker")), root.join("Songs/New Song.supertracker"));
-        assert_eq!(spelled_on_disk(&root.join("nowhere/at all")), root.join("nowhere/at all"));
+        assert_eq!(spelled_on_disk(&root.join("songs").join("New Song.supertracker")), path(&["Songs", "New Song.supertracker"]));
+        assert_eq!(spelled_on_disk(&root.join("nowhere").join("at all")), path(&["nowhere", "at all"]));
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
