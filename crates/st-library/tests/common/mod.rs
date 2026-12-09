@@ -17,26 +17,28 @@ impl TempDir {
     pub fn path(&self) -> &Path {
         &self.0
     }
+    /// `relative` ("a/b.wav") inside the folder, with the system's separators (as the library
+    /// reports paths).
     pub fn join(&self, relative: &str) -> PathBuf {
-        self.0.join(relative)
+        relative.split('/').filter(|part| !part.is_empty()).fold(self.0.clone(), |path, part| path.join(part))
     }
     /// The path of `relative` as text.
     pub fn text(&self, relative: &str) -> String {
         if relative.is_empty() {
             self.0.to_string_lossy().into_owned()
         } else {
-            self.0.join(relative).to_string_lossy().into_owned()
+            self.join(relative).to_string_lossy().into_owned()
         }
     }
     /// Writes a file, creating its folders.
     pub fn write(&self, relative: &str, bytes: &[u8]) -> String {
-        let path = self.0.join(relative);
+        let path = self.join(relative);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, bytes).unwrap();
         path.to_string_lossy().into_owned()
     }
     pub fn mkdir(&self, relative: &str) -> String {
-        let path = self.0.join(relative);
+        let path = self.join(relative);
         std::fs::create_dir_all(&path).unwrap();
         path.to_string_lossy().into_owned()
     }

@@ -350,7 +350,7 @@ struct PipeListener {
     name: Vec<u16>,
     security: UserOnly,
     /// The instance waiting for the next client. `accept` holds the lock while it waits; `close`
-    /// drops the instance when no `accept` is running, otherwise `accept` drops it on its way out.
+    /// wakes it and drops the instance once `accept` has let go.
     pending: Mutex<Option<OwnedHandle>>,
     /// Signalled by `close`.
     stop: OwnedHandle,
@@ -432,10 +432,9 @@ impl Listener for PipeListener {
         }
         // SAFETY: an event this listener owns.
         unsafe { SetEvent(raw(&self.stop)) };
-        // Without a waiting `accept` the instance goes now, and with it the pipe's name.
-        if let Ok(mut pending) = self.pending.try_lock() {
-            pending.take();
-        }
+        // The waiting instance goes before this returns (a listener opened right after must not
+        // find it): a waiting `accept` wakes at once and lets go of it.
+        self.pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
     }
 }
 
