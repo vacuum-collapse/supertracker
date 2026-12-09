@@ -442,3 +442,28 @@ fn an_export_deep_in_long_folder_names_is_published() {
     no_staging_in(&deep);
     std::fs::remove_dir_all(&folder).ok();
 }
+
+/// Windows: an export to a network path (here the machine's own administrative share,
+/// \\localhost\C$) publishes and leaves no staging folder, also where the share has no POSIX
+/// deletion.
+#[cfg(windows)]
+#[test]
+fn an_export_to_a_network_share_leaves_no_staging_folder() {
+    let folder = fixture_root("share");
+    let text = folder.to_string_lossy().into_owned();
+    let Some((drive, rest)) = text.split_once(":\\") else { return };
+    let shared = PathBuf::from(format!(r"\\localhost\{drive}$\{rest}"));
+    if !shared.is_dir() {
+        eprintln!("skipped: the administrative share {} is not reachable here", shared.display());
+        return;
+    }
+    let target = shared.join("out.wav");
+    let mut tx = ExportTransaction::new(&target, ExportKind::File).unwrap();
+    let entry = tx.register("one.wav").unwrap();
+    bytes("ready", &entry.delivery_path);
+    tx.publish().unwrap();
+    drop(tx);
+    assert_eq!(content(&folder.join("out.wav")), "ready");
+    no_staging_in(&folder);
+    std::fs::remove_dir_all(&folder).ok();
+}

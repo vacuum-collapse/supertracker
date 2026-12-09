@@ -304,7 +304,19 @@ mod windows {
     /// relative to it ask for its current path first, so they act on this directory object. While
     /// it is open Windows refuses to rename the folders that contain it, so the export's parent
     /// and staging folders cannot be moved away and replaced under a running export.
-    pub(crate) struct Dir(OwnedHandle);
+    pub(crate) struct Dir(Option<OwnedHandle>);
+
+    impl Dir {
+        fn handle(&self) -> io::Result<&OwnedHandle> {
+            self.0.as_ref().ok_or_else(|| io::Error::other("the folder was let go"))
+        }
+
+        /// Lets go of the folder. On a volume without POSIX deletion (a network share) a folder
+        /// that was deleted goes only when its last handle closes.
+        pub(crate) fn close(&mut self) {
+            self.0 = None;
+        }
+    }
 
     /// What the system says about a file, reduced to what identifies it and reveals a change.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -425,7 +437,7 @@ mod windows {
         let mut buffer = vec![0u16; 512];
         loop {
             // SAFETY: the buffer holds `len` characters.
-            let length = unsafe { GetFinalPathNameByHandleW(raw(&dir.0), buffer.as_mut_ptr(), buffer.len() as u32, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS) } as usize;
+            let length = unsafe { GetFinalPathNameByHandleW(raw(dir.handle()?), buffer.as_mut_ptr(), buffer.len() as u32, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS) } as usize;
             if length == 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -446,7 +458,7 @@ mod windows {
         if identity(&handle)?.kind() != Kind::Directory {
             return Err(not_a_directory());
         }
-        Ok(Dir(handle))
+        Ok(Dir(Some(handle)))
     }
 
     /// Opens the directory `leaf` inside `dir`, not following a link.
@@ -501,7 +513,7 @@ mod windows {
     }
 
     pub(crate) fn stat_fd(dir: &Dir) -> io::Result<Identity> {
-        identity(&dir.0)
+        identity(dir.handle()?)
     }
 
     /// `path` itself (a link is not followed); `None` when absent.

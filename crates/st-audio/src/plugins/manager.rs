@@ -782,8 +782,10 @@ struct Desired<'a> {
     descriptor: Option<&'a PluginDescriptor>,
 }
 
-fn crash_text(reason: &ExitReason) -> String {
+pub(crate) fn crash_text(reason: &ExitReason) -> String {
     match reason {
+        // Windows: 0xFFFFFFFF is the code Task Manager and Stop-Process end a process with.
+        ExitReason::Crashed { signal: -1 } if cfg!(windows) => "its plug-in process was ended from outside (by another program or Task Manager)".to_string(),
         // Windows reports the exception code a process ended with (0xC0000409 for an abort).
         ExitReason::Crashed { signal } if cfg!(windows) => format!("its plug-in process crashed (exception {:#010X})", *signal as u32),
         ExitReason::Crashed { signal } => format!("its plug-in process crashed (signal {signal})"),
@@ -1541,4 +1543,15 @@ static ACTIVATION_YIELDER: std::sync::OnceLock<Yielder> = std::sync::OnceLock::n
 /// Installs what [`yield_activation`] calls (the window layer, on macOS and Windows).
 pub fn set_activation_yielder(yielder: Yielder) {
     let _ = ACTIVATION_YIELDER.set(yielder);
+}
+
+#[cfg(all(test, windows))]
+mod crash_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_container_ended_from_outside_is_not_called_a_crash() {
+        assert_eq!(crash_text(&ExitReason::Crashed { signal: -1 }), "its plug-in process was ended from outside (by another program or Task Manager)");
+        assert_eq!(crash_text(&ExitReason::Crashed { signal: 0xC000_0409_u32 as i32 }), "its plug-in process crashed (exception 0xC0000409)");
+    }
 }

@@ -420,6 +420,21 @@ impl Drop for ExportTransaction {
         // An abandoned export leaves nothing behind. `source_fd` is held only to keep the
         // folder's identity stable for as long as the transaction lives.
         let _ = &self.source_fd;
-        self.remove_private_root().ok();
+        let removed = self.remove_private_root();
+        // Windows, on a volume without POSIX deletion (a network share, also \\localhost\C$): the
+        // staging folders this transaction deleted go only when their handles close, and their
+        // parent could not be removed before. With the handles closed, it goes now.
+        #[cfg(windows)]
+        if removed.is_err() || !self.removed_private_root {
+            for dir in [&mut self.delivery_fd, &mut self.source_fd, &mut self.root_fd] {
+                dir.close();
+            }
+            let root = self.parent.join(&self.private_name);
+            if self.private_name.starts_with(".supertracker-export-") && fsx::lstat(&root).ok().flatten().is_some_and(|item| item.kind() == Kind::Directory) {
+                let _ = std::fs::remove_dir_all(&root);
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = removed;
     }
 }

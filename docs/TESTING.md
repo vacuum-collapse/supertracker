@@ -58,6 +58,13 @@ What differs on Windows:
 - The browser test cannot send termination signals (Windows has none; Node can only end a process by force
   there). `crates/st-app/tests/console_events.rs` sends Ctrl+Break to `supertracker --serve` instead and checks
   the same shutdown: status 128 + 21, the recovery copy, the control pipe gone.
+- `crates/st-agent/tests/integrity.rs` starts the test executable again at low integrity as the application and
+  talks to it from the test: AI control works between the user's processes at different integrity levels (an
+  elevated shell and an application started normally).
+- `crates/st-app/tests/console_companion.rs` runs the console companion (`supertracker.com`) for `--version`,
+  `--help` and `--ctl`, and checks its output and exit codes.
+- `crates/st-samples/tests/export_transaction.rs` also exports through the machine's administrative share
+  (`\\localhost\C$\…`); it says it skipped when the share is not reachable.
 - Tests that make symbolic links need Developer Mode or administrator rights; without them they say so and
   skip the link checks (the CI machine has the rights).
 - The plug-in tests build `supertracker-plugin-container.exe` and the test plug-ins as `.dll` files, laid

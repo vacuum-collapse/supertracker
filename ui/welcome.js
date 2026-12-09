@@ -27,6 +27,8 @@
   function rememberProject(path) {
     if (!window.STUtil.isAbsolutePath(path) || !app().state.native) return;
     path = window.STUtil.plainPath(path);
+    // A project opened or saved: the session is no longer the empty one the welcome panel is for.
+    if (get('welcome-panel')) closeWelcome(true);
     const next = [path, ...recent.filter(item => item !== path)].slice(0, MAX_RECENT);
     if (JSON.stringify(next) === JSON.stringify(recent)) return;
     recent = next;
@@ -56,11 +58,21 @@
 
   // ---- the welcome panel
   function closeWelcome(remember = true) {
+    shownOver = null;
     get('welcome-panel')?.remove();
     if (remember) store('welcome', 'done');
   }
+  /* The panel is for the empty session it was shown over: once that session is edited, replaced or opened from a
+     file (app-shell.js refresh, rememberProject), it is used and goes. */
+  let shownOver = null, shownEdits = 0;
+  function sessionChanged(project) {
+    const edited = (app().state.undo?.length || 0) > shownEdits;
+    if (shownOver && project && (project !== shownOver || edited) && get('welcome-panel')) closeWelcome(true);
+  }
   function showWelcome() {
     if (get('welcome-panel')) return;
+    shownOver = app().state.project || null;
+    shownEdits = app().state.undo?.length || 0;
     const panel = document.createElement('section');
     panel.id = 'welcome-panel'; panel.className = 'welcome-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Welcome to SuperTracker');
     panel.innerHTML = `<header><h2>Welcome to SuperTracker</h2><button id="welcome-close" class="quiet" aria-label="Close" title="Close · not shown again">×</button></header>`
@@ -113,6 +125,6 @@
     if (welcome === 'pending' && !data.path && !data.openPath && !data.recoveredAfterUnexpectedQuit) showWelcome();
   }
 
-  window.STWelcome = { start, showWelcome, closeWelcome, showRecent, showRecoveryNotice, rememberProject, noteEntered, startWithSynth,
+  window.STWelcome = { start, showWelcome, closeWelcome, showRecent, showRecoveryNotice, rememberProject, noteEntered, startWithSynth, sessionChanged,
     get recent() { return [...recent]; } };
 })();

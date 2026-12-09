@@ -16,6 +16,14 @@
   with where to get it. Every push to a Windows branch builds the app and runs all the automated tests on a
   Windows machine; the Windows app has not been used by hand yet. The build is the zip
   `SuperTracker-windows-x86_64-untested`; it needs no Visual C++ redistributable.
+  Use `supertracker` (`supertracker.com`, a console companion that waits and passes on output and exit
+  codes) in cmd, PowerShell and scripts; `supertracker.exe` is the window. `--ctl` takes `key=value` params
+  (`--ctl readPattern pattern=0`), which need no quotes in any shell.
+
+### Changed
+
+- The welcome panel closes once its empty session is edited, replaced or opened from a file.
+- Menu shortcuts are run by the page wherever its web view has the keys (Ctrl+, and Ctrl+/ on Windows).
 
 ## 0.3.0 — December 2026
 

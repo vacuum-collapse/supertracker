@@ -114,6 +114,19 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
     console.log('PASS a Windows host remembers its drive-letter project paths, in their plain form');
   }
   {
+    // The panel is for the empty session: an edit, a replaced session or a project opened from a file closes it.
+    for (const change of ['edit', 'replace', 'open']) {
+      const h = harness({ settings: { welcome: 'pending' } }); await h.ui.start({}); assert(h.has('welcome-panel'));
+      h.state.undo = h.state.undo || [];
+      h.ui.sessionChanged(h.state.project); assert(h.has('welcome-panel'), 'the same untouched session keeps it');
+      if (change === 'edit') { h.state.undo.push({}); h.ui.sessionChanged(h.state.project); }
+      if (change === 'replace') h.ui.sessionChanged({ instruments: [] });
+      if (change === 'open') h.ui.rememberProject('/songs/opened.supertracker');
+      assert(!h.has('welcome-panel'), change); assert.equal(h.store.welcome, 'done');
+    }
+    console.log('PASS the welcome panel goes once its empty session is edited, replaced or opened from a file');
+  }
+  {
     const h = harness(); await h.ui.start({ recoveredAfterUnexpectedQuit: true, path: '/songs/night.supertracker' });
     assert.match(h.get('recovery-notice').innerHTML, /Recovered from an unexpected quit/); assert.match(h.get('recovery-notice').innerHTML, /night/);
     h.get('recovery-notice-close').click(); assert(!h.has('recovery-notice'));
