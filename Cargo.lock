@@ -2390,6 +2390,7 @@ version = "0.3.0"
 dependencies = [
  "libc",
  "stpc-transport",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2397,6 +2398,7 @@ name = "stpc-transport"
 version = "0.3.0"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

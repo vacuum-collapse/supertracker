@@ -66,7 +66,30 @@ mod imp {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+/// Windows: the MMCSS "Pro Audio" task (what audio drivers' and hosts' own threads join),
+/// which raises the thread into the real-time priority band managed by the multimedia
+/// class scheduler; without MMCSS, time-critical priority.
+#[cfg(windows)]
+mod imp {
+    use windows_sys::Win32::System::Threading::{
+        AvSetMmThreadCharacteristicsW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+    };
+
+    pub fn promote(_period_ns: u64) -> bool {
+        let task: Vec<u16> = "Pro Audio\0".encode_utf16().collect();
+        let mut index = 0u32;
+        // SAFETY: NUL-terminated task name, valid out-parameter. The returned handle is kept
+        // for the thread's lifetime (MMCSS releases it when the thread ends).
+        let handle = unsafe { AvSetMmThreadCharacteristicsW(task.as_ptr(), &mut index) };
+        if !handle.is_null() {
+            return true;
+        }
+        // SAFETY: plain priority change of the calling thread.
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) != 0 }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", windows)))]
 mod imp {
     pub fn promote(_period_ns: u64) -> bool {
         false

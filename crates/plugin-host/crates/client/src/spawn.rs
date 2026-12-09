@@ -3,8 +3,6 @@
 //! (sacrificial containers that scan plug-in files).
 
 use std::ffi::OsString;
-use std::io::Read;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -64,9 +62,9 @@ pub(crate) fn create_private_dir(socket_dir: Option<&PathBuf>) -> Result<PathBuf
         .unwrap_or_else(std::env::temp_dir);
     sweep_stale_dirs(&base);
     let dir = base.join(format!("stpc-{}-{}", std::process::id(), random_hex(4)));
-    std::fs::DirBuilder::new().mode(0o700).create(&dir).map_err(Error::Io)?;
+    crate::os::create_private_dir(&dir).map_err(Error::Io)?;
     // sockaddr_un holds about 104 bytes on macOS: fail early with a usable message.
-    if dir.as_os_str().len() + 24 > 100 {
+    if dir.as_os_str().len() > crate::os::MAX_PRIVATE_DIR_LEN {
         let _ = std::fs::remove_dir(&dir);
         return Err(Error::Invalid(format!("socket directory path too long for a Unix socket: {}", dir.display())));
     }
@@ -75,7 +73,7 @@ pub(crate) fn create_private_dir(socket_dir: Option<&PathBuf>) -> Result<PathBuf
 
 pub(crate) fn random_hex(bytes: usize) -> String {
     let mut raw = vec![0u8; bytes];
-    let ok = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut raw)).is_ok();
+    let ok = crate::os::random_bytes(&mut raw);
     if !ok {
         let seed = monotonic_ns() ^ ((std::process::id() as u64) << 32);
         for (i, byte) in raw.iter_mut().enumerate() {
@@ -91,14 +89,11 @@ fn sweep_stale_dirs(base: &Path) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(rest) = name.to_str().and_then(|n| n.strip_prefix("stpc-")) else { continue };
-        let Some(pid) = rest.split('-').next().and_then(|p| p.parse::<i32>().ok()) else { continue };
-        if pid <= 0 || pid as u32 == std::process::id() {
+        let Some(pid) = rest.split('-').next().and_then(|p| p.parse::<u32>().ok()) else { continue };
+        if pid == 0 || pid == std::process::id() {
             continue;
         }
-        // SAFETY: signal 0 only checks for the existence of the process.
-        let gone =
-            unsafe { libc::kill(pid, 0) } != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
-        if gone {
+        if !crate::os::process_exists(pid) {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
@@ -131,7 +126,9 @@ pub(crate) fn launch(launch: &Launch<'_>) -> Result<(Child, Stream, Hello)> {
         .arg(&token)
         .envs(launch.env.iter().map(|(k, v)| (k.as_os_str(), v.as_os_str())))
         .stdin(Stdio::null());
+    crate::os::configure_container_command(&mut command);
     let mut child = command.spawn().map_err(|e| Error::Spawn(format!("{}: {e}", launch.container_path.display())))?;
+    crate::os::adopt_container(&child);
     let reject = |child: &mut Child, error: Error| -> Error {
         let _ = child.kill();
         let _ = child.wait();
@@ -142,6 +139,9 @@ pub(crate) fn launch(launch: &Launch<'_>) -> Result<(Child, Stream, Hello)> {
         Err(err) => return Err(reject(&mut child, Error::Spawn(err.to_string()))),
     };
     drop(listener); // removes the socket path: nobody else can connect
+    if let Err(err) = stream.set_peer_process(&child) {
+        return Err(reject(&mut child, Error::Spawn(format!("container process: {err}"))));
+    }
     let hello = stream
         .set_read_timeout(Some(launch.timeout))
         .and_then(|_| stream.recv())

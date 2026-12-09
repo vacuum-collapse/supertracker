@@ -693,7 +693,7 @@ fn crash_and_hang_inside_a_vst3_plugin_are_contained_and_the_state_restored() {
     }
     env.wait_event("crash report", LONG, |e| {
         matches!(e, HostEvent::ContainerExited { container: c, reason: ExitReason::Crashed { signal }, lost, .. }
-            if *c == container && *signal == libc::SIGSEGV && lost == &vec![victim.id()])
+            if *c == container && *signal == CRASH_ACCESS_VIOLATION && lost == &vec![victim.id()])
     });
 
     // Restart: the plug-in comes back with the state the host last fetched, both halves.
@@ -711,7 +711,7 @@ fn crash_and_hang_inside_a_vst3_plugin_are_contained_and_the_state_restored() {
     let block = run(&victim, &input, 2, 128, &[Event::param(0, plug::PARAM_CRASH as u64, 0.5)]);
     assert!(block.outcome.fell_back());
     env.wait_event("abort report", LONG, |e| {
-        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == libc::SIGABRT)
+        matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == CRASH_ABORT)
     });
     victim.restore().unwrap();
     assert_eq!(run(&victim, &input, 2, 128, &[]).outcome.flags, PROCESS_OK);
@@ -833,11 +833,8 @@ fn loading_errors_are_reported() {
     std::fs::create_dir_all(empty.join("Contents")).unwrap();
     expect_error(at(&empty), if mac { "cannot load" } else { "has no library for this machine" });
     // A shared library that is not a VST3 module.
-    let libm = ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists());
-    if let Some(path) = libm {
-        expect_error(at(std::path::Path::new(path)), "not a VST3 module");
+    if let Some(path) = foreign_library() {
+        expect_error(at(&path), "not a VST3 module");
     }
     // Modules whose entry fails or that hand out no factory.
     expect_error(at(&vst3_bundle(&scratch.dir, "EntryFails")), if mac { "bundle entry" } else { "module entry" });

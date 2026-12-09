@@ -1,13 +1,5 @@
-//! The control channel: length-prefixed frames over a Unix domain stream socket, with file
-//! descriptors (the shared region, wake pipes) attached to a frame via `SCM_RIGHTS`.
-//!
-//! Frame: `[u32 payload length][u8 kind][u64 id][payload]`, little-endian.
-//!
-//! The supervisor binds a [`Listener`] at a fresh path inside its private socket directory,
-//! passes the path (the *endpoint*) to the container on the command line, accepts exactly
-//! one connection and removes the path. A Windows implementation would keep this API and
-//! use a named pipe as the endpoint; descriptors would become duplicated handles or named
-//! mappings carried in the payload.
+//! The control channel over a Unix domain stream socket; descriptors travel with a frame
+//! via `SCM_RIGHTS`.
 
 use std::io::{self, Read};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
@@ -15,37 +7,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum FrameKind {
-    Handshake = 0,
-    Request = 1,
-    Response = 2,
-    Notification = 3,
-}
-
-impl FrameKind {
-    fn from_u8(value: u8) -> io::Result<FrameKind> {
-        Ok(match value {
-            0 => FrameKind::Handshake,
-            1 => FrameKind::Request,
-            2 => FrameKind::Response,
-            3 => FrameKind::Notification,
-            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unknown frame kind")),
-        })
-    }
-}
-
-pub struct Frame {
-    pub kind: FrameKind,
-    pub id: u64,
-    pub payload: Vec<u8>,
-    pub fds: Vec<OwnedFd>,
-}
+use super::{Frame, FrameKind, MAX_FDS};
 
 const HEADER_LEN: usize = 13;
-/// Most descriptors one frame may carry.
-pub const MAX_FDS: usize = 4;
 
 /// One end of the control channel. Sending and receiving may happen on different threads
 /// (use [`Stream::try_clone`]); concurrent senders must serialise themselves.
@@ -81,6 +45,12 @@ impl Stream {
     pub fn pair() -> io::Result<(Stream, Stream)> {
         let (a, b) = UnixStream::pair()?;
         Ok((Stream::from_std(a)?, Stream::from_std(b)?))
+    }
+
+    /// The process that handles sent on this stream are duplicated into (Windows). On Unix
+    /// descriptors travel with the frame: nothing to do.
+    pub fn set_peer_process(&self, _child: &std::process::Child) -> io::Result<()> {
+        Ok(())
     }
 
     pub fn try_clone(&self) -> io::Result<Stream> {
@@ -322,60 +292,3 @@ impl Drop for Listener {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::fd::AsFd;
-
-    #[test]
-    fn frames_with_descriptors_and_large_payloads() {
-        let (a, b) = Stream::pair().unwrap();
-        let (fd, map) = crate::shm::create(4096).unwrap();
-        // SAFETY: the mapping is 4096 bytes.
-        unsafe { *map.as_ptr() = 99 };
-        let big: Vec<u8> = (0..5_000_000u32).map(|i| (i * 7) as u8).collect();
-        let big_copy = big.clone();
-        let sender = std::thread::spawn(move || {
-            a.send(FrameKind::Request, 7, b"hello", &[fd.as_fd()]).unwrap();
-            a.send(FrameKind::Response, 8, &big_copy, &[]).unwrap();
-            a.send(FrameKind::Notification, 9, &[], &[]).unwrap();
-        });
-        let first = b.recv().unwrap();
-        assert_eq!((first.kind, first.id, first.payload.as_slice()), (FrameKind::Request, 7, &b"hello"[..]));
-        assert_eq!(first.fds.len(), 1);
-        let other = crate::shm::attach(first.fds[0].as_fd(), 4096).unwrap();
-        // SAFETY: the mapping is 4096 bytes.
-        assert_eq!(unsafe { *other.as_ptr() }, 99);
-        let second = b.recv().unwrap();
-        assert_eq!(second.id, 8);
-        assert!(second.payload == big);
-        assert!(second.fds.is_empty());
-        let third = b.recv().unwrap();
-        assert_eq!((third.kind, third.payload.len()), (FrameKind::Notification, 0));
-        sender.join().unwrap();
-        assert_eq!(b.recv().err().unwrap().kind(), io::ErrorKind::UnexpectedEof);
-    }
-
-    #[test]
-    fn listener_accepts_once_and_removes_its_path() {
-        let dir = std::env::temp_dir().join(format!("stpc-test-{}-{}", std::process::id(), crate::monotonic_ns()));
-        std::fs::create_dir(&dir).unwrap();
-        let listener = Listener::bind(&dir, "c1.sock").unwrap();
-        let endpoint = listener.endpoint();
-        assert_eq!(listener.accept(Duration::from_millis(30), || true).err().unwrap().kind(), io::ErrorKind::TimedOut);
-        assert_eq!(
-            listener.accept(Duration::from_secs(5), || false).err().unwrap().kind(),
-            io::ErrorKind::ConnectionAborted
-        );
-        let client = std::thread::spawn(move || {
-            let stream = Stream::connect(&endpoint).unwrap();
-            stream.send(FrameKind::Handshake, 0, b"x", &[]).unwrap();
-        });
-        let stream = listener.accept(Duration::from_secs(5), || true).unwrap();
-        assert_eq!(stream.recv().unwrap().payload, b"x");
-        client.join().unwrap();
-        drop(listener);
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        std::fs::remove_dir(&dir).unwrap();
-    }
-}

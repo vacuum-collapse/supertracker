@@ -115,6 +115,7 @@ impl Drop for TestEnv {
 
 /// The process table as `ps` prints it, for systems without `/proc` (macOS): one
 /// `(pid, parent, executable)` per process, zombies included.
+#[cfg(unix)]
 fn process_table() -> Vec<(u32, u32, String)> {
     let output = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,comm="]).output().expect("run ps");
     String::from_utf8_lossy(&output.stdout)
@@ -128,6 +129,85 @@ fn process_table() -> Vec<(u32, u32, String)> {
         .collect()
 }
 
+/// The process table from a Toolhelp snapshot (Windows): one `(pid, parent, executable
+/// file name)` per running process.
+#[cfg(windows)]
+fn process_table() -> Vec<(u32, u32, String)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    let mut table = Vec::new();
+    // SAFETY: a process snapshot, walked with a correctly sized entry and closed at the end.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return table;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            table.push((entry.th32ProcessID, entry.th32ParentProcessID, String::from_utf16_lossy(&entry.szExeFile[..len])));
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    table
+}
+
+/// Windows: whether a process object with this id exists at all, running or ended but still
+/// held by a handle (the counterpart of a zombie: a leaked handle keeps it).
+#[cfg(windows)]
+pub fn process_exists(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_INVALID_PARAMETER};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain process open, closed at once.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return GetLastError() != ERROR_INVALID_PARAMETER;
+        }
+        CloseHandle(handle);
+        true
+    }
+}
+
+/// Ends a process the hard way (SIGKILL; `TerminateProcess` on Windows).
+pub fn kill_process(pid: u32) {
+    #[cfg(unix)]
+    // SAFETY: a signal to a process this test started.
+    unsafe {
+        libc::kill(pid as i32, libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    // SAFETY: plain process open and termination of a process this test started.
+    unsafe {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !handle.is_null() {
+            TerminateProcess(handle, 9);
+            CloseHandle(handle);
+        }
+    }
+}
+
+/// A real shared library of the system that is no plug-in, if there is one in a file (macOS
+/// keeps its libraries in a cache).
+pub fn foreign_library() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        return Some(root.join("System32").join("version.dll")).filter(|path| path.is_file());
+    }
+    ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|path| path.exists())
+}
+
+#[cfg(unix)]
 pub fn process_exists(pid: u32) -> bool {
     // A zombie still has its entry, so "does not exist" also means "was reaped".
     if cfg!(target_os = "linux") {
@@ -138,6 +218,36 @@ pub fn process_exists(pid: u32) -> bool {
 }
 
 /// The executable a process runs, if it can be told (not for a zombie).
+#[cfg(windows)]
+pub fn executable_of(pid: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: plain process query into a local buffer of the size passed; closed at once.
+    let path = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buffer = [0u16; 1024];
+        let mut len = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 {
+            return None;
+        }
+        PathBuf::from(String::from_utf16_lossy(&buffer[..len as usize]))
+    };
+    // The system spells the path its own way (drive letter case, short names): the container's
+    // path as the tests know it when it is that file.
+    let same = |a: &std::path::Path, b: &std::path::Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    if same(&path, std::path::Path::new(CONTAINER)) {
+        return Some(PathBuf::from(CONTAINER));
+    }
+    Some(path)
+}
+
+/// The executable a process runs, if it can be told (not for a zombie).
+#[cfg(unix)]
 pub fn executable_of(pid: u32) -> Option<PathBuf> {
     if cfg!(target_os = "linux") {
         std::fs::read_link(format!("/proc/{pid}/exe")).ok()
@@ -150,6 +260,11 @@ pub fn executable_of(pid: u32) -> Option<PathBuf> {
 
 /// An executable that exits at once and is no container.
 pub fn not_a_container() -> PathBuf {
+    if cfg!(windows) {
+        // Prints its usage to the inherited output and exits.
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        return root.join("System32").join("whoami.exe");
+    }
     ["/bin/true", "/usr/bin/true"].into_iter().map(PathBuf::from).find(|path| path.is_file()).expect("a `true` executable")
 }
 
@@ -173,6 +288,15 @@ pub fn assert_clean(base: &std::path::Path, pids: &[u32]) {
 /// Children of this process that run the container binary (running or zombie).
 pub fn container_children() -> Vec<u32> {
     let me = std::process::id();
+    if cfg!(windows) {
+        // Windows keeps no zombies: a child that ended and whose handles are closed is gone.
+        let container = std::path::Path::new(CONTAINER).file_name().unwrap().to_string_lossy().to_lowercase();
+        return process_table()
+            .into_iter()
+            .filter(|(pid, parent, exe)| *parent == me && *pid != me && exe.to_lowercase() == container)
+            .map(|(pid, _, _)| pid)
+            .collect();
+    }
     if !cfg!(target_os = "linux") {
         return process_table().into_iter().filter(|(_, parent, _)| *parent == me).map(|(pid, _, _)| pid).collect();
     }
@@ -332,6 +456,9 @@ impl Drop for Scratch {
 /// A test plug-in library cargo built next to this test executable (`stpc_clap_test_plugin`,
 /// `stpc_vst3_test_plugin`).
 pub fn test_library(crate_name: &str) -> PathBuf {
+    if cfg!(windows) {
+        return built_beside_this_test(&format!("{crate_name}.dll"));
+    }
     let extension = if cfg!(target_os = "macos") { "dylib" } else { "so" };
     built_beside_this_test(&format!("lib{crate_name}.{extension}"))
 }
@@ -362,6 +489,10 @@ pub fn vst3_bundle(dir: &std::path::Path, name: &str) -> PathBuf {
              <key>CFBundleShortVersionString</key><string>1.2.3</string>\n</dict></plist>\n"
         );
         std::fs::write(bundle.join("Contents").join("Info.plist"), plist).unwrap();
+    } else if cfg!(windows) {
+        let binaries = bundle.join("Contents").join(format!("{}-win", std::env::consts::ARCH));
+        std::fs::create_dir_all(&binaries).unwrap();
+        std::fs::copy(&library, binaries.join(format!("{name}.vst3"))).unwrap();
     } else {
         let binaries = bundle.join("Contents").join(format!("{}-linux", std::env::consts::ARCH));
         std::fs::create_dir_all(&binaries).unwrap();

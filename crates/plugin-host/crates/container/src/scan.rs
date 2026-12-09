@@ -42,27 +42,21 @@ pub fn scan_clap(path: &str) -> Result<Vec<PluginDescription>, PluginError> {
         return Err(PluginError::failed("CLAP plug-ins are scanned per file: no path given"));
     }
     let bundle = Path::new(path);
-    // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. (By reading.)
-    let binary = if bundle.is_dir() {
+    // macOS: a .clap is a bundle; the code is in Contents/MacOS/<name>. Linux and Windows:
+    // the .clap file is the library itself.
+    let binary = if cfg!(target_os = "macos") && bundle.is_dir() {
         let stem = bundle.file_stem().ok_or_else(|| PluginError::failed("bad CLAP bundle path"))?;
         bundle.join("Contents").join("MacOS").join(stem)
     } else {
         bundle.to_path_buf()
     };
-    let c_binary = CString::new(binary.to_string_lossy().as_bytes()).map_err(|_| PluginError::failed("bad path"))?;
     let c_path = CString::new(path).map_err(|_| PluginError::failed("bad path"))?;
     // SAFETY: loading a plug-in runs its initialisers; this process exists to take that
     // risk. The entry and factory are used as the CLAP headers prescribe; descriptor
     // strings are copied before the library is deinitialised.
     unsafe {
-        let handle = libc::dlopen(c_binary.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
-        if handle.is_null() {
-            let reason = libc::dlerror();
-            let reason =
-                if reason.is_null() { "unknown error".into() } else { CStr::from_ptr(reason).to_string_lossy() };
-            return Err(PluginError::failed(format!("cannot load {}: {reason}", binary.display())));
-        }
-        let entry = libc::dlsym(handle, c"clap_entry".as_ptr()) as *const clap_plugin_entry;
+        let handle = crate::dylib::open(&binary).map_err(PluginError::failed)?;
+        let entry = crate::dylib::symbol(handle, c"clap_entry") as *const clap_plugin_entry;
         if entry.is_null() {
             return Err(PluginError::failed(format!("{} is not a CLAP plug-in (no clap_entry)", binary.display())));
         }

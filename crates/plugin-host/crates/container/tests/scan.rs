@@ -123,6 +123,8 @@ fn scan_lists_plugins_caches_them_and_survives_broken_files() {
     let fake = fixture.vst3.join("Fake.vst3");
     let fake_library = if cfg!(target_os = "macos") {
         fake.join("Contents").join("MacOS").join("Fake")
+    } else if cfg!(windows) {
+        fake.join("Contents").join(format!("{}-win", std::env::consts::ARCH)).join("Fake.vst3")
     } else {
         fake.join("Contents").join(format!("{}-linux", std::env::consts::ARCH)).join("Fake.so")
     };
@@ -138,11 +140,7 @@ fn scan_lists_plugins_caches_them_and_survives_broken_files() {
     // A real shared library that is no plug-in.
     // (macOS keeps the system's libraries in a cache, not in files: there the VST3 test
     // plug-in stands in, a library that has no CLAP entry.)
-    let libm = ["/lib/x86_64-linux-gnu/libm.so.6", "/usr/lib/libm.so.6", "/lib64/libm.so.6"]
-        .into_iter()
-        .map(PathBuf::from)
-        .find(|path| path.exists())
-        .unwrap_or_else(|| test_library("stpc_vst3_test_plugin"));
+    let libm = foreign_library().unwrap_or_else(|| test_library("stpc_vst3_test_plugin"));
     let foreign = fixture.clap.join("libm.clap");
     std::fs::copy(libm, &foreign).unwrap();
     let total = 11;
