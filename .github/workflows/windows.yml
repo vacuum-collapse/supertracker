@@ -52,14 +52,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo build --manifest-path crates/plugin-host/Cargo.toml --locked
 
-      # Temporary: which test of these two binaries ends in an access violation on Windows.
-      - name: Diagnose (one test at a time)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          cargo test -p st-audio --test playback --locked -- --test-threads=1 --nocapture 2>&1 | tail -40 || true
-          cargo test -p st-host --test pedal --locked -- --test-threads=1 --nocapture 2>&1 | tail -40 || true
-
       - name: Rust tests (host workspace)
         if: ${{ !cancelled() }}
         run: cargo test --workspace --no-fail-fast --locked
@@ -80,8 +72,6 @@ jobs:
 
       - name: Browser test (the page in Chromium against the real host)
         if: ${{ !cancelled() }}
-        env:
-          SUPERTRACKER_TRACE: "1"
         run: scripts/test.sh e2e
 
       # The package, as the Linux build is packaged: the executables, the interface, the licence
