@@ -1,0 +1,83 @@
+# Windows port in progress: builds and tests the branch on a Windows machine.
+# Runs on pushes to "windows" and "windows-*" branches and on request. It does not publish anything.
+# The tests run with silent devices (no sound card, no MIDI device, no display), as on Linux.
+name: Windows (port in progress)
+
+on:
+  push:
+    branches: ["windows", "windows-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SUPERTRACKER_AUDIO_DEVICE: "null"
+  PLAYWRIGHT_VERSION: "1.65.1"
+
+jobs:
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: ${{ hashFiles('crates/plugin-host/Cargo.lock') }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Each step runs even when an earlier one failed, so one push shows everything that is still broken.
+      - name: Compile the host workspace
+        run: cargo build --workspace --locked
+
+      - name: Compile the plug-in container workspace
+        if: ${{ !cancelled() }}
+        run: cargo build --manifest-path crates/plugin-host/Cargo.toml --locked
+
+      - name: Rust tests (host workspace)
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --no-fail-fast --locked
+
+      - name: Rust tests (plug-in container workspace)
+        if: ${{ !cancelled() }}
+        run: cargo test --manifest-path crates/plugin-host/Cargo.toml --no-fail-fast --locked
+
+      - name: Interface tests
+        if: ${{ !cancelled() }}
+        run: scripts/test.sh ui
+
+      - name: Playwright and Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install chromium
+
+      - name: Browser test (the page in Chromium against the real host)
+        if: ${{ !cancelled() }}
+        run: scripts/test.sh e2e
+
+      - name: Keep the logs of failed interface tests
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ui-test-logs
+          path: test-output/ui-logs/
+          if-no-files-found: ignore
