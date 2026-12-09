@@ -46,7 +46,7 @@ function harness({ settings = {}, native = true } = {}) {
   const ui = context.window.STWelcome;
   const get = id => { const node = nodes.get(id); assert(node, `Missing #${id}`); return node; };
   const sets = () => calls.filter(call => call.command === 'settings.set').map(call => call.payload);
-  return { ui, store, calls, toasts, actions, modals, state, get, has: id => nodes.has(id), sets };
+  return { ui, store, calls, toasts, actions, modals, state, get, has: id => nodes.has(id), sets, util: context.window.STUtil };
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -100,6 +100,18 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
     // The next launch reads them back.
     const next = harness({ settings: h.store }); await next.ui.start({}); assert.equal(next.ui.recent.length, 10);
     console.log('PASS recent projects are remembered per profile, newest first, and open from the list');
+  }
+  {
+    // A Windows host: drive-letter and share paths are recent projects too, kept in their plain form.
+    const h = harness();
+    await h.ui.start({});
+    const stutil = h.util;
+    stutil.setPlatform('windows');
+    h.ui.rememberProject('C:\\Music\\Song.supertracker'); h.ui.rememberProject('\\\\?\\D:\\Music\\Other.supertracker'); h.ui.rememberProject('Music\\x.supertracker');
+    assert.deepEqual([...h.ui.recent], ['D:\\Music\\Other.supertracker', 'C:\\Music\\Song.supertracker']);
+    const next = harness({ settings: h.store }); next.util.setPlatform('windows'); await next.ui.start({}); assert.equal(next.ui.recent.length, 2, 'read back on the next launch');
+    stutil.setPlatform(null);
+    console.log('PASS a Windows host remembers its drive-letter project paths, in their plain form');
   }
   {
     const h = harness(); await h.ui.start({ recoveredAfterUnexpectedQuit: true, path: '/songs/night.supertracker' });

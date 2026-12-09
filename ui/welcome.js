@@ -25,7 +25,8 @@
   const folder = path => window.STUtil.folderOf(path).replace(/^\/Users\/[^/]+/, '~');
   /** Puts `path` first in the list of recent projects. */
   function rememberProject(path) {
-    if (typeof path !== 'string' || !path.startsWith('/') || !app().state.native) return;
+    if (!window.STUtil.isAbsolutePath(path) || !app().state.native) return;
+    path = window.STUtil.plainPath(path);
     const next = [path, ...recent.filter(item => item !== path)].slice(0, MAX_RECENT);
     if (JSON.stringify(next) === JSON.stringify(recent)) return;
     recent = next;
@@ -105,7 +106,7 @@
   async function start(data = {}) {
     if (!app().state.native) return;
     const [welcome, stored] = await Promise.all([setting('welcome'), setting('recentProjects')]);
-    recent = Array.isArray(stored) ? stored.filter(path => typeof path === 'string' && path.startsWith('/')).slice(0, MAX_RECENT) : [];
+    recent = Array.isArray(stored) ? stored.filter(path => window.STUtil.isAbsolutePath(path)).map(path => window.STUtil.plainPath(path)).slice(0, MAX_RECENT) : [];
     if (data.path) rememberProject(data.path);
     if (data.recoveredAfterUnexpectedQuit && !data.warning) showRecoveryNotice(data.path);
     // Only a profile that has never been used shows the panel, and only over the empty session it starts with.

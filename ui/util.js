@@ -43,7 +43,31 @@
     return at > 0 ? text.slice(0, at) : at === 0 ? text[0] : '';
   }
 
-  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf };
+  /* The host's system ('macos', 'linux' or 'windows'), from its ready answer (app-boot.js); null before it. */
+  let hostPlatform = null;
+  const setPlatform = platform => { hostPlatform = ['macos', 'linux', 'windows'].includes(platform) ? platform : null; };
+  const platform = () => hostPlatform;
+  /* A path without the "\\?\" (or "//?/") prefix of Windows' long form: "\\?\C:\x" -> "C:\x",
+     "\\?\UNC\server\share" -> "\\server\share". Other paths are returned as they are. */
+  function plainPath(path) {
+    const text = String(path ?? ''), verbatim = /^[\\/]{2}\?[\\/](UNC[\\/])?/i.exec(text);
+    if (!verbatim) return text;
+    const rest = text.slice(verbatim[0].length);
+    return verbatim[1] ? '\\\\' + rest : rest;
+  }
+  /* Whether a path names a file from the root: "/..." everywhere, and with a Windows host also "C:\...",
+     "C:/..." and "\\server\share\..." (also in the long "\\?\" form). */
+  function isAbsolutePath(path) {
+    if (typeof path !== 'string') return false;
+    const text = plainPath(path);
+    if (text.startsWith('/')) return true;
+    return hostPlatform === 'windows' && (/^[A-Za-z]:[\\/]/.test(text) || /^\\\\[^\\/?]+[\\/][^\\/]/.test(text));
+  }
+  /* What the system's file manager is called: Finder, Explorer, or the file manager. */
+  const fileManagerName = () => hostPlatform === 'macos' ? 'Finder' : hostPlatform === 'windows' ? 'Explorer' : 'File Manager';
+
+  const STUtil = { clone, clamp, escapeHTML, DEFAULT_GATE, physicalKey, pathParts, fileName, folderOf, setPlatform, platform, plainPath, isAbsolutePath,
+    fileManagerName };
   if (typeof module === 'object' && module.exports) module.exports = STUtil;
   if (root) root.STUtil = STUtil;
 })(typeof window !== 'undefined' ? window : null);

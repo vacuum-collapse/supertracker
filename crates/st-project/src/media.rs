@@ -149,7 +149,8 @@ pub fn plain(path: PathBuf) -> PathBuf {
     path
 }
 
-/// Removes `.` and resolves `..` without touching the file system.
+/// Removes `.` and resolves `..` without touching the file system. On Windows the long form
+/// (`\\?\C:\…`) becomes the plain one, which is what projects and settings keep.
 pub fn normalize(path: &Path) -> PathBuf {
     let mut result = PathBuf::new();
     for component in path.components() {
@@ -163,7 +164,7 @@ pub fn normalize(path: &Path) -> PathBuf {
             other => result.push(other.as_os_str()),
         }
     }
-    result
+    plain(result)
 }
 
 /// The file a media path names: absolute paths as they are, relative ones against the folder

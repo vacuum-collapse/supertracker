@@ -377,6 +377,36 @@ test('built-in sample references load, prototype names are not parameters, and s
   assert.match(JSON.parse(await h.agent.dispatch('summary', '{}')).error, /^Internal error in summary/);
 });
 
+test('Windows paths: drive letters and \\\\server shares are absolute with a Windows host, the long form is stored plain', async () => {
+  const loads = [], h = harness('pattern', { 'sample.load': payload => { loads.push(payload); return { path: payload.path, name: 'Kick' }; } });
+  // On macOS and Linux a drive letter is not a path.
+  h.window.STUtil.setPlatform('macos');
+  await h.rejects('loadSample', { path: 'C:\\Samples\\Kick.wav' }, /absolute file path/);
+  h.window.STUtil.setPlatform('windows');
+  try {
+    assert.equal((await h.ok('loadSample', { path: 'C:\\Samples\\Kick.wav', track: 0 })).sample, 'C:\\Samples\\Kick.wav');
+    await h.ok('loadSample', { path: '\\\\?\\C:\\Samples\\Kick.wav', track: 0 });
+    assert.equal(loads.at(-1).path, 'C:\\Samples\\Kick.wav', 'the long form is passed on in its plain form');
+    await h.ok('loadSample', { path: '//?/C:/Samples/Kick.wav', track: 0 });
+    assert.equal(loads.at(-1).path, 'C:/Samples/Kick.wav');
+    await h.ok('loadSample', { path: '\\\\nas\\music\\Kick.wav', track: 0 });
+    await h.rejects('loadSample', { path: 'Samples\\Kick.wav' }, /absolute file path/);
+    await h.rejects('loadSample', { path: 'C:Kick.wav' }, /absolute file path/);
+    // The other methods with a path refuse a relative one and get past the check with a Windows one (calls run one
+    // at a time, and one that gets past the check may then wait for this harness's missing dialogs: those go last).
+    const methods = [['save', { path: 'C:\\Music\\Song.supertracker' }, { path: 'Music\\Song.supertracker' }],
+      ['openProject', { path: 'D:/Music/Song.supertracker' }, { path: 'Music/Song.supertracker' }],
+      ['exportAudio', { path: 'C:\\Music\\Song.wav' }, { path: 'Song.wav' }],
+      ['analyzeChannel', { channel: 'master', wavPath: 'C:\\Temp\\a.wav' }, { channel: 'master', wavPath: 'a.wav' }],
+      ['pluginScreenshot', { track: 0, path: 'C:\\Temp\\editor.png' }, { track: 0, path: 'editor.png' }]];
+    for (const [method, , relative] of methods) assert.match((await h.call(method, relative)).error || '', /absolute/, `${method} refuses a relative path`);
+    for (const [method, windows] of methods) {
+      const reply = await Promise.race([h.call(method, windows), new Promise(resolve => setTimeout(() => resolve({ ok: true }), 300))]);
+      if (!reply.ok) assert.doesNotMatch(reply.error, /must be an absolute/, `${method}: ${reply.error}`);
+    }
+  } finally { h.window.STUtil.setPlatform(null); }
+});
+
 test('the host reaches the agent API through agent.call events and gets agent.reply; agent.status sets the connection', async () => {
   const h = harness();
   const replies = () => h.calls.filter(message => message.command === 'agent.reply').map(message => message.payload);

@@ -260,8 +260,8 @@
     });
     on('media-new-root', 'input', event => { session.newRoot = event.target.value; });
     on('media-add-root', 'click', () => {
-      const path = session.newRoot.trim(); if (!path) return;
-      if (!path.startsWith('/')) { status(session, 'Enter an absolute folder path, such as /Volumes/Sound Drive/Samples.', true); return; }
+      const path = window.STUtil.plainPath(session.newRoot.trim()); if (!path) return;
+      if (!window.STUtil.isAbsolutePath(path)) { status(session, `Enter an absolute folder path, such as ${window.STUtil.platform() === 'windows' ? 'D:\\Samples' : '/Volumes/Sound Drive/Samples'}.`, true); return; }
       if (!session.roots.some(root => root.path === path)) session.roots.push({
         path,
         name: window.STUtil.fileName(path) || '/',

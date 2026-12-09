@@ -38,7 +38,7 @@
   const known = { path: null };
   let pending;            // undefined: no load from here running; null or a path: the load the Tracker started
   PT.hook('loaded', () => { known.path = pending === undefined ? null : pending; pending = undefined; });
-  const recent = () => (Array.isArray(PT.prefs.recentProjects) ? PT.prefs.recentProjects : []).filter(path => typeof path === 'string' && path.startsWith('/'));
+  const recent = () => (Array.isArray(PT.prefs.recentProjects) ? PT.prefs.recentProjects : []).filter(path => window.STUtil.isAbsolutePath(path));
   function remember(path) {
     if (!path) return;
     PT.prefs.recentProjects = [path, ...recent().filter(item => item !== path)].slice(0, RECENT);
