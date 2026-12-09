@@ -15,7 +15,7 @@
   Ctrl+Break end `--serve` the way termination signals do elsewhere. A missing WebView2 Runtime is reported
   with where to get it. Every push to a Windows branch builds the app and runs all the automated tests on a
   Windows machine; the Windows app has not been used by hand yet. The build is the zip
-  `SuperTracker-windows-x86_64-untested`.
+  `SuperTracker-windows-x86_64-untested`; it needs no Visual C++ redistributable.
 
 ## 0.3.0 — December 2026
 
