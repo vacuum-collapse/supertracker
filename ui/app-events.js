@@ -54,8 +54,6 @@
       }
     }
     const { type, payload = {} } = event;
-    // An edit in a plug-in's own window (app-session.js: what counts at a save or quit).
-    app.notePluginReport?.(type, payload);
     // An operation in flight (an instrument edit, a render) claims the events that belong to it.
     if (window.STNativeEvents.consume(type, payload)) return;
     window.STPadController?.event?.(type, payload);

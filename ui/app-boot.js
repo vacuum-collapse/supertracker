@@ -42,7 +42,6 @@
       app.startupPending = false;
       readPerformance(state.project);
       state.dirty = !!data?.dirty;
-      app.pluginReportsSettled?.({ loading: true });
       state.plugins = data?.plugins || [];
       state.audio = data?.audio || {};
       state.midi = data?.midi || {};
@@ -174,9 +173,6 @@
     finishLiveRecord,
     showHelp,
     projectAction,
-    // Plug-in edit reports (app-session.js), for tests and the event dispatcher.
-    notePluginReport: (type, payload) => app.notePluginReport(type, payload),
-    pluginReportsSettled: options => app.pluginReportsSettled(options),
     midiFileAction,
     clearSelection,
     selectedBounds,

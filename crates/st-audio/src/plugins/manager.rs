@@ -333,6 +333,10 @@ pub struct Hosted {
     pub(crate) planned_latency: AtomicU32,
     pub(crate) offline: bool,
     pub(crate) min_deadline_ns: u64,
+    /// Someone changed the plug-in since its state was loaded or saved (see [`Hosted::edited`]).
+    edited: AtomicBool,
+    /// A state is being loaded: what the plug-in reports meanwhile is the loading.
+    loading: AtomicBool,
     control: Mutex<HostedControl>,
 }
 
@@ -503,6 +507,27 @@ impl Hosted {
         self.table().base_values().into_iter().filter(|(id, _)| self.automated.contains(*id)).collect()
     }
 
+    /// Whether the plug-in was changed since its state was loaded or [`Hosted::mark_saved`]: a
+    /// parameter set through SuperTracker, a preset, or an edit its own window reported (a
+    /// value other than the one it holds, a grab of a control, its word that its state
+    /// changed). A plug-in that merely gives a different state when asked again (many do)
+    /// was not changed.
+    pub fn edited(&self) -> bool {
+        self.edited.load(Ordering::Acquire)
+    }
+
+    /// The state the plug-in holds now was saved (or is the song's from now on).
+    pub fn mark_saved(&self) {
+        self.edited.store(false, Ordering::Release);
+    }
+
+    /// Something changed the plug-in; not while a state is loading (that is the loading).
+    pub(crate) fn note_edit(&self) {
+        if !self.loading.load(Ordering::Acquire) {
+            self.edited.store(true, Ordering::Release);
+        }
+    }
+
     fn remember_value(&self, id: u64, normalized: f64) {
         self.table().set_base(id, normalized);
     }
@@ -521,6 +546,7 @@ impl Hosted {
         }
         let blocks = self.instance.stats().blocks;
         self.instance.set_parameter(id, value).map_err(|error| self.explain(error))?;
+        self.note_edit();
         if let Some(normalized) = self.table().normalized(id, value) {
             self.remember_value(id, normalized);
         }
@@ -587,15 +613,24 @@ impl Hosted {
     pub fn load_state_bytes(&self, bytes: &[u8]) -> Result<(), String> {
         // A value set a moment ago and not yet delivered would land on top of the state.
         self.settle();
-        self.instance.set_state(bytes).map_err(|error| self.explain(error))?;
-        {
+        // Until the plug-in has taken the state and its values are read back, what it reports
+        // is the loading, not an edit. A value reported later that equals the loaded one is
+        // not one either (see `flush_values`).
+        self.loading.store(true, Ordering::Release);
+        let loaded = self.instance.set_state(bytes).map_err(|error| self.explain(error));
+        if loaded.is_ok() {
             let mut control = self.control();
             control.pending_sets.clear();
             control.captured = None;
             control.known_state = None;
         }
-        let _ = self.instance.refresh_info();
-        let _ = self.read_parameters(false);
+        if loaded.is_ok() {
+            let _ = self.instance.refresh_info();
+            let _ = self.read_parameters(false);
+        }
+        self.loading.store(false, Ordering::Release);
+        loaded?;
+        self.edited.store(false, Ordering::Release);
         Ok(())
     }
 
@@ -627,6 +662,7 @@ impl Hosted {
     pub fn load_preset(&self, id: u32) -> Result<(), String> {
         self.settle();
         self.instance.load_preset(id).map_err(|error| self.explain(error))?;
+        self.note_edit();
         {
             let mut control = self.control();
             control.pending_sets.clear();
@@ -1072,9 +1108,14 @@ impl PluginManager {
             returns_pending: AtomicU32::new(0),
             offline: self.options.offline,
             min_deadline_ns: self.min_deadline_ns,
+            edited: AtomicBool::new(false),
+            // It was created with the song's state: loading until its values are read back.
+            loading: AtomicBool::new(true),
             control: Mutex::new(HostedControl::default()),
         });
-        if let Err(error) = hosted.refresh_parameters() {
+        let read = hosted.refresh_parameters();
+        hosted.loading.store(false, Ordering::Release);
+        if let Err(error) = read {
             let lost = hosted.lost().is_some();
             self.recovery.end_load(identity, lost.then_some(error.as_str()));
             return Err(error);
@@ -1418,6 +1459,9 @@ impl PluginManager {
                 }
                 HostEvent::ParameterGesture { instance, id, begin } => {
                     if let Some(key) = key_of(instance) {
+                        if let Some(hosted) = self.hosted(&key).filter(|_| begin) {
+                            hosted.note_edit();
+                        }
                         self.flush_values(&mut values);
                         self.emit(PluginEvent::Gesture { key, address: id, begin });
                     }
@@ -1430,6 +1474,9 @@ impl PluginManager {
                 }
                 HostEvent::StateDirty { instance } => {
                     if let Some(key) = key_of(instance) {
+                        if let Some(hosted) = self.hosted(&key) {
+                            hosted.note_edit();
+                        }
                         self.emit(PluginEvent::Changed { key, what: "state" });
                     }
                 }
@@ -1455,6 +1502,13 @@ impl PluginManager {
             let Some(normalized) = hosted.table().normalized(id, value) else { continue };
             if reported_only {
                 continue;
+            }
+            // A value other than the one the plug-in holds, and not one automation is moving:
+            // the plug-in's window changed it. (A plug-in repeating a value it was given or
+            // loaded with changed nothing.)
+            let moved = hosted.table().base(id).is_none_or(|base| (base - normalized).abs() > 1e-6);
+            if moved && !hosted.automated.contains(id) {
+                hosted.note_edit();
             }
             hosted.remember_value(id, normalized);
             self.emit(PluginEvent::Parameter { key, address: id, normalized, value });

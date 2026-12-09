@@ -715,7 +715,10 @@ fn crash_and_hang_inside_a_vst3_plugin_are_contained_and_the_state_restored() {
     env.clear_events();
     let block = run(&victim, &input, 2, 128, &[Event::param(0, plug::PARAM_CRASH as u64, 0.5)]);
     assert!(block.outcome.fell_back());
-    env.wait_event("abort report", LONG, |e| {
+    // On Windows an abort is a fail-fast exception, which Windows Error Reporting handles even
+    // with its interface turned off (the container does that): writing its report can take
+    // the process several seconds to end on a busy machine.
+    env.wait_event("abort report", if cfg!(windows) { LONG * 3 } else { LONG }, |e| {
         matches!(e, HostEvent::ContainerExited { reason: ExitReason::Crashed { signal }, .. } if *signal == CRASH_ABORT)
     });
     victim.restore().unwrap();

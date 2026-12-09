@@ -120,6 +120,23 @@ impl AudioEngine {
         }
     }
 
+    /// Whether a hosted plug-in was changed since its state was loaded or saved
+    /// ([`crate::plugins::manager::Hosted::edited`]): a parameter set through SuperTracker, a
+    /// preset, or an edit in the plug-in's own window. A state that merely reads differently
+    /// is not a change.
+    pub fn plugins_edited(&self) -> bool {
+        self.plugins.get().is_some_and(|manager| manager.all().iter().any(|hosted| hosted.edited()))
+    }
+
+    /// The states the plug-ins hold now were saved: [`Engine::plugins_edited`] starts over.
+    pub fn mark_plugins_saved(&self) {
+        if let Some(manager) = self.plugins.get() {
+            for hosted in manager.all() {
+                hosted.mark_saved();
+            }
+        }
+    }
+
     /// `engine.snapshot` for one plug-in descriptor: its state read from its instance now
     /// (`stateError` when that fails), at its base values when the song does not play. A descriptor without a hosted instance (not installed,
     /// held back) keeps exactly what it carries; a lost instance gives the last state known.

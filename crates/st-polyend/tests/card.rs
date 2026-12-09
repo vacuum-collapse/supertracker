@@ -368,9 +368,13 @@ fn a_copy_that_ends_early_is_drained_before_the_next_card_request() {
     assert!(running.join().unwrap().is_err());
     assert!(last_read.elapsed() >= ANSWER - SLACK, "the cancelled copy ended {:?} after its last read", last_read.elapsed());
     device.change_card_files(|files| files.answered_reads = None);
+    // Nothing was left to wait for: the next copy's first read goes out at once, not after an
+    // answer time. (How long the whole copy then takes is the machine's speed, not a wait.)
+    let reads_before = arrivals(&device, &[msg::CARD_READ]).len();
     let quick = Instant::now();
     assert_eq!(rig.fetch("/Samples/Drums/kick.wav").unwrap()["bytes"], 5000);
-    assert!(quick.elapsed() < ANSWER, "nothing was left to wait for: {:?}", quick.elapsed());
+    let first_read = arrivals(&device, &[msg::CARD_READ])[reads_before];
+    assert!(first_read.duration_since(quick) < ANSWER - SLACK, "nothing was left to wait for, yet the first read went out {:?} after the request", first_read.duration_since(quick));
 
     // Reads the device does answer are not waited for longer than their answers: a whole copy is followed at once.
     let quick = Instant::now();

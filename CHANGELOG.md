@@ -27,6 +27,10 @@ SuperTracker runs on Windows 10 and 11, with everything the Mac and Linux versio
 
 - The welcome panel closes once its empty session is edited, replaced or opened from a file.
 - Menu shortcuts are run by the page wherever its web view has the keys (Ctrl+, and Ctrl+/ on Windows).
+- Quit asks to save only what was edited. An untouched Untitled session no longer comes back as edited after a
+  quit that asked nothing, and a song with plug-ins that give a different state each time they are asked no
+  longer asks to be saved at every quit: a plug-in counts as changed when it was changed through SuperTracker,
+  by a preset or in its own window, not because its state reads differently.
 
 ## 0.3.0 — December 2026
 

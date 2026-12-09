@@ -236,14 +236,21 @@ fn inserts_are_loaded_changed_moved_saved_and_restored_through_the_bridge() {
     let saved = fixture.request("project.save", json!({ "project": project, "path": path }));
     let stored = saved["project"]["audioPlugins"].as_array().unwrap().iter().find(|plugin| plugin["instanceID"] == loaded["instanceID"]).unwrap().clone();
     assert_eq!(stored["state"], state["state"]);
+    // Edits: none since the save (reading the states again changes nothing), then a parameter
+    // set through SuperTracker.
+    let edited = || fixture.request("engine.snapshot", json!({})).get("pluginsEdited").cloned();
+    assert_eq!(edited(), None, "saved, and not changed since");
+    assert_eq!(edited(), None, "reading the states is no edit");
     let slot = json!({ "owner": "track:a", "kind": "effect", "slot": 3 });
     fixture.request("plugin.parameter", with(slot.clone(), json!({ "address": clap_gain::GAIN.to_string(), "value": 0.9 })));
+    assert_eq!(edited(), Some(json!(true)), "a parameter set through SuperTracker is an edit");
     let removed = fixture.request("plugin.remove", slot.clone());
     assert_eq!((removed["removed"].clone(), removed["instanceIDs"].clone()), (json!(true), json!([loaded["instanceID"]])));
     assert!(fixture.host.request("plugin.parameters", slot.clone()).unwrap_err().contains("slot 4 of this channel is empty"));
     let opened = fixture.request("project.open", json!({ "path": path }));
     fixture.request("engine.project", json!({ "project": opened["project"], "replace": true }));
     assert_eq!(fixture.request("plugin.parameters", slot.clone())["parameters"][0]["value"], 0.5, "the saved gain, not the later 0.9");
+    assert_eq!(edited(), None, "the plug-ins of an opened song are as it has them");
     assert_eq!(fixture.request("plugin.remove", json!({ "owner": "track:a", "kind": "effect", "slot": 7 }))["removed"], false);
     // A plug-in that does not exist is refused with a reason, and the engine stays as it was.
     let error = fixture.host.request("plugin.load", json!({ "owner": "master", "kind": "effect", "slot": 0, "component": "clap:org.example.missing" })).unwrap_err();

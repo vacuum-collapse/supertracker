@@ -403,8 +403,9 @@ impl Session {
     /// its last known state (what the engine still carries for it, else what `held` has): one
     /// plug-in that does not answer never stops a save or the recovery copy.
     /// `None` while no audio engine is attached: the project then keeps the states it carries.
-    fn captured_plugin_states(&self, held: &Project) -> Result<Option<(Value, Vec<String>)>> {
-        let Some(snapshot) = self.call_if_present("engine.snapshot", json!({}))? else {
+    /// With `saving` the engine counts the states it gives as saved (plug-in edits start over).
+    fn captured_plugin_states(&self, held: &Project, saving: bool) -> Result<Option<(Value, Vec<String>)>> {
+        let Some(snapshot) = self.call_if_present("engine.snapshot", if saving { json!({ "markSaved": true }) } else { json!({}) })? else {
             return Ok(None);
         };
         let Some(plugins) = snapshot.get("audioPlugins").and_then(Value::as_array) else {
@@ -440,7 +441,7 @@ impl Session {
     fn capture_plugin_states(&self, edit: bool) -> Result<Vec<String>> {
         let before = self.project();
         let Some(held) = &before else { return Ok(Vec::new()) };
-        let Some((states, warnings)) = self.captured_plugin_states(held)? else { return Ok(Vec::new()) };
+        let Some((states, warnings)) = self.captured_plugin_states(held, edit)? else { return Ok(Vec::new()) };
         let mut document = self.document();
         if document.project() != before.as_ref() {
             return Err(Error::new("The project changed while capturing plug-in state. Retry after the current edit finishes."));

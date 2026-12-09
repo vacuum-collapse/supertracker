@@ -227,6 +227,12 @@ impl ProjectAudio for Audio {
 
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
+struct SnapshotPayload {
+    mark_saved: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
 struct PlayPayload {
     mode: Option<String>,
     song_mode: Option<bool>,
@@ -768,8 +774,19 @@ impl Audio {
         Ok(json!({ "sent": sent, "owner": owner, "instrument": instrument }))
     }
 
-    fn snapshot(&self, _: NoPayload) -> Result<Value> {
-        Ok(self.engine.snapshot())
+    /// `engine.snapshot`. `pluginsEdited: true` when a plug-in was changed since its state was
+    /// loaded or saved (absent otherwise); `markSaved` (a save is writing this capture) starts
+    /// that over.
+    fn snapshot(&self, payload: SnapshotPayload) -> Result<Value> {
+        let edited = self.engine.plugins_edited();
+        let mut snapshot = self.engine.snapshot();
+        if edited {
+            snapshot["pluginsEdited"] = json!(true);
+        }
+        if payload.mark_saved {
+            self.engine.mark_plugins_saved();
+        }
+        Ok(snapshot)
     }
 
     fn routing_status(&self, _: NoPayload) -> Result<Value> {
