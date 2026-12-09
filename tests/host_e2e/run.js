@@ -61,13 +61,15 @@ async function quit(host) {
   return code;
 }
 
-/** The last lines of a host's log, without the requests a page repeats all the time (with SUPERTRACKER_TRACE=1). */
-function traceTail(log, count = 60) {
-  const lines = log.split('\n'), command = line => /^st-host: \d+ (\S+)/.exec(line)?.[1];
-  const frequency = new Map();
-  for (const line of lines) if (command(line)) frequency.set(command(line), (frequency.get(command(line)) || 0) + 1);
-  const noisy = new Set([...frequency].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name]) => name));
-  return lines.filter(line => !noisy.has(command(line))).slice(-count).join('\n');
+/** The last lines of a host's log (with SUPERTRACKER_TRACE=1, its requests and events), repeats of one line counted. */
+function traceTail(log, count = 120) {
+  const lines = log.split('\n').map(line => line.replace(/\(\d+\.\d+ s(, took \d+ ms)?\)/, '').replace(/^st-host: \d+ /, 'st-host: '));
+  const folded = [];
+  for (const line of lines) {
+    const last = folded.at(-1);
+    if (last && last.line === line) last.times++; else folded.push({ line, times: 1 });
+  }
+  return folded.slice(-count).map(({ line, times }) => times > 1 ? `${line} (×${times})` : line).join('\n');
 }
 
 /** Waits until the page has finished its handshake with the host. */
