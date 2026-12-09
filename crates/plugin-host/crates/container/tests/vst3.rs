@@ -77,8 +77,13 @@ fn gain_effect_metadata_audio_parameters_and_state() {
         (info.name.as_str(), info.vendor.as_str(), info.version.as_str()),
         (plug::GAIN_NAME, plug::VENDOR, plug::VERSION)
     );
-    // The test plug-in's controller creates no view, so no editor on any platform.
-    assert_eq!(info.flags, INFO_HAS_BYPASS);
+    // The test plug-in's controller has a view on Windows only (an HWND child window); on
+    // the other systems it creates none, so no editor there.
+    if cfg!(windows) {
+        assert_eq!(info.flags, INFO_HAS_BYPASS | INFO_HAS_EDITOR);
+    } else {
+        assert_eq!(info.flags, INFO_HAS_BYPASS);
+    }
     assert_eq!((info.inputs.len(), info.outputs.len()), (1, 1));
     assert_eq!(
         (info.inputs[0].name.as_str(), info.inputs[0].channels, info.inputs[0].auxiliary),
@@ -843,5 +848,68 @@ fn loading_errors_are_reported() {
     let instance = active(env.sup(), gain_config(&good));
     assert_eq!(run(&instance, &[vec![1.0; 8], vec![1.0; 8]], 2, 8, &[]).outputs[0], [1.0f32; 8]);
     assert_eq!(env.sup().containers().len(), 1);
+    env.finish();
+}
+
+/// Windows: the gain effect's view in a container window. Open, picture, click (the view
+/// performs an edit), double click (the view resizes itself through `IPlugFrame`), title,
+/// focus, close, reopen.
+#[cfg(windows)]
+#[test]
+fn the_editor_opens_in_a_window_draws_takes_clicks_and_resizes() {
+    let env = TestEnv::new(GroupingPolicy::Shared);
+    let bundle = bundle();
+    let instance = active(env.sup(), gain_config(&bundle));
+    let id = instance.id();
+    let editor = instance.open_editor("Track 1 – ST Test Gain").unwrap();
+    // 400 x 300 pixels at scale 1; the runner's display may have another scale.
+    assert!(editor.resizable && editor.window_id != 0, "{editor:?}");
+    assert!(editor.width >= 400 && editor.height >= 300, "{editor:?}");
+    assert_eq!(editor.width * 3, editor.height * 4, "{editor:?}");
+    let picture = |mode: u32| instance.editor_snapshot(mode);
+    let (png, width, height, method) = picture(1).expect("the view draws itself");
+    assert_eq!((&png[..8], width, height, method.as_str()), (&b"\x89PNG\r\n\x1a\n"[..], editor.width, editor.height, "view"));
+    match picture(2) {
+        Ok((png, width, height, method)) => {
+            assert_eq!((&png[..4], width, height, method.as_str()), (&b"\x89PNG"[..], editor.width, editor.height, "window"));
+        }
+        // The compositor's picture needs a desktop session that shows the window.
+        Err(error) => println!("compositor picture: {error:?}"),
+    }
+    assert_eq!(picture(0).unwrap().1, editor.width);
+
+    // A click at three quarters of the width: the view sets the gain to 0.75 like a knob.
+    env.clear_events();
+    let gain = plug::PARAM_GAIN as u64;
+    let x = editor.width as f64 * 0.75;
+    instance.editor_mouse(&[(x, editor.height as f64 / 2.0)], 1).unwrap();
+    env.wait_event("gain edited in the editor", LONG, |e| {
+        matches!(e, HostEvent::ParameterChanged { instance: i, id: p, value } if *i == id && *p == gain && (*value - 0.75).abs() < 0.01)
+    });
+    env.wait_event("gesture end", LONG, |e| {
+        matches!(e, HostEvent::ParameterGesture { instance: i, id: p, begin: false } if *i == id && *p == gain)
+    });
+    wait_until("gain read back", || instance.parameter(gain).ok().flatten().is_some_and(|v| (v - 0.75).abs() < 0.01));
+
+    // A double click: the view asks for 640 x 400 (scaled), the window follows.
+    instance.editor_mouse(&[(10.0, 10.0)], 2).unwrap();
+    let resized = env.wait_event("editor resized by the view", LONG, |e| matches!(e, HostEvent::EditorResized { instance: i, .. } if *i == id));
+    let HostEvent::EditorResized { width, height, .. } = resized else { unreachable!() };
+    assert_eq!(width * 5, height * 8, "{width} x {height}");
+    wait_until("window follows the view", || picture(1).is_ok_and(|p| (p.1, p.2) == (width, height)));
+
+    instance.set_editor_title("Renamed").unwrap();
+    instance.focus_editor().unwrap();
+    // Points outside the picture are refused.
+    assert!(instance.editor_mouse(&[(width as f64 + 5.0, 1.0)], 1).is_err());
+    instance.close_editor().unwrap();
+    assert!(instance.editor_snapshot(0).is_err());
+    // The container still serves, and the editor opens again.
+    assert!(instance.ping(true, LONG).is_ok());
+    let again = instance.open_editor("Again").unwrap();
+    assert!(again.window_id != 0);
+    assert!(instance.editor_snapshot(1).is_ok());
+    // Destroying the instance with an open editor closes it first.
+    drop(instance);
     env.finish();
 }
