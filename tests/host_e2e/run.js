@@ -531,7 +531,8 @@ async function main() {
       .catch(async () => { throw new Error('the track is not silent while the song is stopped: peak ' + await page.evaluate(index => ST.state.status.trackPeaks[index], lineTrack)); });
     await page.check(`${liveInput} [data-line-input-field="enabled"]`);
     await page.waitForFunction(index => ST.state.project.tracks[index].audioInput?.enabled === true && (ST.state.audio.lineInputs || []).some(item => item.track === index && item.state === 'live'), lineTrack, { timeout: 15000 })
-      .catch(async error => { throw new Error('The line input did not go live: ' + JSON.stringify(await page.evaluate(index => [ST.state.audio.lineInputs, ST.state.audio.lineInputError, ST.state.project.tracks[index].audioInput], lineTrack)) + ' ' + await toasts(page) + '\n' + error.message + '\nHost: ' + traceTail(host.log)); });
+      .catch(async error => { throw new Error('The line input did not go live: ' + JSON.stringify(await page.evaluate(index => [ST.state.audio.lineInputs, ST.state.audio.lineInputError, ST.state.project.tracks[index].audioInput], lineTrack)) + ' ' + await toasts(page) + '\n' + error.message + '\nPage: ' + JSON.stringify(await page.evaluate(() => ({ busy: window.STBusy?.active?.(), pendingEdits: window.STPendingEdits?.hasPending?.() })))
+        + '\nPage problems: ' + JSON.stringify(problems.slice(-10)) + '\nHost: ' + traceTail(host.log)); });
     assert.deepEqual(await page.evaluate(index => ST.state.project.tracks[index].audioInput, lineTrack), { gain: 1, enabled: true, deviceUID: 'null:tone', channels: [0] });
     // Heard without Play, on the track's meter: a quarter of full scale through the track's fader.
     const fader = await page.evaluate(index => ST.state.project.tracks[index].volume, lineTrack);
