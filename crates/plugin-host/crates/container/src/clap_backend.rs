@@ -777,6 +777,20 @@ impl ClapPlugin {
             if let Some(show) = gui.show {
                 show(self.plugin);
             }
+            // The scale once more, now that the editor has its parent: some plug-ins only take
+            // it then. If the size changes with it, the window follows.
+            if let Some(set_scale) = gui.set_scale {
+                if set_scale(self.plugin, scale) {
+                    let (mut w, mut h) = (0u32, 0u32);
+                    if gui.get_size.is_some_and(|get_size| get_size(self.plugin, &mut w, &mut h)) && w > 0 && h > 0 {
+                        with_window(&|window| {
+                            if window.content_size() != (w as f64, h as f64) {
+                                window.set_content_size(w as f64, h as f64);
+                            }
+                        });
+                    }
+                }
+            }
             let (mut width, mut height) = (0.0, 0.0);
             if let Some(window) = self.host().window.borrow().as_ref() {
                 (width, height) = window.content_size();

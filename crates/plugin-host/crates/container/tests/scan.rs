@@ -229,6 +229,11 @@ fn scan_lists_plugins_caches_them_and_survives_broken_files() {
     failed(&empty, if cfg!(target_os = "macos") { "cannot load" } else { "has no library for this machine" });
     failed(&text, if cfg!(target_os = "macos") { "is not a bundle" } else { "cannot load" });
     failed(&garbage, "cannot load");
+    if cfg!(windows) {
+        // Plain words, not the system's "%1 is not a valid Win32 application".
+        failed(&garbage, "is not a plug-in for this computer");
+        failed(&fake, "is not a plug-in for this computer");
+    }
     failed(&foreign, "not a CLAP plug-in");
     assert_eq!(report.failures.len(), 8);
     // The blocklist: what crashed or hung, with the reason.
