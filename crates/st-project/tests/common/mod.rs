@@ -64,8 +64,9 @@ impl TempDir {
     pub fn path(&self) -> &Path {
         &self.0
     }
+    /// `name` ("a/b.wav") inside the folder, with the system's separators (as paths are reported).
     pub fn join(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        name.split('/').filter(|part| !part.is_empty()).fold(self.0.clone(), |path, part| path.join(part))
     }
 }
 

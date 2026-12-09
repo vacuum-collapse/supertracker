@@ -25,7 +25,8 @@ struct Fixture {
 
 impl Fixture {
     fn new(label: &str) -> Fixture {
-        let folder = std::env::temp_dir().join(format!("st-audio-kit-preview-{label}-{}", std::process::id()));
+        // Short: the plug-in containers' sockets live in it, and socket paths are short.
+        let folder = std::env::temp_dir().join(format!("st-kitp-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sockets")).unwrap();
         let clap = artifacts().install(&folder.join("plugins")).clap;
